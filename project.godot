@@ -19,13 +19,14 @@ config/icon="res://icon.svg"
 
 Net="*res://scripts/net/net.gd"
 Sfx="*res://scripts/sfx.gd"
-ClientDisplay="*res://scripts/client_display.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+ClientDisplay="*res://scripts/client_display.gd"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/mode=3
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
