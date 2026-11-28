@@ -14,8 +14,8 @@ func _init() -> void:
 	display_name = "Focus Volley"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "crown"
-	cast_pitch = 1.5
+	sfx = "ult"
+	cast_pitch = 1.3
 
 func target(caster: Node2D, aim_pos: Vector2, dir: Vector2) -> Node2D:
 	return Spell.pick_foe(caster, aim_pos, dir, PICK_RADIUS, 0.4, RANGE)

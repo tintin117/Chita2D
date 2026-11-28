@@ -52,7 +52,7 @@ class Zone extends Node2D:
 		return out
 
 	func _burst() -> void:
-		Sfx.play("explosion", global_position)
+		Sfx.play("fire", global_position, 2.0, 0.75)
 		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, RADIUS / 140.0)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
@@ -77,7 +77,7 @@ func _init() -> void:
 	display_name = "Ember Field"
 	cooldown = 7.0
 	damage = 16
-	sfx = "shoot"
+	sfx = "fire"
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var z := Zone.new()

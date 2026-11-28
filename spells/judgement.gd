@@ -106,7 +106,7 @@ class Slam extends Node2D:
 	func _land() -> void:
 		if not is_instance_valid(caster) or caster.down:
 			return
-		Sfx.play("bomb_boom", global_position, -6.0, 1.2)
+		Sfx.play("slam", global_position, 0.0, 0.8)
 		for e in Judgement.caught(global_position, Spell.foes(caster)):
 			if not e.take_damage(dmg, global_position, false, caster, KnightFx.SLAM):
 				continue   # dodged (dash / phase): no stun, no shove
@@ -151,7 +151,7 @@ func _init() -> void:
 	display_name = "Judgement"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 26
-	sfx = "dash"
+	sfx = "swing"
 	cast_pitch = 0.7
 
 func _water(caster: Node2D) -> Callable:

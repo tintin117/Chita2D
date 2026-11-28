@@ -55,8 +55,8 @@ func _init() -> void:
 	display_name = "Blade Ring"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 7
-	sfx = "swing"
-	cast_pitch = 0.8
+	sfx = "slash"
+	cast_pitch = 0.9
 
 func ult_lock() -> float:
 	return DURATION + 0.5

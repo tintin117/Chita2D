@@ -83,8 +83,8 @@ func _init() -> void:
 	display_name = "Illusion Orb"
 	cooldown = 7.0
 	damage = 10
-	sfx = "swing"
-	cast_pitch = 0.6
+	sfx = "magic"
+	cast_pitch = 0.9
 
 func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var d := aim_dir.normalized() if aim_dir != Vector2.ZERO else Vector2.RIGHT

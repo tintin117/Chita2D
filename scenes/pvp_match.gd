@@ -43,7 +43,8 @@ var _feed: MatchHud.KillFeed
 var _match_menu: MatchOverlay
 var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the kill leader; Crown mode: whoever picked it up)
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
-var _score := {}            ## Crown mode: peer -> points (a point per second worn, plus the bounty for killing the king)
+var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null in every other mode
+var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: round placings
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
@@ -178,7 +179,8 @@ func _ready() -> void:
 	_cfg = GameMode.cfg(Net.mode)
 	_fs = GameMode.is_friendslop(Net.mode)
 	_cm = GameMode.is_crown(Net.mode)
-	_kill_limit = 0 if _cm else Net.settings.kill_limit   # the lobby's limits rule in every mode; Crown mode ends on points
+	var rounds := GameMode.is_rounds(Net.mode)
+	_kill_limit = 0 if _cm or rounds else Net.settings.kill_limit   # the lobby's limits rule; Crown ends on points, Draft on rounds
 	_pickup_timer = _cfg.first_pickup
 	_drops_open = int(_cfg.drop_after_deaths) <= 0
 	MatchEvent.current = MatchEvent.NONE
@@ -187,7 +189,7 @@ func _ready() -> void:
 	add_child(_map)
 	_map.generate_arena()
 	_tdm = Net.is_team_mode()
-	if Net.settings.time_limit > 0:
+	if Net.settings.time_limit > 0 and not rounds:
 		_time_left = float(Net.settings.time_limit)
 
 	var ids := Net.roster.keys()
@@ -242,6 +244,12 @@ func _ready() -> void:
 	_match_menu = MatchOverlay.new()
 	_match_menu.pause_tree = Net.solo
 	_match_menu.configure("Paused" if Net.solo else "Match Settings", Net.leave)
+	if rounds:
+		_rounds = DraftRounds.new()
+		_rounds.name = "Rounds"   # fixed: RPC paths must match on every peer
+		_rounds.arena = self
+		add_child(_rounds)
+		ui.add_child(_rounds.shop_ui)
 	ui.add_child(_match_menu)
 	add_child(ui)
 
@@ -304,7 +312,10 @@ func _on_go() -> void:
 	_running = true
 	_set_players_active(true)
 	Sfx.play("fight")
-	if _cm:
+	if _rounds:
+		if multiplayer.is_server():
+			_rounds.start_next()
+	elif _cm:
 		_say("FIGHT!   the crown drops in %d s" % int(_cfg.crown_delay), 1.6)
 		if multiplayer.is_server():
 			_crown_spawn_in = _cfg.crown_delay
@@ -321,7 +332,7 @@ func _net_event(id: String) -> void:
 	_meteor_timer = MatchEvent.METEOR_EVERY
 	if _event != MatchEvent.NONE:
 		_event_card.show_event(_event)
-		Sfx.play("crown", Vector2.INF, -2.0, 0.8)
+		Sfx.play("ult", Vector2.INF, -2.0, 1.0)
 
 func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	var vid := victim.peer_id
@@ -377,7 +388,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
-	else:
+	elif not _rounds:
 		_update_crown()
 
 ## Every player for the results screen, best first: name, the hero they played (in its colour), K / D (and points in
@@ -388,7 +399,7 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 		var p: Player = _players[id]
 		out.append({"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
-			"score": int(_score.get(id, 0.0)) if _cm else -1, "won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
+			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.score != b.score:
@@ -458,7 +469,7 @@ func _process(delta: float) -> void:
 				_score[_crown] = _score.get(_crown, 0.0) + delta   # every peer counts the same seconds; only the host calls the end
 		if _cm and multiplayer.is_server():
 			_tick_crown(delta)
-		if _time_left <= 0.0 and multiplayer.is_server():
+		if _time_left <= 0.0 and multiplayer.is_server() and not _rounds:
 			if _cm:
 				var top := _leader()
 				_end.rpc(top, _teams.get(top, -1))
@@ -542,7 +553,7 @@ func _host_drop() -> void:
 @rpc("authority", "call_local", "reliable")
 func _net_meteor(pos: Vector2) -> void:
 	_map.add_child(Explosion.new().setup(pos, MatchEvent.METEOR_RADIUS, MatchEvent.METEOR_DAMAGE, MatchEvent.METEOR_DELAY, null).as_meteor())
-	Sfx.play("crown", pos, -4.0, 0.6)   # the Mage's meteor toll: something is coming
+	Sfx.play("ult", pos, -4.0, 1.2)   # the Mage's meteor toll: something is coming
 
 func _living_kills() -> Dictionary:
 	var out := {}
@@ -699,7 +710,7 @@ func _net_bomb_boom(peer: int) -> void:
 	_map.add_child(Explosion.new().setup(p.global_position, 150.0, 70, 0.05, null))
 
 func _leader() -> int:
-	if _cm:
+	if _cm or _rounds:
 		return score_leader(_score, _kills, _players.keys())
 	var best := 0
 	for id: int in _players:

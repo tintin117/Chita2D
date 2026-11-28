@@ -48,7 +48,7 @@ class Lock extends Node2D:
 		queue_redraw()
 
 	func _fire() -> void:
-		Sfx.play("bomb_boom", caster.global_position, -4.0, 1.6)
+		Sfx.play("explosion", caster.global_position, -4.0, 1.3)
 		var v := victim
 		if v.has_method("dodging") and v.dodging():
 			if v.has_method("float_text"):
@@ -74,8 +74,8 @@ func _init() -> void:
 	display_name = "Assassin Shot"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 55
-	sfx = "shoot"
-	cast_pitch = 0.6
+	sfx = "bow"
+	cast_pitch = 0.7
 
 func ult_lock() -> float:
 	return AIM + 0.5

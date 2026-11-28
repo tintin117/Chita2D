@@ -5,14 +5,14 @@ class_name FsWeapon extends Spell
 
 ## Per weapon: name, slot, uses, time (s), cd (s), dmg; the rest feeds the bots (reach band, needs a clear line, projectile speed to lead).
 const DEFS := {
-	"slingshot": {"name": "Slingshot", "slot": 0, "uses": 14, "time": 15.0, "cd": 0.32, "dmg": 7, "min": 0.0, "max": 400.0, "los": true, "speed": 720.0, "sfx": "shoot"},
-	"firecracker": {"name": "Firecracker", "slot": 0, "uses": 4, "time": 15.0, "cd": 1.6, "dmg": 16, "min": 60.0, "max": 320.0, "los": false, "speed": 0.0, "sfx": "swing"},
+	"slingshot": {"name": "Slingshot", "slot": 0, "uses": 14, "time": 15.0, "cd": 0.32, "dmg": 7, "min": 0.0, "max": 400.0, "los": true, "speed": 720.0, "sfx": "bow"},
+	"firecracker": {"name": "Firecracker", "slot": 0, "uses": 4, "time": 15.0, "cd": 1.6, "dmg": 16, "min": 60.0, "max": 320.0, "los": false, "speed": 0.0, "sfx": "fire"},
 	"hammer": {"name": "War Hammer", "slot": 0, "uses": 8, "time": 14.0, "cd": 0.8, "dmg": 30, "min": 0.0, "max": 135.0, "los": false, "speed": 0.0, "sfx": "swing"},
-	"frost_gun": {"name": "Frost Gun", "slot": 0, "uses": 30, "time": 12.0, "cd": 0.16, "dmg": 5, "min": 0.0, "max": 380.0, "los": true, "speed": 760.0, "sfx": "shoot"},
-	"boomerang": {"name": "Boomerang", "slot": 0, "uses": 5, "time": 14.0, "cd": 1.3, "dmg": 15, "min": 60.0, "max": 380.0, "los": false, "speed": 0.0, "sfx": "shoot"},
+	"frost_gun": {"name": "Frost Gun", "slot": 0, "uses": 30, "time": 12.0, "cd": 0.16, "dmg": 5, "min": 0.0, "max": 380.0, "los": true, "speed": 760.0, "sfx": "ice"},
+	"boomerang": {"name": "Boomerang", "slot": 0, "uses": 5, "time": 14.0, "cd": 1.3, "dmg": 15, "min": 60.0, "max": 380.0, "los": false, "speed": 0.0, "sfx": "swing"},
 	"bomb_launcher": {"name": "Bomb Launcher", "slot": 0, "uses": 5, "time": 14.0, "cd": 1.2, "dmg": 26, "min": 120.0, "max": 480.0, "los": false, "speed": 0.0, "sfx": "swing"},
-	"rocket": {"name": "Rocket Launcher", "slot": 0, "uses": 4, "time": 12.0, "cd": 1.0, "dmg": 38, "min": 140.0, "max": 800.0, "los": true, "speed": 900.0, "sfx": "shoot"},
-	"meteor": {"name": "Meteor Storm", "slot": 0, "uses": 2, "time": 12.0, "cd": 3.0, "dmg": 28, "min": 100.0, "max": 450.0, "los": false, "speed": 0.0, "sfx": "swing"},
+	"rocket": {"name": "Rocket Launcher", "slot": 0, "uses": 4, "time": 12.0, "cd": 1.0, "dmg": 38, "min": 140.0, "max": 800.0, "los": true, "speed": 900.0, "sfx": "fire"},
+	"meteor": {"name": "Meteor Storm", "slot": 0, "uses": 2, "time": 12.0, "cd": 3.0, "dmg": 28, "min": 100.0, "max": 450.0, "los": false, "speed": 0.0, "sfx": "fire"},
 	"gatling": {"name": "Gatling Gun", "slot": 0, "uses": 60, "time": 12.0, "cd": 0.07, "dmg": 5, "min": 0.0, "max": 440.0, "los": true, "speed": 800.0, "sfx": "shoot"},
 }
 
@@ -58,6 +58,22 @@ static func make(weapon_id: String) -> FsWeapon:
 		h.finisher_cd_mult = 1.0
 		w._melee = h
 	return w
+
+## Draft Rounds: a bought weapon, kept for the match, with its own damage and cooldown.
+static func make_permanent(weapon_id: String, hit: int, cd: float) -> FsWeapon:
+	var w := make(weapon_id)
+	w.uses = 1 << 30
+	w.time = INF
+	w.until = INF
+	w.damage = hit
+	w.cooldown = cd
+	if w._melee:
+		w._melee.damage = hit
+		w._melee.cooldown = cd
+	return w
+
+func permanent() -> bool:
+	return is_inf(until)
 
 func seconds_left() -> float:
 	return maxf(until - Time.get_ticks_msec() / 1000.0, 0.0)

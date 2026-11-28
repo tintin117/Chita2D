@@ -13,8 +13,8 @@ func _init() -> void:
 	display_name = "Crippling Dagger"
 	cooldown = 6.0
 	damage = 14
-	sfx = "shoot"
-	cast_pitch = 1.5
+	sfx = "slash"
+	cast_pitch = 1.3
 
 func target(caster: Node2D, aim_pos: Vector2, dir: Vector2) -> Node2D:
 	if caster.get("ai"):

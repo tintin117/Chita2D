@@ -56,7 +56,7 @@ class Arrow extends Node2D:
 		queue_redraw()
 
 	func _shackle(e: Node2D) -> void:
-		Sfx.play("crown", e.global_position, -2.0, 0.7)
+		Sfx.play("stun", e.global_position, -2.0, 0.8)
 		var other := Shackleshot.partner(e, dir, Spell.foes(caster))
 		var anchored := other != null or Spell.solid_ahead(e, e.global_position + Vector2(0, 14), dir, REACH) \
 			or _rail_ahead(e, e.global_position + Vector2(0, 14))
@@ -106,8 +106,8 @@ func _init() -> void:
 	display_name = "Shackle Arrow"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 20
-	sfx = "shoot"
-	cast_pitch = 0.7
+	sfx = "bow"
+	cast_pitch = 0.85
 
 ## Targeted ult: it needs a foe to lock onto. With nobody there the press does nothing and the charge is kept
 ## ("Nobody in reach"), for players and bots alike.

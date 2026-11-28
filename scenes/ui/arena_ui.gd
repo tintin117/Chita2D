@@ -222,9 +222,18 @@ static func passive_icon(hero: Hero) -> Texture2D:
 	return skill_icon(hero, 2) if has_kit_art(hero) else null
 
 static func ult_icon(hero: Hero) -> Texture2D:
-	return skill_icon(hero, 3) if has_kit_art(hero) else null
+	var from := _art_hero(hero, 3)
+	return skill_icon(from, 3) if has_kit_art(from) else null
+
+## Whose art a slot shows: a skill or ult the Bonker borrowed (drops, Draft Rounds) wears its owner's icon.
+static func _art_hero(hero: Hero, slot: int) -> Hero:
+	if hero.id != "bonker" or slot not in [1, 3]:
+		return hero
+	var from := Hero.owner_of(hero.rmb_skill if slot == 1 else hero.ult_skill)
+	return from if from else hero
 
 static func skill_icon(hero: Hero, slot: int) -> Texture2D:
+	hero = _art_hero(hero, slot)
 	var art: Texture2D = HERO_SKILLS.get(hero.id, ABILITIES)
 	var columns := 1 if art != ABILITIES else SKILL_COLUMNS
 	var column: int = SKILL_COLUMNS_BY_HERO.get(hero.base_id if hero.base_id != "" else hero.id, 0)   # a placeholder borrows its base's icons

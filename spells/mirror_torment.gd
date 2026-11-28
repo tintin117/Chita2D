@@ -80,8 +80,8 @@ func _init() -> void:
 	display_name = "Dark Reflection"
 	cooldown = 8.0
 	damage = 0
-	sfx = "explosion"
-	cast_pitch = 1.3
+	sfx = "magic"
+	cast_pitch = 0.8
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var at := spot(caster.global_position, aim_pos)

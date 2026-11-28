@@ -36,7 +36,7 @@ func _init() -> void:
 	display_name = "Power Arrow"
 	cooldown = 6.0
 	damage = 42
-	sfx = "shoot"
+	sfx = "bow"
 
 func charge_time() -> float:
 	return CHARGE

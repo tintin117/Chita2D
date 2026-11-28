@@ -87,8 +87,8 @@ func _init() -> void:
 	display_name = "Ravaging Tide"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = OUT_DMG
-	sfx = "explosion"
-	cast_pitch = 0.6
+	sfx = "splash"
+	cast_pitch = 0.7
 
 func ult_lock() -> float:
 	return total() + 0.6

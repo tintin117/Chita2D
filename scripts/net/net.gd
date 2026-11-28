@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "Net": the online session. Steam lobbies carry the connection (SteamMultiplayerPeer from GodotSteam);
 ## everything after that is plain Godot high-level multiplayer. The host (peer 1) owns the roster and starts matches.
-## Dev shim (host also takes --mode=ffa|tdm, --time=SECONDS, --kills=N): `-- --enet-host` / `-- --enet-join=127.0.0.1` (plus --name=, --hero=, --autostart=N) skip Steam so two local
+## Dev shim (host also takes --mode=ffa|tdm, --time=SECONDS, --kills=N, --rounds=N): `-- --enet-host` / `-- --enet-join=127.0.0.1` (plus --name=, --hero=, --autostart=N) skip Steam so two local
 ## instances can test gameplay. Steam has to be running for the real path.
 
 signal status(text: String)
@@ -25,7 +25,7 @@ const MENU_SCENE := "res://scenes/main_menu.tscn"
 const HERO_SCENE := "res://scenes/hero_pick.tscn"
 const MATCH_SCENE := "res://scenes/pvp_match.tscn"
 
-const DEFAULT_SETTINGS := {"mode": "ffa", "time_limit": 300, "kill_limit": 15, "friendly_fire": false}   ## time/kill limit 0 = off
+const DEFAULT_SETTINGS := {"mode": "ffa", "time_limit": 300, "kill_limit": 15, "friendly_fire": false, "rounds": 5}   ## time/kill limit 0 = off; rounds: Draft Rounds only
 const TEAM_NAMES := ["Red", "Blue"]
 const CHAT_MAX := 120                 ## chars per chat line
 const CHAT_LOG := 50                  ## lines kept
@@ -41,6 +41,7 @@ var dev_enet := false
 var autostart := 0
 var solo := false                     ## practice against bots: no network, the roster holds the player and the bots
 var bot_skill := 0.6
+var solo_rounds := 5                  ## Draft Rounds length chosen on the solo menu
 var mode := GameMode.CLASSIC          ## the match mode: the host's lobby choice (synced to every peer), or the solo menu choice
 var arena := 0                        ## index into Arenas.LIST: the host's lobby choice (synced), or the solo menu choice
 var solo_auto := false                ## dev: `-- --solo=N` skips the menu and the hero pick
@@ -73,6 +74,9 @@ func _ready() -> void:
 			start_solo.call_deferred(int(a.get_slice("=", 1)), bot_skill)
 		elif a.begins_with("--mode="):
 			settings.mode = a.get_slice("=", 1)
+		elif a.begins_with("--rounds="):
+			solo_rounds = maxi(int(a.get_slice("=", 1)), 1)
+			settings.rounds = solo_rounds
 		elif a.begins_with("--time="):
 			settings.time_limit = int(a.get_slice("=", 1))
 		elif a.begins_with("--kills="):
@@ -117,6 +121,7 @@ func start_solo(bots: int, skill: float) -> void:
 		return   # a real lobby is open
 	roster.clear()
 	settings = DEFAULT_SETTINGS.duplicate()
+	settings.rounds = solo_rounds
 	_add(1, my_name, my_hero)
 	var heroes := Hero.all()
 	for i in clampi(bots, 1, MAX_PLAYERS - 1):
@@ -300,7 +305,7 @@ func smaller_team() -> int:
 func is_team_mode() -> bool:
 	return settings.mode == "tdm"
 
-## Host only: change a lobby setting (mode, time_limit, kill_limit, friendly_fire).
+## Host only: change a lobby setting (mode, time_limit, kill_limit, friendly_fire, rounds).
 func set_setting(key: String, value: Variant) -> void:
 	if not multiplayer.is_server() or in_match or not settings.has(key):
 		return

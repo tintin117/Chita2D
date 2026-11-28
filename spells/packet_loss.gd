@@ -59,7 +59,7 @@ class Packet extends Node2D:
 			if not _homing:
 				_homing = true
 				_target = PacketLoss.seek(caster, global_position, lock)
-				Sfx.play("shoot", global_position, -6.0, 1.7)
+				Sfx.play("magic", global_position, -8.0, 1.6)
 			if is_instance_valid(_target) and not _target.down and not (_target.has_method("dodging") and _target.dodging()):
 				dir = (_target.global_position + Vector2(0, -4) - global_position).normalized()
 			else:
@@ -99,8 +99,8 @@ func _init() -> void:
 	display_name = "Packet Loss"
 	cooldown = 0.6
 	damage = 9
-	sfx = "shoot"
-	cast_pitch = 1.5
+	sfx = "magic"
+	cast_pitch = 1.3
 
 func reach() -> float:
 	return range_px

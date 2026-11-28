@@ -10,8 +10,8 @@ func _init() -> void:
 	display_name = "Riposte"
 	cooldown = 5.0
 	damage = 0
-	sfx = "swing"
-	cast_pitch = 1.6
+	sfx = "slash"
+	cast_pitch = 1.2
 
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if caster.has_method("parry"):

@@ -80,6 +80,8 @@ var damage_mult := 1.0      ## level * gear; already baked into spells[i].damage
 var cooldown_mult := 1.0
 var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
+var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
+var no_respawn := false     ## Draft Rounds: dead until the next round
 var buffs := {}             ## PvP pickup kind -> expiry in seconds (Time.get_ticks_msec); kept on every peer so hits can read the attacker's
 var shield_hp := 0          ## Shield drop: damage it still absorbs (owner's state; synced so every screen draws the ring)
 var channeling := 0.0       ## 0 = not taking a drop, else the channel 0..1. Synced: every screen sees the ring fill
@@ -369,10 +371,35 @@ func recalc_stats() -> void:
 	stats_changed.emit()
 
 func _gear(key: String) -> float:
-	var total := 0.0
+	var total: float = Draft.mods(build).get(key, 0.0)
 	for it: Item in equipment.values():
 		total += it.mods.get(key, 0.0)
 	return total
+
+## Draft Rounds: rebuilds the fighter from a build (Draft item id -> level). Runs on every peer at each round start,
+## before the respawn that refills health.
+func apply_build(new_build: Dictionary) -> void:
+	build = new_build
+	hero = Draft.hero_for(build)
+	spells = Draft.kit_for(hero, build)
+	_base_spells.clear()
+	for s in spells:
+		_base_spells.append([s.damage, s.cooldown])
+	ult_from_drop = false
+	ult_charge = minf(ult_charge, hero.ult_cost) if spells.size() > ULT_SLOT else 0.0
+	_sync_basic_passive()
+	recalc_stats()
+	clear_weapons()
+	var id := Draft.owned_of_kind(build, "w")
+	if id != "":
+		var base: Array = Draft.WEAPONS[Draft.key(id)]
+		var level: int = build[id] - 1
+		weapons[0] = FsWeapon.make_permanent(Draft.key(id), roundi(base[0] * Draft.LEVEL_DAMAGE[level] * damage_mult),
+			base[1] * Draft.LEVEL_COOLDOWN[level])
+	cooldowns.fill(0.0)
+	dash_charges = MAX_DASH
+	dash_recharge = 0.0
+	_wave_cd = 0.0
 
 ## Equips item if its slot is empty or it is a rarer item than the current one. Returns whether it was taken.
 func try_equip(item: Item) -> bool:
@@ -1156,7 +1183,7 @@ func freeze(secs: float) -> void:
 		return
 	float_text("FROZEN", ShadowRush.ICE, 18)
 	if is_inside_tree():
-		Sfx.play("crown", global_position, -8.0, 2.2)   # the stun "ding", higher and glassier
+		Sfx.play("stun", global_position, -6.0, 1.35)   # the stun "ding", higher and glassier
 	_frozen_left = secs
 	_frozen_aim = aim_dir
 
@@ -1171,7 +1198,7 @@ func stun(secs: float) -> void:
 		return
 	float_text("STUNNED", Color(1.0, 0.95, 0.4), 18)
 	if is_inside_tree():
-		Sfx.play("crown", global_position, -8.0, 1.6)   # the bell clip, high and quiet: a stun "ding"
+		Sfx.play("stun", global_position, -4.0)   # the stun "ding"
 	_stun_left = secs
 
 ## Sprite hit-stop: hold the current frame for `secs`. Visual only: movement, timers and the network never pause.
@@ -1517,7 +1544,7 @@ func _tick_charge(delta: float) -> bool:
 	var was_full := charge_show >= 1.0
 	charge_show = clampf(_charge / spell.charge_time(), 0.01, 1.0)
 	if charge_show >= 1.0 and not was_full and is_local(self):
-		Sfx.play("crown", global_position, -6.0, 1.8)   # full draw: the ding that says let go
+		Sfx.play("pickup", global_position, -4.0, 1.4)   # full draw: the ding that says let go
 	var release: bool = (not _held(_charge_slot)) if ai == null else (charge_show >= 1.0 or not ai.held[_charge_slot])
 	if release or _charge_held >= spell.max_hold():
 		var slot := _charge_slot
@@ -1862,7 +1889,7 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		ult_charge = 0.0
 		_ult_lock = spell.ult_lock()   # nothing charges the next ult until this one is over (its own ticks never pay for it)
 		if is_local(self):
-			Sfx.play("crown", global_position, -2.0, 1.3)
+			Sfx.play("ult", global_position, -2.0)
 	if slot == 0 and stalking():
 		_ambush_left = AMBUSH_TIME   # the opener out of the fade is a backstab
 	if slot == 0 and weapon == null and wave_ready():   # Breaker Wave rides this swing (every peer runs this)
@@ -2175,9 +2202,10 @@ func _die() -> void:
 	shield_hp = 0
 	queue_redraw()
 	buffs.clear()
-	clear_weapons()
-	clear_passive()   # Friendslop: drops are lost on death, the Bonker comes back with an empty passive and ult
-	clear_drop_ult()
+	if not no_respawn:   # Draft Rounds keeps what was bought: the next round rebuilds it anyway
+		clear_weapons()
+		clear_passive()   # Friendslop: drops are lost on death, the Bonker comes back with an empty passive and ult
+		clear_drop_ult()
 	velocity = Vector2.ZERO
 	_sprite.modulate = Color(0.5, 0.5, 0.6, 0.6)
 	_sprite.rotation = PI / 2.0   # the owner stops calling _apply_look while down, so set the knocked-flat pose here too
@@ -2224,7 +2252,7 @@ func _net_died(killer_peer: int, cause: String, custom_impact := false) -> void:
 		for n in get_tree().get_nodes_in_group("players"):
 			if n.peer_id == killer_peer and n.hero and n.hero.fiend_toll and not n.down:
 				n.grant_toll()
-	if owns():
+	if owns() and not no_respawn:
 		get_tree().create_timer(RESPAWN_TIME).timeout.connect(_respawn)
 
 func _respawn() -> void:

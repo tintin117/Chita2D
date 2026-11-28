@@ -25,8 +25,8 @@ func _init() -> void:
 	display_name = "Anchor Slam"
 	cooldown = 7.0
 	damage = 18
-	sfx = "explosion"
-	cast_pitch = 0.7
+	sfx = "slam"
+	cast_pitch = 0.9
 
 static func caught(at: Vector2, foes: Array[Node2D]) -> Array[Node2D]:
 	var out: Array[Node2D] = []

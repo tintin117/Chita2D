@@ -33,7 +33,7 @@ class Crack extends Node2D:
 
 	func _ready() -> void:
 		add_to_group("zones")   # bots step out of it
-		Sfx.play("crown", global_position, -4.0, 0.5)
+		Sfx.play("ult", global_position, -4.0, 0.8)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 7
 		for i in 29:
@@ -49,7 +49,7 @@ class Crack extends Node2D:
 		queue_redraw()
 
 	func _impact() -> void:
-		Sfx.play("bomb_boom", global_position + dir * LENGTH * 0.5, -2.0, 0.7)
+		Sfx.play("slam", global_position + dir * LENGTH * 0.5, 0.0, 0.7)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
 			cam.shake(0.4)
@@ -110,8 +110,8 @@ func _init() -> void:
 	display_name = "Earth Split"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "explosion"
-	cast_pitch = 0.5
+	sfx = "slam"
+	cast_pitch = 0.7
 
 func ult_lock() -> float:
 	return delay() + 0.6

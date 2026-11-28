@@ -67,8 +67,8 @@ func _init() -> void:
 	display_name = "Chaos Blast"
 	cooldown = 7.0
 	damage = 8
-	sfx = "shoot"
-	cast_pitch = 0.6
+	sfx = "magic"
+	cast_pitch = 0.75
 
 func target(caster: Node2D, aim_pos: Vector2, dir: Vector2) -> Node2D:
 	if caster.get("ai"):

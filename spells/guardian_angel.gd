@@ -31,7 +31,7 @@ func _init() -> void:
 	display_name = "Guardian Grace"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "crown"
+	sfx = "heal"
 	cast_pitch = 0.8
 
 func ult_lock() -> float:

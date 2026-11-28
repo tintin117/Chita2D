@@ -37,7 +37,7 @@ class Aim extends Node2D:
 			p.stun_far = STUN_FAR
 			p.stun_dist = LENGTH
 			caster.get_tree().current_scene.add_child(p)
-			Sfx.play("shoot", position)
+			Sfx.play("bow", position, 0.0, 0.7)
 			queue_free()
 		queue_redraw()
 
@@ -50,7 +50,7 @@ func _init() -> void:
 	display_name = "Snipe Shot"
 	cooldown = 7.0
 	damage = 40
-	sfx = "shoot"
+	sfx = "bow"
 
 func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var a := Aim.new()

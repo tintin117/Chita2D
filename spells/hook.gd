@@ -47,8 +47,8 @@ func _init() -> void:
 	display_name = "Hook"
 	cooldown = 5.0
 	damage = 6
-	sfx = "dash"
-	cast_pitch = 0.7   # a chain, not a dash
+	sfx = "chain"
+	cast_pitch = 1.0   # a chain, not a dash
 
 func aim(caster: Node2D, dir: Vector2) -> Vector2:
 	return Spell.assist_dir(caster, dir, 0.3, RANGE, 0.0 if caster.get("ai") else SPEED)

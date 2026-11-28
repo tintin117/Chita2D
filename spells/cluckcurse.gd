@@ -53,8 +53,8 @@ func _init() -> void:
 	display_name = "Chicken Hex"
 	cooldown = 8.0
 	damage = 0
-	sfx = "shoot"
-	cast_pitch = 1.4
+	sfx = "magic"
+	cast_pitch = 1.3
 
 func target(caster: Node2D, aim_pos: Vector2, dir: Vector2) -> Node2D:
 	if caster.get("ai"):

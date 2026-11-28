@@ -37,7 +37,7 @@ class Strike extends Node2D:
 
 	func _ready() -> void:
 		add_to_group("zones")   # bots keep out of it like an Ember Field
-		Sfx.play("crown", global_position, -4.0, 0.6)   # a low toll: something is coming
+		Sfx.play("ult", global_position, -4.0, 1.2)   # a low toll: something is coming
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -80,8 +80,8 @@ func _init() -> void:
 	display_name = "Meteor"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 40
-	sfx = "shoot"
-	cast_pitch = 0.6
+	sfx = "fire"
+	cast_pitch = 0.7
 
 func ult_lock() -> float:
 	return DELAY + 0.5

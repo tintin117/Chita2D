@@ -13,8 +13,8 @@ func _init() -> void:
 	display_name = "Demon Form"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "explosion"
-	cast_pitch = 0.5
+	sfx = "fire"
+	cast_pitch = 0.65
 
 func ult_lock() -> float:
 	return TIME + 0.5

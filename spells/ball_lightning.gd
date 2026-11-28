@@ -45,8 +45,8 @@ func _init() -> void:
 	display_name = "Lightning Ball"
 	cooldown = 7.0
 	damage = 16
-	sfx = "dash"
-	cast_pitch = 1.7
+	sfx = "zap"
+	cast_pitch = 1.4
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var from := caster.global_position

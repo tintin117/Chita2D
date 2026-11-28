@@ -20,8 +20,8 @@ func _init() -> void:
 	display_name = "Fan of Knives"
 	cooldown = 6.0
 	damage = 7
-	sfx = "swing"
-	cast_pitch = 1.3
+	sfx = "slash"
+	cast_pitch = 1.1
 
 func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var d := aim_dir.normalized() if aim_dir != Vector2.ZERO else Vector2.RIGHT

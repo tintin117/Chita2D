@@ -281,6 +281,16 @@ static func bonker() -> Hero:
 			"rmb_skill": "hook", "rmb_text": "Throw a hook: the first foe it touches is dragged to you and stunned."})
 	return _bonker
 
+## The hero a signature skill or ult belongs to (its text, cooldown, ult cost and icon), or null. Skills borrowed by the
+## Bonker (drops, Draft Rounds) read them from here.
+static func owner_of(skill_id: String) -> Hero:
+	var heroes: Array[Hero] = all().duplicate()
+	heroes.append_array([secret(), six_seven(), bonker()])
+	for h in heroes:
+		if h.rmb_skill == skill_id or h.ult_skill == skill_id:
+			return h
+	return null
+
 static func by_id(hero_id: String) -> Hero:
 	if hero_id == "bonker":
 		return bonker()
@@ -334,6 +344,8 @@ func make_basic() -> Spell:
 	s.impetus = impetus
 	s.pull = pull
 	if attack_type == "melee":
+		if id == "rogue":
+			s.sfx = "slash"
 		s.windup = windup
 		s.mode = "arc"
 		s.radius = attack_range
@@ -342,7 +354,7 @@ func make_basic() -> Spell:
 		s.lunge_speed = lunge
 	else:
 		s.mode = "bolt"
-		s.sfx = "shoot"
+		s.sfx = "bow" if basic_arrow != "" else ("fire" if fel_trail else "magic")
 		s.bolt_speed = bolt_speed
 		s.bolt_life = attack_range / bolt_speed    # travel distance == attack_range
 		s.bolt_pierce = bolt_pierce
@@ -351,7 +363,7 @@ func make_basic() -> Spell:
 		s.splash = splash
 		s.arrow_tex = basic_arrow
 		if splash > 0.0:
-			s.sfx = "swing"   # a throw, not a shot
+			s.sfx = "fire"   # a fire orb, not a shot
 			s.bolt_radius = 15.0
 	return s
 

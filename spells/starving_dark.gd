@@ -61,8 +61,8 @@ func _init() -> void:
 	display_name = "Hunger Void"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = DMG
-	sfx = "explosion"
-	cast_pitch = 0.4
+	sfx = "magic"
+	cast_pitch = 0.55
 
 func ult_lock() -> float:
 	return TIME + 0.5

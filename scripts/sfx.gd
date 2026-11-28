@@ -2,16 +2,18 @@ extends Node
 ## Autoload "Sfx": fire-and-forget sound effects. Drop .ogg/.wav files into assets/audio named "<sound>.ogg" or
 ## "<sound>_1.ogg", "<sound>_2.ogg"...; several files under one name are picked at random.
 ## A sound with no files is silently skipped, so the game runs before any audio is added.
-## Sounds used: swing shoot hit hit_big explosion dash pickup kill death respawn splash bomb_tick bomb_boom cluck emote crown fight win
+## Sounds used: swing slash shoot bow magic fire zap ice heal chain slam stun ult coin hit hit_big explosion dash pickup kill
+## death respawn splash bomb_tick bomb_boom cluck emote crown fight win  (sources: assets/audio/LICENSE.txt)
 
 const DIR := "res://assets/audio/"
 const POOL := 12
 const MIN_GAP_MSEC := 45          ## the same sound twice inside this window is dropped (a 5-bolt fan is one sound, not five)
 const BUS := "SFX"                ## own bus with a limiter, so an explosion on top of a hit cannot clip (made in _ready: no layout file)
-## Per-sound loudness trim in dB, added to the caller's own volume. Picked blind (the clips were chosen by file name):
-## tune by ear. Positive = louder.
-const TRIM_DB := {"explosion": -4.0, "bomb_boom": -4.0, "crown": -3.0, "fight": -3.0, "win": -3.0,
-	"swing": -4.0, "shoot": -3.0, "hit": 2.0, "hit_big": 2.0}
+## Per-sound loudness trim in dB, added to the caller's own volume. The files are level-matched when they are built, so
+## these only set the mix: frequent sounds sit lower, hits and big moments on top. Positive = louder.
+const TRIM_DB := {"swing": -6.0, "slash": -6.0, "shoot": -7.0, "bow": -4.0, "magic": -5.0, "fire": -2.0, "zap": -4.0,
+	"dash": -5.0, "hit": 2.0, "hit_big": 2.0, "explosion": -2.0, "bomb_boom": -1.0, "crown": -3.0, "ult": -4.0,
+	"fight": -4.0, "win": -3.0, "coin": -6.0}
 
 var _streams := {}                ## sound name -> Array[AudioStream]
 var _flat: Array[AudioStreamPlayer] = []

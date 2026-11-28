@@ -188,7 +188,7 @@ func _burst() -> void:
 		return
 	_burst_done = true
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 34.0, splash / 120.0).modulate = color.lightened(0.2)
-	Sfx.play("explosion", global_position, -9.0, 1.5)
+	Sfx.play("fire", global_position, -3.0, 0.85)
 	if is_instance_valid(source) and source is Node2D and source.is_inside_tree():
 		for e in Spell.foes(source):
 			if e.global_position.distance_to(global_position) <= splash + 14.0:

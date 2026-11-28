@@ -26,14 +26,14 @@ class Fury extends Node2D:
 			for e in Spell.foes(caster):
 				if e.global_position.distance_to(global_position) <= RADIUS + 14.0:
 					e.take_damage(dmg, global_position, true, caster)
-			Sfx.play("swing", global_position, -10.0, 1.3 + randf() * 0.3)
+			Sfx.play("slash", global_position, -10.0, 1.1 + randf() * 0.3)
 
 func _init() -> void:
 	display_name = "Blade Spin"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 6
-	sfx = "swing"
-	cast_pitch = 0.7
+	sfx = "slash"
+	cast_pitch = 0.85
 
 ## Bots only: is anyone there to make it worth spending the charge? (Players can always cast it.)
 func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:

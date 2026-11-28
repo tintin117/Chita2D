@@ -49,7 +49,7 @@ class Storm extends Node2D:
 		for i in 6:
 			var at := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * RADIUS
 			_streaks.append(Vector3(at.x, at.y, _age))
-		Sfx.play("shoot", global_position, -10.0, 1.6 + randf() * 0.3)
+		Sfx.play("bow", global_position, -10.0, 1.3 + randf() * 0.3)
 		if not is_instance_valid(caster) or caster.down:
 			return
 		for e in ArrowRain.caught(global_position, Spell.foes(caster)):
@@ -75,8 +75,8 @@ func _init() -> void:
 	display_name = "Arrow Rain"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 6
-	sfx = "shoot"
-	cast_pitch = 0.8
+	sfx = "bow"
+	cast_pitch = 0.9
 
 ## Bots only: is anyone there to make it worth spending the charge? (Players can always cast it.)
 func worth_casting(caster: Node2D, aim_pos: Vector2) -> bool:

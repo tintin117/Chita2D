@@ -4,12 +4,17 @@ class_name Hud extends CanvasLayer
 const HINTS := [["LMB", "RMB", "F"], ["RT", "B", "Y"]]
 
 var with_sheet := true   ## the Tab character sheet pauses the tree, so online matches turn it off
-var online := false      ## one local player: always the P1 hints, bottom-left
+var online := false      ## one local player: always the P1 hints
+var _panels: Array[HeroPanel] = []
 
+## One player's bar sits at the bottom centre; with two on one screen they sit left and right of it.
 func add_player(p: Player) -> void:
 	var panel := HeroPanel.new()
 	panel.player = p
-	panel.mirror = p.player_index == 1 and not online
+	_panels.append(panel)
+	if _panels.size() == 2:
+		_panels[0].side = -1
+		panel.side = 1
 	add_child(panel)
 
 var _boss_bar := BossBar.new()

@@ -69,8 +69,8 @@ func _init() -> void:
 	display_name = "Blade Wall"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 7
-	sfx = "swing"
-	cast_pitch = 0.8
+	sfx = "slash"
+	cast_pitch = 0.85
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var e := ends(caster.global_position, aim_pos)

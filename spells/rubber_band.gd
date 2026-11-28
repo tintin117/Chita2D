@@ -43,8 +43,8 @@ func _init() -> void:
 	display_name = "Rubber Band"
 	cooldown = 8.0
 	damage = 0
-	sfx = "emote"
-	cast_pitch = 1.3
+	sfx = "magic"
+	cast_pitch = 1.4
 
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var a := Anchor.new()

@@ -76,8 +76,8 @@ func _init() -> void:
 	display_name = "Chain Lightning"
 	cooldown = 0.55
 	damage = 11
-	sfx = "shoot"
-	cast_pitch = 1.6
+	sfx = "zap"
+	cast_pitch = 1.35
 
 func reach() -> float:
 	return range_px

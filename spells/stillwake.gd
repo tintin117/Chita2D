@@ -91,8 +91,8 @@ func _init() -> void:
 	display_name = "Time Sphere"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "crown"
-	cast_pitch = 0.5
+	sfx = "ult"
+	cast_pitch = 0.6
 
 func ult_lock() -> float:
 	return BASE * Chaos.HI + 0.5

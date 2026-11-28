@@ -67,6 +67,8 @@ func _draw_arrow(e: Dictionary) -> void:
 	var col: Color = PvpPickup.TIER_COLORS[tier]
 	var dir: Vector2 = e.edge.dir
 	var pos: Vector2 = e.edge.pos
+	if absf(pos.x - size.x / 2.0) < 190.0:
+		pos.y = minf(pos.y, size.y - 130.0)   # clear of the hero panel at the bottom centre
 	var speed := 3.0 + tier * 2.0
 	var pulse := 0.5 + 0.5 * sin(_t * speed)
 	var s := (15.0 + tier * 5.0) * (1.0 + 0.12 * pulse)

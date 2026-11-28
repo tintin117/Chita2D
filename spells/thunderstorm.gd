@@ -61,7 +61,7 @@ class Storm extends Node2D:
 				e.take_damage(Thunderstorm.strike_damage(dmg, n), e.global_position, true, caster)
 				_struck[e] = n + 1
 				_bolts.append({"at": e.global_position, "age": _age})
-				Sfx.play("explosion", global_position, -8.0, 1.8)
+				Sfx.play("zap", global_position, -6.0, 1.25)
 		queue_redraw()
 
 	func _draw() -> void:
@@ -87,8 +87,8 @@ func _init() -> void:
 	display_name = "Thunderstorm"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 7
-	sfx = "explosion"
-	cast_pitch = 1.4
+	sfx = "zap"
+	cast_pitch = 0.9
 
 func ult_lock() -> float:
 	return DURATION + 0.5

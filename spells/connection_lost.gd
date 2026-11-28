@@ -33,8 +33,8 @@ func _init() -> void:
 	display_name = "Connection Lost"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "crown"
-	cast_pitch = 1.8
+	sfx = "magic"
+	cast_pitch = 0.7
 
 func ult_lock() -> float:
 	return OVERCLOCK + 0.5

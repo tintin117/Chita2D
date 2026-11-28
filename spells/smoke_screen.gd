@@ -67,7 +67,7 @@ func _init() -> void:
 	display_name = "Smoke Cloud"
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
-	sfx = "explosion"
+	sfx = "dash"
 	cast_pitch = 0.6
 
 func ult_lock() -> float:

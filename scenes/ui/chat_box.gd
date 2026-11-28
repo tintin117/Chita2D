@@ -13,7 +13,7 @@ const FONT_PX := 16
 
 static var typing := false
 
-var bottom_margin := 168.0   ## px above the bottom edge (the match clears the hero panel)
+var bottom_margin := 48.0    ## px above the bottom edge (the hero panel is at the bottom centre, clear of the chat)
 var left_margin := 16.0
 var online_only := true      ## hidden (and Enter does nothing) outside a real lobby: solo, or no session yet
 var _field: LineEdit

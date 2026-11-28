@@ -20,11 +20,13 @@ class Board extends Control:
 		if arena._time_left != INF:
 			var t := int(ceil(arena._time_left))
 			clock = "%d:%02d" % [t / 60, t % 60]
-		var mode := GameMode.title(Net.mode)
+		var mode := "Draft" if arena._rounds else GameMode.title(Net.mode)
 		var limit: int = Net.settings.kill_limit
 		var info := "First to %d" % limit if limit > 0 else "No kill limit"
 		if arena._cm:
 			info = "First to %d pts" % int(arena._cfg.score_limit)
+		elif arena._rounds:
+			info = arena._rounds.label()
 		var clock_box := Rect2(Vector2(roundf((viewport_width - CLOCK.x) * 0.5), 12), CLOCK)
 		for side in [-1.0, 1.0]:   # a flourish at each end of the clock
 			var end := Vector2(clock_box.get_center().x + side * (CLOCK.x / 2.0 + 12.0), clock_box.get_center().y + 4.0)
@@ -78,7 +80,7 @@ class Board extends Control:
 
 	func _draw_scores(viewport_width: float) -> void:
 		var ids: Array = arena._players.keys()
-		var crown_mode: bool = arena._cm
+		var crown_mode: bool = arena._cm or arena._rounds != null   # both rank by points
 		ids.sort_custom(func(a: int, b: int) -> bool:
 			if crown_mode and int(arena._score[a]) != int(arena._score[b]):
 				return arena._score[a] > arena._score[b]

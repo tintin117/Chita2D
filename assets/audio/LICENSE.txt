@@ -1,24 +1,26 @@
-Sound effects in this folder are from Kenney's "Impact Sounds" and "Interface Sounds" packs
-(https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/interface-sounds),
-released under Creative Commons Zero (CC0 1.0): http://creativecommons.org/publicdomain/zero/1.0/
+All sound effects in this folder are Creative Commons Zero (CC0 1.0): http://creativecommons.org/publicdomain/zero/1.0/
 Credit is appreciated but not required.
 
-Files are renamed to the sound names used by scripts/sfx.gd. Which source clip feeds which sound:
-  swing <- scratch_001, scratch_002, scratch_003
-  shoot <- pluck_001, pluck_002
-  hit <- impactPunch_medium_000, impactPunch_medium_001, impactPunch_medium_002
-  hit_big <- impactPunch_heavy_000, impactPunch_heavy_001, impactPunch_heavy_002
-  explosion <- impactPlate_heavy_000, impactPlate_heavy_001, impactPlate_heavy_002
-  dash <- minimize_002, minimize_003
-  pickup <- confirmation_001, confirmation_002
-  kill <- bong_001
-  death <- impactSoft_heavy_000, impactSoft_heavy_001
-  respawn <- open_001
-  splash <- drop_001, drop_002, drop_003
-  bomb_tick <- tick_001, tick_002
-  bomb_boom <- impactMetal_heavy_000, impactMetal_heavy_001
-  cluck <- question_001, question_002, question_003
-  emote <- select_001, select_002, select_003
-  crown <- impactBell_heavy_004
-  fight <- impactBell_heavy_002
-  win <- confirmation_004
+Sources (name used by scripts/sfx.gd <- source clip). Clips were trimmed, level-matched and made mono.
+
+rubberduck, "80 CC0 RPG SFX"  https://opengameart.org/content/80-cc0-rpg-sfx
+  fire <- spell_fire_01/04/05/07   magic <- spell_01/02   slash <- blade_01/02   chain <- chain_01/02
+  heal <- item_gem_01/03   pickup_1 <- item_gem_02   stun <- metal_02/03   coin <- item_coins_01/02
+  slam, explosion, bomb_boom <- stones_01/02/04 (mixed in)
+rubberduck, "100 CC0 SFX"  https://opengameart.org/content/100-cc0-sfx
+  ult <- gong_01   fight <- gong_02   splash <- splash_01/02   slam <- slam_02/03
+  explosion, bomb_boom <- explosion, shot_01, slam_01/02
+rubberduck, "100 CC0 SFX #2"  https://opengameart.org/content/100-cc0-sfx-2
+  zap <- thunder_01   ice <- glass_01/02   dash_1 <- air_03
+artisticdude, "Swishes sound pack"  https://opengameart.org/content/swishes-sound-pack
+  swing_1-3 <- swish-3/8/9   shoot <- swish-11/12/13   dash_2 <- swish-7
+artisticdude, "RPG sound pack"  https://opengameart.org/content/rpg-sound-pack
+  swing_4 <- battle/swing3   magic_3 <- battle/magic1   pickup_2 <- inventory/coin3
+Kenney, "50 RPG sound effects"  https://opengameart.org/content/50-rpg-sound-effects
+  slash_3/4 <- knifeSlice, knifeSlice2
+Ogrebane, "Battle sound effects" (used under its CC0 option)  https://opengameart.org/content/battle-sound-effects
+  bow <- Bow.wav
+Kenney, "Impact Sounds" and "Interface Sounds"  https://kenney.nl/assets/impact-sounds  https://kenney.nl/assets/interface-sounds
+  hit <- impactPunch_medium_000-002   hit_big <- impactPunch_heavy_000-002   death <- impactSoft_heavy_000/001
+  bomb_tick <- tick_001/002   cluck <- question_001-003   emote <- select_001-003   kill <- bong_001
+  respawn <- open_001   crown <- impactBell_heavy_004   win <- confirmation_004

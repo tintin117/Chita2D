@@ -25,8 +25,8 @@ func _init() -> void:
 	display_name = "Purify"
 	cooldown = 8.0
 	damage = HEAL
-	sfx = "crown"
-	cast_pitch = 1.4
+	sfx = "heal"
+	cast_pitch = 1.0
 
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var pulse := Pulse.new()

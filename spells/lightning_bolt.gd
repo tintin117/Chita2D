@@ -35,7 +35,7 @@ class Strike extends Node2D:
 		queue_redraw()
 
 	func _strike() -> void:
-		Sfx.play("explosion", global_position, -2.0, 1.7)
+		Sfx.play("zap", global_position)
 		if not is_instance_valid(caster):
 			return
 		for e in LightningBolt.caught(global_position, Spell.foes(caster)):   # veiled players are in foes(): only lock-on skips them
@@ -64,8 +64,8 @@ func _init() -> void:
 	display_name = "Lightning Strike"
 	cooldown = 6.0
 	damage = 26
-	sfx = "shoot"
-	cast_pitch = 1.8
+	sfx = "zap"
+	cast_pitch = 1.1
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var s := Strike.new()

@@ -18,8 +18,8 @@ func _init() -> void:
 	display_name = "Dagger"
 	cooldown = 0.4
 	damage = 9
-	sfx = "shoot"
-	cast_pitch = 1.6
+	sfx = "slash"
+	cast_pitch = 1.25
 
 ## Focus: one more throw at `e`. Returns the damage multiplier: crit_mult on the focus_hits-th in a row at the same
 ## target (then it starts over), 1 otherwise. Null or a new target starts the count again.
