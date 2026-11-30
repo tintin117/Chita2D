@@ -104,7 +104,7 @@ class Picker extends Control:
 		_p = "p%d_" % (index + 1)
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		for h in Hero.all():
-			_portraits.append(ArenaUi.selection_portrait(h))
+			_portraits.append(ArenaUi.portrait(h, Player.COLORS[index % Player.COLORS.size()]))
 
 	## The strip of screen this player owns, between the title and the START button.
 	func _area() -> Rect2:
@@ -204,7 +204,7 @@ class Picker extends Control:
 			var name_strip := Rect2(r.position + Vector2(0, r.size.y - 26), Vector2(r.size.x, 26))
 			var highlight := Color(0.6, 1, 0.6) if confirmed else ArenaUi.SUN
 			draw_rect(r, Color(0.14, 0.12, 0.2, 0.98) if sel else Color(0.08, 0.07, 0.12, 0.96))
-			ArenaUi.draw_selection_portrait(self, _portraits[i], Rect2(r.position, Vector2(r.size.x, name_strip.position.y - r.position.y)))
+			ArenaUi.draw_selection_portrait(self, h, _portraits[i], Rect2(r.position, Vector2(r.size.x, name_strip.position.y - r.position.y)))
 			draw_rect(name_strip, highlight if sel else ArenaUi.NIGHT.lerp(accent, 0.18))
 			var name_width := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 			var name_size := clampi(floori(16.0 * (r.size.x - 8.0) / name_width), 10, 16)

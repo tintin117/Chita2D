@@ -8,8 +8,6 @@ const BACKDROP := preload("res://assets/ui/arena-diorama.png")
 const ABILITIES := preload("res://assets/ui/ability-icons.png")
 const EQUIPMENT := preload("res://assets/ui/equipment-icons.png")
 const PORTRAITS := preload("res://assets/ui/fighter-sprites.png")
-const CHAOS_LORD_PORTRAIT := preload("res://assets/isometric_character/10ChaosLord/Portrait.png")
-const ROGUE_PORTRAIT := preload("res://assets/isometric_character/11Rogue/Portrait.png")
 const HERO_SKILLS := {
 	"knight": preload("res://assets/isometric_projecttile/Spells/Knight/SkillIcons.png"),
 	"rogue": preload("res://assets/isometric_projecttile/Spells/Rogue/SkillIcons.png"),
@@ -42,7 +40,7 @@ const CORNER := Rect2(340, 171, 29, 27)   ## bottom-left corner of a panel (mirr
 # Atlas order matches the numbered isometric character folders.
 const PORTRAIT_CELLS := {
 	"1Knight": 0, "2Archer": 1, "3Wizard": 2, "4Paladin": 3, "5CamoArcher": 4,
-	"6Mage": 5, "7DeathKnight": 6, "8DarkLord": 7, "9Longbow": 8,
+	"6Mage": 5, "7DeathKnight": 6, "8DarkLord": 7, "9Longbow": 8, "10ChaosLord": 9, "11Rogue": 10,
 }
 const SKILL_COLUMNS := 5
 const SKILL_COLUMNS_BY_HERO := {"knight": 0, "rogue": 1, "wizard": 2, "ranger": 3, "bonker": 4}
@@ -193,25 +191,15 @@ static func focusable(node: Control) -> Array[Control]:
 			items.append_array(focusable(child))
 	return items
 
-static func selection_portrait(hero: Hero) -> Texture2D:
-	var path := "res://assets/ui/hero_portraits/%s.png" % hero.id
-	if ResourceLoader.exists(path, "Texture2D"):
-		return load(path) as Texture2D
-	return portrait(hero, Hero.COLOR_ORDER[0])
-
-static func draw_selection_portrait(canvas: CanvasItem, texture: Texture2D, rect: Rect2) -> void:
-	var texture_size := texture.get_size()
-	var zoom := maxf(rect.size.x / texture_size.x, rect.size.y / texture_size.y) * 1.08
-	var crop_size := rect.size / zoom
-	# Bias the crop up so the face stays in view when the slot is wider than the portrait.
-	var crop_origin := (texture_size - crop_size) * Vector2(0.5, 0.18)
-	canvas.draw_texture_rect_region(texture, rect, Rect2(crop_origin, crop_size))
+## A pick-screen picture: the hero's sprite, whole, in the largest square the slot holds. Heroes that share a sprite set
+## are told apart by their tint.
+static func draw_selection_portrait(canvas: CanvasItem, hero: Hero, texture: Texture2D, rect: Rect2) -> void:
+	var side := minf(rect.size.x, rect.size.y)
+	var square := Rect2((rect.get_center() - Vector2(side, side) / 2.0).round(), Vector2(side, side))
+	var tint := hero.tint.lerp(Color.WHITE, 0.4) if hero.base_id != "" else Color.WHITE
+	canvas.draw_texture_rect(texture, square, false, tint)
 
 static func portrait(hero: Hero, color: String) -> Texture2D:
-	if hero.id == "chaoslord":
-		return _atlas_cell(CHAOS_LORD_PORTRAIT, 0, 1)
-	if hero.id == "rogue":
-		return _atlas_cell(ROGUE_PORTRAIT, 0, 1)
 	var variant := maxi(Hero.COLOR_ORDER.find(color), 0) % hero.units.size()
 	return _atlas_cell(PORTRAITS, PORTRAIT_CELLS.get(hero.units[variant], 0), 3)
 

@@ -237,8 +237,8 @@ func _card(hero: Hero, group: ButtonGroup, selected: bool) -> Button:
 	card.pressed.connect(func() -> void:
 		Net.set_hero(hero.id)
 		_show_hero(hero))
-	card.hero_name = hero.display_name
-	card.portrait = ArenaUi.selection_portrait(hero)
+	card.hero = hero
+	card.portrait = ArenaUi.portrait(hero, Hero.COLOR_ORDER[0])
 	card.theme_type_variation = &"CardButton"
 	card.toggle_mode = true
 	card.button_group = group
@@ -277,7 +277,7 @@ func _step_skill(direction: int) -> void:
 	_select_skill(posmod(_skill + direction, ArenaUi.SKILL_SLOTS))
 
 class FighterCard extends Button:
-	var hero_name := ""
+	var hero: Hero
 	var portrait: Texture2D
 
 	func _draw() -> void:
@@ -287,13 +287,13 @@ class FighterCard extends Button:
 		var name_strip := Rect2(art.position.x, art.end.y, art.size.x, NAME_HEIGHT)
 		var art_bg := ArenaUi.SLATE if is_hovered() and not disabled else ArenaUi.SHADE
 		draw_rect(art, art_bg)
-		ArenaUi.draw_selection_portrait(self, portrait, art)
+		ArenaUi.draw_selection_portrait(self, hero, portrait, art)
 		draw_rect(name_strip, ArenaUi.SUN if button_pressed else ArenaUi.NIGHT)
 		var ink := ArenaUi.NIGHT if button_pressed else ArenaUi.INK
 		var font := ArenaUi.BODY
 		const NAME_SIZE := 18
 		var baseline := name_strip.get_center().y + (font.get_ascent(NAME_SIZE) - font.get_descent(NAME_SIZE)) * 0.5
-		draw_string(font, Vector2(name_strip.position.x, roundf(baseline)), hero_name, HORIZONTAL_ALIGNMENT_CENTER, name_strip.size.x, NAME_SIZE, ink)
+		draw_string(font, Vector2(name_strip.position.x, roundf(baseline)), hero.display_name, HORIZONTAL_ALIGNMENT_CENTER, name_strip.size.x, NAME_SIZE, ink)
 
 ## One kit slot as a toggle button (lit while its text is open): the icon tile on top, its key under it. The theme
 ## draws the button frame, the tile is drawn over it.
