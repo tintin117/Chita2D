@@ -4,13 +4,15 @@ class_name GameMode extends RefCounted
 ## score is time spent wearing the crown (see docs/design_pillars_and_crown_mode.md), so everyone hunts the king.
 ## Draft Rounds: everyone starts as the same Bonker; creep rounds and free-for-all fights with a shop between them, and
 ## match HP that fights take away (Draft, DraftRounds).
+## Extraction: teams loot a big generated map under a truce, then get out alive with it (Extraction).
 ## The host picks the mode (Net.mode) and it travels with the match start, so every peer reads the same CONFIG row.
 
 const CLASSIC := "classic"
 const FRIENDSLOP := "friendslop"
 const CROWN := "crown"
 const ROUNDS := "rounds"
-const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS]
+const EXTRACTION := "extraction"
+const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS, EXTRACTION]
 
 ## pickup_every / first_pickup: seconds between drops / until the first one. max_pickups: drops lying around at once.
 ## spawn_clear / apart: how far a drop stays from player spawns / other drops (smaller spawn_clear = drops spread over the whole arena).
@@ -41,6 +43,10 @@ const CONFIG := {
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
 		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false, "creep_time": 45.0, "round_time": 75.0, "shop_time": 20.0, "reward_time": 40.0},
+	EXTRACTION: {"name": "Extraction", "blurb": "Loot and quest under a truce, then get out alive with it.", "hero_pick": true, "hero": "",
+		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
+		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false},   # timers and loot: consts in Extraction
 }
 
 ## Seconds of channel to take a drop of `tier` in `mode` (0 = walk over it).
@@ -65,6 +71,10 @@ static func is_crown(mode: String) -> bool:
 ## True when the match is a run of rounds with a shop between them.
 static func is_rounds(mode: String) -> bool:
 	return mode == ROUNDS
+
+## True when teams loot a generated map and extract (see Extraction).
+static func is_extraction(mode: String) -> bool:
+	return mode == EXTRACTION
 
 static func next(mode: String) -> String:
 	return MODES[(MODES.find(mode) + 1) % MODES.size()]

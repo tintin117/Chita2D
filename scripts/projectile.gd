@@ -131,12 +131,12 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 
 ## True for bodies it flies through: its own caster, the downed, a Shadow Step (untargetable), another player in a creep
-## round (Player.pvp_off), and for a creep's arrow the other creeps.
+## round (Player.pvp_off) or under a truce (Player.truce), and for a creep's arrow the other creeps.
 func passes(body: Node) -> bool:
 	if body == source or ("down" in body and body.down) or (body.has_method("phased") and body.phased()):
 		return true
 	if body is Player:
-		return from_player and body.pvp_off
+		return (from_player and body.pvp_off) or (Player.truce and is_instance_valid(source) and source is Player)
 	return body is Enemy and not from_player
 
 func _on_body_entered(body: Node) -> void:

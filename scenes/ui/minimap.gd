@@ -14,6 +14,7 @@ var _disc: MapDiscovery
 var _img: Image
 var _tex: ImageTexture
 var _canvas := Canvas.new()
+var overlay := Callable()   ## (canvas, minimap): draws the markers instead of the open-map ones below (Extraction)
 
 func setup(map: WorldMap, disc: MapDiscovery) -> void:
 	_map = map
@@ -54,6 +55,9 @@ class Canvas extends Control:
 		if mm._map == null:
 			return
 		draw_texture_rect(mm._tex, Rect2(Vector2.ZERO, size), false)
+		if mm.overlay.is_valid():
+			mm.overlay.call(self, mm)
+			return
 		for camp: Dictionary in mm._map.camps:
 			if mm._disc.is_explored(camp.pos):
 				_diamond(mm._to_mini(camp.pos), 5.0, Color(0.9, 0.2, 0.15))

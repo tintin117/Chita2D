@@ -63,12 +63,12 @@ func target(_caster: Node2D, _aim_pos: Vector2, _dir: Vector2) -> Node2D:
 func aim(_caster: Node2D, dir: Vector2) -> Vector2:
 	return dir
 
-## Everything a cast by `caster` can hurt: the other living players (not in a creep round, see Player.pvp_off), creeps
-## (not another player's, see Enemy.pen_of) and the gym dummy.
+## Everything a cast by `caster` can hurt: the other living players (not in a creep round or a truce, see Player.pvp_off
+## and Player.truce), creeps (not another player's, see Enemy.pen_of) and dummies (the gym's, Extraction's creeps).
 static func foes(caster: Node) -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	var tree := caster.get_tree()
-	var peace: bool = caster is Player and caster.pvp_off
+	var peace: bool = Player.truce or (caster is Player and caster.pvp_off)
 	for n in tree.get_nodes_in_group("players") + tree.get_nodes_in_group("dummies") + tree.get_nodes_in_group("enemies"):
 		if n != caster and not n.down and not (n.has_method("phased") and n.phased()) and not (peace and n is Player) \
 				and not (n is Enemy and n.shut_out(caster)):
