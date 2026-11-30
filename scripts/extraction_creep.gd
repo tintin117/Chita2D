@@ -1,8 +1,8 @@
 class_name ExtractionCreep extends Dummy
-## A networked creep for the Extraction mode: camp creeps, and the event's Behemoth and horde chasers (ExtractionHorde). It extends Dummy because that is the contract every spell and
+## A networked creep for the Extraction mode: camp creeps, and the Demon and its horde chasers (ExtractionHorde). It extends Dummy because that is the contract every spell and
 ## projectile already hits (group "dummies", `down`, `knock`, stuns, burn), and borrows Enemy's sprite sheets.
 ## The host moves it and owns its HP (Extraction sends positions, HP and deaths); an attack is announced once and every
-## peer plays it out, so damage lands on each victim's own peer. Creeps do not respawn; all but chasers stay near home.
+## peer plays it out, so damage lands on each victim's own peer. Creeps do not respawn; camp creeps stay near home.
 ## ponytail: enemy.gd is not reused (it is being made network-safe elsewhere); merge the two once that lands.
 
 const STATS := {   ## first guesses
@@ -11,11 +11,12 @@ const STATS := {   ## first guesses
 	"archer": {"hp": 55, "speed": 105.0, "range": 400.0, "reach": 0.0, "damage": 10, "windup": 0.55, "cooldown": 1.9,
 		"unit": "5CamoArcher", "attack": "Attack1.png"},
 	# slam: hits all round it, ignores shoves; hold: share of a stun / freeze that sticks
-	"behemoth": {"hp": 1000, "speed": 95.0, "range": 170.0, "reach": 210.0, "damage": 30, "windup": 1.0, "cooldown": 2.6,
+	# hunts: finds its way across the whole map
+	"demon": {"hp": 900, "speed": 165.0, "range": 170.0, "reach": 210.0, "damage": 30, "windup": 1.0, "cooldown": 2.6,
 		"unit": "10ChaosLord", "attack": "Melee.png", "slam": true, "hold": 0.3, "scale": 2.2, "radius": 40.0,
-		"aggro": 560.0, "leash": 600.0},
+		"hunts": true, "aggro": INF, "leash": INF},
 	"chaser": {"hp": 55, "speed": 220.0, "range": 60.0, "reach": 85.0, "damage": 10, "windup": 0.35, "cooldown": 1.1,
-		"unit": "8DarkLord", "attack": "Attack1.png", "tint": Color(1.35, 0.6, 1.0), "aggro": INF, "leash": INF},
+		"unit": "8DarkLord", "attack": "Attack1.png", "tint": Color(1.35, 0.6, 1.0), "hunts": true, "aggro": INF, "leash": INF},
 }
 const AGGRO := 420.0      ## px: a player this close wakes it
 const LEASH := 640.0      ## px from its camp spot: it gives up past this
@@ -33,6 +34,7 @@ var max_hp := 1
 var net_pos := Vector2.ZERO
 var sent_pos := Vector2.ZERO   ## host: the last position sent
 var _stats: Dictionary
+var _damage := 0              ## its hit, grown with the days
 var _angry: Player             ## host: whoever hit it last
 var _wind := 0.0
 var _cd := 1.0
@@ -46,7 +48,9 @@ func _ready() -> void:
 	super()
 	_label.visible = false
 	_stats = STATS[kind]
-	max_hp = _stats.hp
+	var nights: int = raid.camp.get("day", 1) - 1
+	max_hp = roundi(_stats.hp * (1.0 + Extraction.HP_PER_DAY * nights))
+	_damage = roundi(_stats.damage * (1.0 + Extraction.DAMAGE_PER_DAY * nights))
 	hp = max_hp
 	home = position
 	net_pos = position
@@ -159,9 +163,9 @@ func _think(delta: float) -> void:
 		SheetFrames.face(_sprite, _dirs, dir)
 		aim_dir = dir
 
-## Camp creeps walk straight; a chaser follows the map's walking grid, since it hunts across the whole map.
+## Camp creeps walk straight; a hunter follows the map's walking grid.
 func _toward(at: Vector2, delta: float) -> Vector2:
-	if kind != "chaser":
+	if not _stats.get("hunts", false):
 		return position.direction_to(at)
 	_heading_in -= delta
 	if _heading_in <= 0.0:
@@ -211,7 +215,7 @@ func _strike() -> void:
 	_sprite.play("attack")
 	if kind == "archer":
 		var arrow := CreepArrow.new()
-		arrow.setup(global_position + _swing_dir * 24.0 + Vector2(0, 8), _swing_dir * ARROW_SPEED, _stats.damage, false, self)
+		arrow.setup(global_position + _swing_dir * 24.0 + Vector2(0, 8), _swing_dir * ARROW_SPEED, _damage, false, self)
 		arrow.arrow_tex = Enemy.ARROW
 		arrow.radius = 7.0
 		arrow.life = 1.6
@@ -220,7 +224,7 @@ func _strike() -> void:
 	for p: Player in get_tree().get_nodes_in_group("players"):
 		var off := p.global_position - global_position
 		if not p.down and off.length() <= _stats.reach and (_stats.has("slam") or off.normalized().dot(_swing_dir) > 0.2):
-			p.take_damage(_stats.damage, global_position, false, null, "creep")
+			p.take_damage(_damage, global_position, false, null, "creep")
 
 func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
 	if down or not attacker is Player:

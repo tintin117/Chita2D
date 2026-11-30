@@ -18,7 +18,7 @@ const VERBS_HIT := ["bonked", "deleted", "humbled", "launched", "clapped", "sent
 const LINES_FALL := ["%s took a swim", "%s forgot how to walk", "%s tried to fly", "%s found the water"]
 const LINES_BOMB := ["%s was blown up by the potato", "%s got the hot potato", "%s went out with a bang"]
 const LINES_METEOR := ["%s looked up too late", "%s was flattened by a meteor", "%s caught a falling star"]
-const LINES_CREEP := ["%s was eaten by creeps", "%s lost to a creep", "%s fed the camp"]
+const LINES_CREEP := ["%s was eaten by creeps", "%s lost to a creep", "%s fed the creeps"]
 const LINES_REFLECT := ["%s cut himself on %s", "%s hit %s a little too hard", "%s bled out on %s's blademail"]
 
 var _cfg := GameMode.cfg(GameMode.CLASSIC)   ## the mode's row (set in _ready from Net.mode)
@@ -45,7 +45,7 @@ var _match_menu: MatchOverlay
 var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the kill leader; Crown mode: whoever picked it up)
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
 var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null in every other mode
-var _raid: Extraction        ## Extraction: runs the big map, loot, creeps and phases, null in every other mode
+var _raid: ExtractionLevel   ## Extraction: the day camp or the night in the wilds, null in every other mode
 var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: match HP (below 0: out, minus the place)
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
@@ -189,14 +189,17 @@ func _ready() -> void:
 	_drops_open = int(_cfg.drop_after_deaths) <= 0
 	MatchEvent.current = MatchEvent.NONE
 	if GameMode.is_extraction(Net.mode):
-		_raid = Extraction.new()
-		_raid.name = "Raid"   # fixed: RPC paths must match on every peer
+		if not Net.settings.has("camp"):
+			Net.settings.camp = ExtractionRules.fresh(Net.roster.size())   # day 1; every peer builds the same one
+		var daytime: bool = Net.settings.camp.phase == "day"
+		_raid = ExtractionDay.new() if daytime else Extraction.new()
+		_raid.name = "Day" if daytime else "Night"   # fixed: RPC paths must match on every peer
 		_raid.arena = self
 	_map = WorldMap.new() if _raid else Arenas.create(Net.arena)   # the lobby's pick (docs/iso_level_editing.md)
 	_map.name = "Arena"   # fixed names: RPC and replication paths must match on every peer
 	add_child(_map)
 	if _raid:
-		_raid.build(_map)   # its own big map and teams: the lobby's arena and team mode do not apply
+		_raid.build(_map)   # its own maps and teams: the lobby's arena and team mode do not apply
 	else:
 		_map.generate_arena()
 	_tdm = Net.is_team_mode() and _raid == null
@@ -283,7 +286,7 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.hero = Hero.by_id(_cfg.hero if _cfg.hero != "" else info.hero)
 	p.display_name = info.name
 	if _raid:
-		_raid.seat(p, id, _players.size())
+		_raid.seat(p, _players.size())
 	elif _tdm:
 		p.team = int(info.get("team", 0))
 		p.friendly_fire = Net.settings.friendly_fire
@@ -295,9 +298,7 @@ func _spawn(id: int, info: Dictionary) -> void:
 		p.position = _map.spawn_points[info.slot % _map.spawn_points.size()]
 	p.peer_id = id
 	if info.get("bot", false):
-		p.ai = ExtractionBot.new() if _raid else BotBrain.new()
-		if _raid:
-			p.ai.raid = _raid
+		p.ai = _raid.make_bot() if _raid else BotBrain.new()
 		p.ai.setup(p, self, info.get("skill", 0.6))   # a bot keeps the local peer's authority, so every RPC and hit runs here
 	else:
 		p.set_multiplayer_authority(id)
@@ -425,8 +426,8 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 		var p: Player = _players[id]
 		out.append({"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
-			"score": int(_score.get(id, 0.0)) if _cm or _rounds or _raid else -1, "unit": "HP" if _rounds else "pts",
-			"won": id == winner or ((_tdm or _raid) and win_team >= 0 and p.team == win_team),
+			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "unit": "HP" if _rounds else "pts",
+			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.score != b.score:
@@ -479,7 +480,7 @@ func _on_player_left(id: int) -> void:
 		p.queue_free()
 		_players.erase(id)
 	if not multiplayer.is_server() or _over or _raid:
-		return   # a raid ends on its own clock
+		return   # Extraction ends on its own (see Extraction)
 	if _tdm:
 		var alive := [0, 0]
 		for k: int in _players:
@@ -841,9 +842,6 @@ func _end(winner: int, win_team: int) -> void:
 	if _tdm:
 		results.title = "%s team wins!" % Net.TEAM_NAMES[win_team] if win_team >= 0 else "Draw!"
 	results.rows = awards(_stats, _kills, _deaths, _killed_by, names)
-	if _raid:
-		results.title = _raid.result_title(win_team)
-		results.rows = _raid.award_rows() + results.rows
 	if Net.solo or multiplayer.is_server():
 		results.next_label = "Play again" if Net.solo else "Back to lobby"
 		results.proceed = _continue_from_results
@@ -856,7 +854,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var menu_pressed: bool = event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
 	if menu_pressed:
 		get_viewport().set_input_as_handled()
-		if _over:
+		if _over and not _raid:   # Extraction's night screen keeps the menu: one key must not end the run
 			Net.leave()
 		else:
 			_match_menu.open()

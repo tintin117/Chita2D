@@ -1,51 +1,21 @@
 class_name ExtractionBot extends BotBrain
-## A bot on the big map: walk the grid to Extraction.bot_goal (loot, quests, teammate, Behemoth, zone), hit the creeps in
-## the way, and once the truce is over hand a nearby rival to the normal BotBrain fight. A bot on its way out (goal: a
-## zone) keeps moving while it hits chasers, holds its ground inside the zone, and only fights a rival who gets close
-## while no chaser is on it. While the Behemoth is healthy bots leave rivals alone unless hit, so teams bring it down
-## together; once it is nearly dead they fight for the hoard. Every bot steps out of its slam.
-## ponytail: it does not escort a relic carrier, ambush a zone, choose between zones, or save itself for a better fight;
-## it never uses its ult on creeps; it ignores camp creep telegraphs; it does not seek a rival to extract with. A real planner if solo practice needs a harder raid.
+## A bot on the big map: walk the grid to Extraction.bot_goal (fallen teammate, node, pile, human, gate) and hit the
+## creeps in the way. A bot on its way home keeps moving while it hits chasers and holds its ground inside the gate.
+## Every bot steps out of the Demon's slam.
+## ponytail: it never uses its ult on creeps and ignores camp creep telegraphs. A real planner if solo practice needs
+## better company.
 
-const FIGHT_RANGE := 520.0
-const SELF_DEFENCE := 220.0   ## a bot on its way out only turns on a rival this close ...
-const SWARMED := 200.0        ## ... and not while a chaser is this close
-const GRAB_AT := 0.35         ## Behemoth health share below which bots start on each other
-const PROVOKED_AT := 3        ## recent hits from players that make a bot angry (one stray splash does not) ...
-const FORGET := 2.0           ## ... one of them forgotten this often, seconds
 const CREEP_NOTICE := 220.0   ## px past our own attack range at which a creep is worth stopping for
 const RETHINK := 0.4
 const ARRIVE := 24.0
 
 var raid: Extraction
-var _fighting := false
 var _dest := Vector2.INF
-var _hits_seen := 0
-var _heat := 0.0
-
-## How close a rival must be for the bot to go for them. `boss`: the Behemoth's health share, 0 once it is dead.
-static func rival_reach(leaving: bool, boss: float, provoked: bool) -> float:
-	if leaving:
-		return SELF_DEFENCE
-	return 0.0 if boss > GRAB_AT and not provoked else FIGHT_RANGE
 
 func think(delta: float) -> void:
 	if _p.down:
 		return
-	var leaving := raid.phase == Extraction.Phase.EXTRACT and _dest.is_finite() and raid.zone_at(_dest) >= 0
-	_heat = minf(maxf(_heat - delta / FORGET, 0.0) + (_p.rival_hits - _hits_seen), PROVOKED_AT * 2.0)
-	_hits_seen = _p.rival_hits
-	var boss := raid.horde.monster
-	var share := float(boss.hp) / boss.max_hp if boss and not boss.down else 0.0
-	var rival := not Player.truce and _rival_near(rival_reach(leaving, share, _heat > PROVOKED_AT - 1.0)) \
-		and not (leaving and _creep_near(_p.global_position, SWARMED) != null)
-	if rival != _fighting:
-		_fighting = rival
-		_p.cancel_charge()
-		reset_intent()
-	if rival:
-		super(delta)
-		return
+	var leaving := _dest.is_finite() and raid.in_gate(_dest)
 	_dash_priority = DashPriority.NONE
 	_react -= delta
 	_mark_t += delta
@@ -67,10 +37,11 @@ func think(delta: float) -> void:
 		want = _go(me, _dest)
 		if want != Vector2.ZERO:
 			aim_pos = me + want * 100.0
-	if creep and leaving:   # shoot on the run; once in the zone, stay put and fight there
+	if creep and leaving:   # shoot on the run; once in the gate, stay put and fight there
 		_strike_at(me, creep.global_position)
-		if me.distance_to(_dest) < Extraction.ZONE_RADIUS * 0.6:
+		if raid.gate.distance_to(me) < Extraction.GATE_RADIUS * 0.6:
 			want = Vector2.ZERO
+	var boss := raid.horde.monster
 	if boss and not boss.down and boss.slamming() > 0.0 and me.distance_to(boss.global_position) < boss.slamming() + 40.0:
 		want = boss.global_position.direction_to(me)
 	want += _dodge(me) * 2.0
@@ -79,11 +50,6 @@ func think(delta: float) -> void:
 	move = (_unstick_dir if _unstick_t > 0.0 else want).limit_length(1.0)
 	if _dash_priority != DashPriority.NONE:
 		move = _dash_dir
-
-func _rival_near(reach: float) -> bool:
-	var me := _p.global_position
-	return _foes().any(func(f: Player) -> bool:
-		return me.distance_to(f.global_position) < reach and _map.nav_clear(me, f.global_position))
 
 func _creep_near(me: Vector2, reach: float) -> ExtractionCreep:
 	var best: ExtractionCreep = null

@@ -41,7 +41,7 @@ const KNOCK_MAX := 1500.0
 ## Basic attacks only flinch their target (the punch, the flash, the brief slow): no push at all, whatever the damage,
 ## so nobody gets shoved out of a swing. Launches belong to skills, ults and the Knight's 3rd-swing finisher.
 static var basic_hit := false
-static var truce := false   ## Extraction's gather phase: no player can hurt, target or block the shots of another
+static var truce := false   ## Extraction (co-op): no player can hurt, target or block the shots of another
 const KNOCK_DECEL := 2200.0        ## slide = v^2 / (2 * this): a 1470 px/s launch carries ~490 px. The Hook sizes its pull from this
 const ATTACK_MOVE := 0.9           ## move speed multiplier during the cast lock (was 0.75: speed pulsed 75/100% on every shot, felt sticky)
 const HIT_SLOW_LIGHT := [0.75, 0.2] ## [speed multiplier, seconds] on the victim of a light hit: lets a chaser stay on them
@@ -75,7 +75,6 @@ var rng := RandomNumberGenerator.new()   ## reseeded from every cast so all peer
 var net_pos := Vector2.ZERO   ## replicated; puppets ease toward it
 @export var max_hp := 100
 @export var speed := 260.0
-var rival_hits := 0         ## hits taken from other players; ExtractionBot reads it to know it was provoked
 @export var spells: Array[Spell] = []
 var hero: Hero              ## set before add_child; defaults to the Wizard
 var prog: Progression       ## XP, level, skill ranks; created by init_loadout()
@@ -88,6 +87,7 @@ var build := {}             ## Draft Rounds: Draft item id -> level (see apply_b
 var no_respawn := false     ## Draft Rounds: dead until the next round
 var pvp_off := false        ## Draft Rounds creep round: players cannot hurt, target or be hit by each other's attacks
 var ui_open := false        ## local human only: a panel over the game (the creep-round shop) holds the controls
+var peaceful := false       ## Extraction's day camp: no attacks or skills (walking and dashing only)
 var buffs := {}             ## PvP pickup kind -> expiry in seconds (Time.get_ticks_msec); kept on every peer so hits can read the attacker's
 var shield_hp := 0          ## Shield drop: damage it still absorbs (owner's state; synced so every screen draws the ring)
 var channeling := 0.0       ## 0 = not taking a drop, else the channel 0..1. Synced: every screen sees the ring fill
@@ -1841,6 +1841,8 @@ func cancel_charge() -> void:
 	charge_show = 0.0
 
 func _try_cast() -> void:
+	if peaceful:
+		return
 	if _chat_locked():
 		if _charge_slot >= 0:
 			cancel_charge()
@@ -2128,8 +2130,6 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			return true   # the hit landed (a stun or pull still takes), it just did not hurt
 	if attacker is Player and attacker != self and attacker.owns() and not reflected:
 		attacker.on_hit_landed(amount)   # attacker and victim simulated on the same peer (a bot, offline co-op)
-	if attacker is Player and attacker != self:
-		rival_hits += 1
 	if attacker is Player and attacker != self and attacker.hero and attacker.hero.kindling and not _burning and not reflected:
 		add_burn(1, attacker)   # Kindling: every Mage hit stacks another Burn
 	charge_ult(amount * ULT_TAKEN * (hero.ult_taken_mult if hero else 1.0))

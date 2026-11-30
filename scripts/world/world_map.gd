@@ -135,6 +135,16 @@ func generate_gym(build_visuals := true) -> void:
 	_begin_fixed(GYM_HALF)
 	_finish_fixed(build_visuals)
 
+## The Extraction camp: a clearing `half` cells round the middle, tree-ringed, with no bushes or rocks near the
+## `keep_clear` spots (relative to the middle). Same result on every call.
+func generate_camp(half: Vector2, keep_clear: Array[Vector2], build_visuals := true) -> void:
+	open_shore = false
+	_begin_fixed(half)
+	for at in keep_clear:
+		spawn_points.append(spawn_point + at)   # _scatter_decor keeps clear of these
+	_finish_fixed(build_visuals)
+	spawn_points = [spawn_point] as Array[Vector2]
+
 ## Shared start of the fixed maps: reset, fill a rounded-rectangle plateau of `half` cells round the grid centre.
 func _begin_fixed(half: Vector2) -> Vector2:
 	seed_value = ARENA_SEED
@@ -651,6 +661,16 @@ func build_grid_nav() -> void:
 		for x in nav.region.size.x:
 			var at := nav_point(Vector2i(x, y))
 			nav.set_point_solid(Vector2i(x, y), not body.all(func(o: Vector2) -> bool: return _is_core(cell_of(at + o))))
+
+## Takes the cells within `radius` of `at` off the walking grid (a building stands there).
+func block_nav(at: Vector2, radius: float) -> void:
+	var from := nav_cell(at - Vector2.ONE * radius)
+	var to := nav_cell(at + Vector2.ONE * radius)
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var c := Vector2i(x, y)
+			if nav.is_in_boundsv(c) and nav_point(c).distance_to(at) < radius:
+				nav.set_point_solid(c, true)
 
 func nav_point(c: Vector2i) -> Vector2:
 	return _nav_origin + (Vector2(c) + Vector2(0.5, 0.5)) * NAV_CELL

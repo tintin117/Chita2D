@@ -384,6 +384,7 @@ func start_match() -> void:
 		r.ready = false
 	_lock_heroes()
 	settings.map_seed = randi()
+	settings.erase("camp")   # Extraction: a new match from the lobby is a new run
 	_begin_match.rpc(roster, settings, mode, arena)
 
 @rpc("authority", "call_local", "reliable")
@@ -396,6 +397,21 @@ func _begin_match(r: Dictionary, s: Dictionary, match_mode: String, match_arena:
 	_loaded.clear()
 	_entering = false
 	get_tree().change_scene_to_file(_first_scene())
+
+## Host only (a solo match too): Extraction's next level (day camp or night), straight into a new match scene.
+## settings.camp says which and carries the run over; heroes stay as picked.
+func next_level() -> void:
+	if not multiplayer.is_server() or not in_match:
+		return
+	settings.map_seed = randi()
+	_next_level.rpc(roster, settings)
+
+@rpc("authority", "call_local", "reliable")
+func _next_level(r: Dictionary, s: Dictionary) -> void:
+	roster = r
+	settings = s
+	_loaded.clear()
+	get_tree().change_scene_to_file(MATCH_SCENE)
 
 ## Hero-pick phase: everyone picks a hero (set_hero) and presses ready; the host then sends everyone into the arena.
 func set_ready(value: bool) -> void:

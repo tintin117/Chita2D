@@ -1,13 +1,13 @@
 @tool
 extends McpTestSuite
-## Extraction mode: team and winner rules, the raid layout and bot grid on generated maps, the truce, and who ends up
-## with the loot. No networking: the RPC bodies are called directly on a stand-in match.
+## Extraction: the camp's rules (farm, meals, buildings, gear, skills, dusk and dawn), the day camp and night layouts on
+## real maps, packs, the gate, reviving and the threat bar. No networking: RPC bodies are called directly on a stand-in
+## match.
 
 const SEEDS := [1, 2, 3, 5, 7, 42, 99, 2024, 31337, 1916583358, 2359989449]   ## the last two and 5 have one-cell necks
 
 class FakeMatch extends Node:
 	var _players := {}
-	var _score := {}
 	var _over := false
 	var _time_left := 0.0
 	func _say(_text: String, _seconds: float) -> void:
@@ -16,40 +16,240 @@ class FakeMatch extends Node:
 func suite_name() -> String:
 	return "extraction"
 
-func _player(team: int, id: int) -> Player:
+func _player(id: int) -> Player:
 	var p := Player.new()
 	track(p)
-	p.team = team
+	p.team = 1
 	p.peer_id = id
 	p.friendly_fire = false
 	return p
 
+## A night on day 1 with the gate at the origin, already unsealed.
 func _raid(players: Array) -> Extraction:
 	var arena := FakeMatch.new()
 	track(arena)
 	var raid := Extraction.new()
 	track(raid)
 	raid.arena = arena
+	raid.horde.raid = raid
+	raid.camp = ExtractionRules.fresh(players.size())
+	raid.camp.phase = "night"
+	raid.phase = Extraction.Phase.RAID
+	arena._time_left = Extraction.NIGHT_TIME - Extraction.GATE_SEALED
 	for p: Player in players:
 		arena._players[p.peer_id] = p
-		raid.team_of[p.peer_id] = p.team
 	return raid
 
-func test_team_count_follows_the_lobby() -> void:
-	for pair in [[1, 2], [2, 2], [4, 2], [5, 3], [6, 3], [7, 4], [8, 4]]:
-		assert_eq(Extraction.team_count(pair[0]), pair[1], "%d players" % pair[0])
+func _rich(mouths := 2) -> Dictionary:
+	var camp := ExtractionRules.fresh(mouths)
+	for kind: String in ExtractionRules.KINDS:
+		camp.stock[kind] = 500
+	return camp
 
-func test_only_extracted_loot_wins() -> void:
-	var teams := {1: 0, 2: 1, 3: 2}
-	assert_eq(Extraction.winner_team({1: 10, 2: 90}, {}, teams, 3), 1)
-	assert_eq(Extraction.winner_team({1: 50, 2: 50}, {1: 3, 2: 1}, teams, 3), 1, "a tie goes to fewer deaths")
-	assert_eq(Extraction.winner_team({1: 50, 2: 50}, {}, teams, 3), -1, "a full tie")
-	assert_eq(Extraction.winner_team({}, {1: 4}, teams, 3), -1, "nobody extracted, nobody wins")
+# --- the camp's rules ----------------------------------------------------------------------------------------------
 
-func test_a_shrine_counts_for_a_lone_team() -> void:
-	assert_eq(Extraction.holding_team([]), -1)
-	assert_eq(Extraction.holding_team([2, 2]), 2)
-	assert_eq(Extraction.holding_team([0, 2]), -1, "contested")
+func test_a_new_camp_can_feed_its_first_night_and_plant() -> void:
+	for mouths in [1, 2, 4, 8]:
+		var camp := ExtractionRules.fresh(mouths)
+		assert_eq(ExtractionRules.total(camp.pantry), mouths, "a stew each")
+		assert_eq(camp.plots.size(), mini(mouths + 2, ExtractionRules.MAX_PLOTS))
+		assert_gt(camp.stock.seed, camp.plots.size() - 1, "seed for every plot")
+		assert_eq(ExtractionRules.refusal(camp, ["build", "farm"]), "", "something to build on day 1, %d mouths" % mouths)
+
+func test_a_crop_grows_only_when_watered() -> void:
+	var camp := ExtractionRules.fresh(2)
+	var seeds: int = camp.stock.seed
+	assert_true(ExtractionRules.apply(camp, ["plant", 0, "pumpkin"]))
+	assert_eq(camp.stock.seed, seeds - 1)
+	assert_false(ExtractionRules.apply(camp, ["plant", 0, "carrot"]), "taken")
+	var night := ExtractionRules.dawn(camp, {})
+	assert_eq(night.plots[0].age, 0, "dry: no growth")
+	assert_eq(night.report.dry, 1)
+	for day in 2:
+		assert_false(ExtractionRules.ripe(night.plots[0]))
+		assert_true(ExtractionRules.apply(night, ["water", 0]))
+		assert_false(ExtractionRules.apply(night, ["water", 0]), "once a day")
+		night = ExtractionRules.dawn(night, {})
+	assert_true(ExtractionRules.ripe(night.plots[0]))
+	assert_eq(night.report.ripe, 1)
+	assert_ne(ExtractionRules.refusal(night, ["water", 0]), "", "a ripe crop is harvested, not watered")
+	var veg: int = night.stock.veg
+	assert_true(ExtractionRules.apply(night, ["harvest", 0]))
+	assert_eq(night.stock.veg, veg + ExtractionRules.CROPS.pumpkin.amount)
+	assert_eq(night.stock.seed, seeds, "the seed comes back")
+	assert_eq(night.plots[0].crop, "")
+
+func test_cooking_and_eating() -> void:
+	var camp := ExtractionRules.fresh(2)
+	assert_ne(ExtractionRules.refusal(camp, ["cook", "stew"]), "", "no vegetables yet")
+	camp.stock.veg = 3
+	assert_true(ExtractionRules.apply(camp, ["cook", "stew"]))
+	assert_eq(camp.pantry.stew, 3)
+	assert_eq(camp.stock.veg, 0)
+	camp = _rich()
+	assert_eq(ExtractionRules.refusal(camp, ["cook", "feast"]), "Needs Kitchen 3")
+	assert_true(ExtractionRules.apply(camp, ["cook", "roast"]))
+	assert_true(ExtractionRules.apply(camp, ["eat", 1, "roast"]))
+	assert_eq(camp.pantry.roast, 0)
+	assert_eq(ExtractionRules.refusal(camp, ["eat", 1, "stew"]), "Already ate today")
+	assert_eq(ExtractionRules.bonus_mods(camp, 1, 100).damage, 0.15)
+	assert_false(ExtractionRules.bonus_mods(camp, 2, 100).has("damage"), "only who ate it")
+
+func test_dusk_feeds_everyone_it_can() -> void:
+	var camp := ExtractionRules.fresh(3)
+	camp.pantry = {"roast": 1, "stew": 1}
+	camp.stock.veg = 2
+	camp.stock.meat = 1
+	var night := ExtractionRules.dusk(camp, [1, 2, 3])
+	assert_eq(night.members[1].meal, "stew", "plainest first")
+	assert_eq(night.members[2].meal, "roast")
+	assert_eq(night.members[3].meal, "raw")
+	assert_eq(night.stock.veg + night.stock.meat, 0)
+	assert_eq(night.hungry, 0)
+	assert_eq(night.phase, "night")
+	assert_eq(camp.pantry.stew, 1, "the day's camp is untouched")
+
+func test_two_hungry_nights_end_the_run() -> void:
+	var camp := ExtractionRules.fresh(2)
+	camp.pantry = {}
+	var night := ExtractionRules.dusk(camp, [1, 2])
+	assert_eq(night.report.hungry, [1, 2])
+	assert_eq(ExtractionRules.bonus_mods(night, 1, 100).max_hp, -int(100 * ExtractionRules.HUNGRY_HP), "weaker tonight")
+	var morning := ExtractionRules.dawn(night, {})
+	assert_false(morning.over, "one bad night is survived")
+	assert_eq(morning.day, 2)
+	assert_eq(ExtractionRules.bonus_mods(morning, 1, 100).max_hp, 0, "the penalty ends with the night")
+	var fed: Dictionary = morning.duplicate(true)
+	fed.pantry = {"stew": 2}
+	assert_eq(ExtractionRules.dusk(fed, [1, 2]).hungry, 0, "a meal resets the count")
+	var last := ExtractionRules.dawn(ExtractionRules.dusk(morning, [1, 2]), {"veg": 99})
+	assert_true(last.over)
+	assert_eq(last.day, 2, "the day it ended on")
+	assert_ne(ExtractionRules.refusal(last, ["build", "farm"]), "", "nothing more to do")
+
+func test_dawn_banks_the_haul_and_clears_meals() -> void:
+	var camp := ExtractionRules.fresh(2)
+	var night := ExtractionRules.dusk(camp, [1, 2])
+	var wood: int = night.stock.wood
+	var morning := ExtractionRules.dawn(night, {"wood": 7, "iron": 2})
+	assert_eq(morning.stock.wood, wood + 7)
+	assert_eq(morning.stock.iron, 2)
+	assert_eq(morning.phase, "day")
+	assert_eq(morning.members[1].meal, "")
+
+func test_buildings_cost_stock_and_pay_off() -> void:
+	var camp := ExtractionRules.fresh(2)
+	assert_eq(ExtractionRules.refusal(camp, ["build", "forge"]), "Need 2 more stone")
+	camp = _rich()
+	var plots: int = camp.plots.size()
+	assert_true(ExtractionRules.apply(camp, ["build", "farm"]))
+	assert_eq(camp.plots.size(), plots + 2)
+	var price := ExtractionRules.build_cost(camp, "store")
+	assert_true(ExtractionRules.apply(camp, ["build", "store"]))
+	assert_eq(camp.stock.wood, 500 - 6 - price.wood)
+	assert_eq(ExtractionRules.capacity(camp), ExtractionRules.CARRY + ExtractionRules.PACK_BONUS)
+	assert_gt(ExtractionRules.build_cost(camp, "store").wood, price.wood, "each level costs more")
+	while ExtractionRules.apply(camp, ["build", "store"]):
+		pass
+	assert_eq(ExtractionRules.level(camp, "store"), ExtractionRules.MAX_LEVEL)
+	assert_true(Extraction.threat_rate(1, 1) < Extraction.threat_rate(1, 0), "ward stones slow the Demon")
+	assert_gt(Extraction.gate_rate(1, 2), Extraction.gate_rate(1), "the watchtower speeds the gate")
+	assert_gt(Extraction.threat_rate(5, 0), Extraction.threat_rate(1, 0), "it wakes sooner on later days")
+
+func test_the_forge_and_shrine_gate_gear_and_ranks() -> void:
+	var camp := _rich()
+	assert_eq(ExtractionRules.refusal(camp, ["forge", 1, "weapon"]), "Needs Forge 1")
+	assert_eq(ExtractionRules.refusal(camp, ["train", 1, ExtractionRules.SKILL_BASIC]), "Needs Shrine 1")
+	ExtractionRules.apply(camp, ["build", "forge"])
+	ExtractionRules.apply(camp, ["build", "shrine"])
+	assert_true(ExtractionRules.apply(camp, ["forge", 1, "weapon"]))
+	assert_eq(camp.members[1].gear.weapon, 1)
+	assert_eq(ExtractionRules.refusal(camp, ["forge", 1, "weapon"]), "Needs Forge 2")
+	assert_true(ExtractionRules.apply(camp, ["train", 1, ExtractionRules.SKILL_BASIC]))
+	assert_eq(camp.members[1].ranks, [2, 1])
+	assert_eq(ExtractionRules.refusal(camp, ["train", 1, ExtractionRules.SKILL_BASIC]), "Needs Shrine 2")
+	assert_true(ExtractionRules.apply(camp, ["train", 1, ExtractionRules.SKILL_FOCUS]))
+	for i in 5:
+		ExtractionRules.apply(camp, ["build", "forge"])
+		ExtractionRules.apply(camp, ["forge", 1, "weapon"])
+		ExtractionRules.apply(camp, ["build", "shrine"])
+		ExtractionRules.apply(camp, ["train", 1, ExtractionRules.SKILL_RMB])
+	assert_eq(camp.members[1].gear.weapon, ExtractionRules.MAX_LEVEL)
+	assert_eq(camp.members[1].ranks[1], ExtractionRules.MAX_LEVEL + 1)
+	for slot: String in Item.SLOTS:
+		for tier in range(1, ExtractionRules.MAX_LEVEL + 1):
+			assert_true(ExtractionRules.gear_item(slot, tier) != null, "%s %d" % [slot, tier])
+
+func test_nonsense_from_another_peer_is_refused() -> void:
+	var camp := _rich()
+	var before: Dictionary = camp.duplicate(true)
+	for action: Array in [[], [7], ["fly"], ["build"], ["build", 3], ["build", "castle"], ["plant", -1, "carrot"],
+			["plant", 999, "carrot"], ["plant", 0, "gold"], ["water", "0"], ["harvest", 0], ["cook", "cake"],
+			["eat", 1, "cake"], ["forge", 1, "boots"], ["train", 1, 9], ["train", 1, -1], ["build", "farm", "farm"]]:
+		assert_false(ExtractionRules.apply(camp, action), str(action))
+	assert_eq(camp.stock, before.stock)
+	assert_eq(camp.plots, before.plots)
+
+func test_upgrades_reach_the_player() -> void:
+	var p := _player(1)
+	var raid := _raid([p])
+	p.init_loadout()
+	var plain_hp := p.max_hp
+	var plain_hit: int = p.spells[0].damage
+	var record := ExtractionRules.member(raid.camp, 1)
+	record.gear.armor = 1
+	record.gear.weapon = 3
+	record.ranks = [3, 2]
+	record.meal = "pie"
+	raid.camp.levels.house = 2
+	raid.equip(p)
+	var expected: int = plain_hp + 20 + ExtractionRules.HOUSE_HP * 2 + ExtractionRules.RECIPES.pie.mods.max_hp
+	assert_eq(p.max_hp, expected)
+	assert_eq(p.hp, expected)
+	assert_eq(p.prog.ranks, [3, 2] as Array[int])
+	assert_gt(p.spells[0].damage, plain_hit)
+	raid.equip(p)
+	assert_eq(p.max_hp, expected, "equipping twice does not stack")
+
+# --- the day camp --------------------------------------------------------------------------------------------------
+
+func test_the_camp_is_walkable_and_every_spot_is_reachable() -> void:
+	var day := ExtractionDay.new()
+	track(day)
+	var m := WorldMap.new()
+	track(m)
+	day.camp = ExtractionRules.fresh(8)
+	day.lay_out(m, false)
+	var spots: Array[Vector2] = [day.portal_at()]
+	for i in ExtractionRules.MAX_PLOTS:
+		spots.append(day.plot_at(i))
+		assert_eq(day.plot_near(day.plot_at(i)), i if i < day.camp.plots.size() else -1, "plot %d" % i)
+		assert_eq(day.station_near(day.plot_at(i)) if i < 4 else "", "", "plot %d is not inside a building's reach" % i)
+	for id: String in ExtractionDay.STATIONS:
+		var door := day.station_at(id) + Vector2(0, ExtractionDay.STATIONS[id].solid + 40.0)
+		assert_eq(day.station_near(door), id, "standing at the %s" % id)
+		spots.append(door)
+		assert_true(ExtractionRules.BUILDINGS.has(id), id)
+	for id: String in ExtractionRules.BUILDINGS:
+		assert_true(ExtractionDay.STATIONS.has(id), "%s has a place" % id)
+	for spot in spots:
+		assert_true(m.is_reachable(spot), "reachable %s" % (spot - day.origin))
+		var path := m.nav_path(day.origin + Vector2(0, 110), spot, false)
+		assert_true(not path.is_empty() and path[path.size() - 1].distance_to(spot) < 50.0, "a bot can walk to %s" % (spot - day.origin))
+
+func test_the_work_on_a_plot_follows_its_state() -> void:
+	var day := ExtractionDay.new()
+	track(day)
+	day.camp = ExtractionRules.fresh(2)
+	assert_eq(day.plot_job(0, "carrot"), ["plant", 0, "carrot"])
+	ExtractionRules.apply(day.camp, ["plant", 0, "carrot"])
+	assert_eq(day.plot_job(0, "carrot"), ["water", 0])
+	ExtractionRules.apply(day.camp, ["water", 0])
+	assert_eq(day.plot_job(0, "carrot"), [])
+	day.camp = ExtractionRules.dawn(day.camp, {})
+	assert_eq(day.plot_job(0, "carrot"), ["harvest", 0])
+
+# --- the night ------------------------------------------------------------------------------------------------------
 
 func test_layout_is_the_same_on_every_peer_and_walkable() -> void:
 	for s in SEEDS:
@@ -57,38 +257,99 @@ func test_layout_is_the_same_on_every_peer_and_walkable() -> void:
 		track(m)
 		m.generate(s, false)
 		m.build_grid_nav()
-		var plan := Extraction.layout(m, 4, s)
-		assert_eq(plan, Extraction.layout(m, 4, s), "same plan, seed %d" % s)
-		assert_eq(plan.bases.size(), 4)
-		assert_eq(plan.zones.size(), Extraction.ZONE_CHAMBERS.size())
-		assert_true(plan.lair != Vector2.ZERO and plan.lair not in plan.zones and plan.lair not in plan.bases, "a lair of its own, seed %d" % s)
-		assert_true(plan.camps.all(func(c: Dictionary) -> bool: return c.pos != plan.lair), "no camp in the lair, seed %d" % s)
-		assert_eq(plan.shrines.size(), Extraction.SHRINES, "seed %d" % s)
-		assert_eq(plan.relics.size(), Extraction.RELICS, "seed %d" % s)
-		assert_eq(plan.camps.filter(func(c: Dictionary) -> bool: return c.bounty).size(), Extraction.BOUNTY_CAMPS)
-		assert_gt(plan.bases[0].distance_to(plan.bases[1]), 5000.0, "two teams start in opposite corners, seed %d" % s)
-		for i in 4:
-			for j in range(i + 1, 4):
-				assert_gt(plan.bases[i].distance_to(plan.bases[j]), 2000.0, "bases apart, seed %d" % s)
-		var targets: Array = plan.zones + plan.shrines + plan.relics + plan.camps.map(func(c: Dictionary) -> Vector2: return c.pos) + [plan.lair]
-		for base: Vector2 in plan.bases:
-			assert_true(m.is_reachable(base), "base, seed %d" % s)
-			for t: Vector2 in targets:
-				var path := m.nav_path(base, t, false)
-				assert_true(not path.is_empty() and path[path.size() - 1].distance_to(t) < 64.0, "a bot can walk there, seed %d %s" % [s, t])
-		for i in 200:   # crates fall anywhere open
-			assert_true(not m.nav_path(plan.bases[0], m.random_open_point(), false).is_empty(), "crate spot, seed %d" % s)
+		var plan := Extraction.layout(m, s)
+		assert_eq(plan, Extraction.layout(m, s), "same plan, seed %d" % s)
+		assert_gt(plan.gate.distance_to(plan.lair), 5000.0, "the Demon sleeps far from the gate, seed %d" % s)
+		for kind: String in ExtractionRules.KINDS:
+			if kind != "meat":
+				assert_true(plan.nodes.any(func(n: Dictionary) -> bool: return n.kind == kind), "%s somewhere, seed %d" % [kind, s])
+		for kind: String in ["wood", "stone", "veg", "seed"]:
+			assert_true(plan.nodes.any(func(n: Dictionary) -> bool: return n.kind == kind and n.left == Extraction.NEAR_AMOUNT), "%s near, seed %d" % [kind, s])
+		for kind: String in ["iron", "herb"]:
+			assert_false(plan.nodes.any(func(n: Dictionary) -> bool: return n.kind == kind and n.left == Extraction.NEAR_AMOUNT), "%s only far, seed %d" % [kind, s])
+		assert_true(m.is_reachable(plan.gate), "gate, seed %d" % s)
+		var targets: Array = [plan.lair] + plan.nodes.map(func(n: Dictionary) -> Vector2: return n.pos) \
+			+ plan.camps.map(func(c: Dictionary) -> Vector2: return c.pos)
+		for t: Vector2 in targets:
+			var path := m.nav_path(plan.gate, t, false)
+			assert_true(not path.is_empty() and path[path.size() - 1].distance_to(t) < Extraction.GATHER_RADIUS, "a bot can walk there, seed %d %s" % [s, t])
 
-func test_fewer_teams_leave_more_camps() -> void:
-	var m := WorldMap.new()
-	track(m)
-	m.generate(5, false)
-	assert_eq(Extraction.layout(m, 2, 5).camps.size(), 7, "12 chambers - 2 zones - lair - 2 bases")
-	assert_eq(Extraction.layout(m, 4, 5).camps.size(), 5)
+func test_standing_by_a_node_gathers_until_the_pack_is_full() -> void:
+	var raid := _raid([_player(1)])
+	raid.nodes = [{"pos": Vector2(2000, 0), "kind": "wood", "left": 20}] as Array[Dictionary]
+	raid._count_bars(1.0)
+	assert_true(raid.gathering.is_empty(), "too far")
+	raid.arena._players[1].position = Vector2(2000, 0)
+	raid._count_bars(1.0)
+	assert_eq(raid.gathering[1], {"node": 0, "t": 1.0})
+	for i in 20:
+		raid._net_gather(0, 1)
+		if raid.room(1) <= 0:
+			break
+	assert_eq(raid.carried[1], {"wood": ExtractionRules.CARRY})
+	assert_eq(raid.nodes[0].left, 20 - ExtractionRules.CARRY)
+	raid._count_bars(1.0)
+	assert_true(raid.gathering.is_empty(), "no room left")
 
-func test_truce_stops_player_damage_only_while_it_lasts() -> void:
-	var a := _player(0, 1)
-	var b := _player(1, 2)
+func test_a_pile_is_taken_only_as_far_as_the_pack_holds() -> void:
+	var raid := _raid([_player(1)])
+	raid.carried = {1: {"veg": ExtractionRules.CARRY - 3}}
+	raid._net_loot(1, Vector2.ZERO, "stone", 5)
+	raid._net_take(1, 1)
+	assert_eq(raid.carried[1].stone, 3)
+	assert_eq(raid.loot[1].amount, 2, "the rest stays on the ground")
+	raid._net_take(1, 1)
+	assert_eq(raid.loot[1].amount, 2)
+	raid._net_dropped(1)
+	assert_eq(raid.room(1), raid.capacity(), "a fall empties the pack")
+
+func test_the_gate_charges_faster_together_and_banks_the_packs() -> void:
+	assert_eq(Extraction.gate_rate(0), 0.0)
+	assert_gt(Extraction.gate_rate(2), Extraction.gate_rate(1))
+	var a := _player(1)
+	var b := _player(2)
+	var c := _player(3)
+	c.position = Vector2(3000, 0)
+	var raid := _raid([a, b, c])
+	raid.arena._time_left = Extraction.NIGHT_TIME
+	raid._count_bars(1.0)
+	assert_eq(raid.charge, 0.0, "sealed on arrival")
+	raid.arena._time_left = Extraction.NIGHT_TIME - Extraction.GATE_SEALED
+	raid._count_bars(1.0)
+	assert_eq(raid.charge, Extraction.gate_rate(2))
+	raid.carried = {1: {"veg": 4}, 2: {"veg": 1, "wood": 2}, 3: {"stone": 6}}
+	raid._net_extracted(PackedInt32Array([1, 2]))
+	assert_eq(raid.haul, {"veg": 5, "wood": 2})
+	assert_eq(raid.charge, 0.0)
+	assert_true(raid.out.has(1) and raid.out.has(2) and raid.active(3), "the one outside is still out there")
+	assert_eq(raid.carried, {3: {"stone": 6}})
+
+func test_a_teammate_standing_by_pulls_the_fallen_up() -> void:
+	var a := _player(1)
+	var b := _player(2)
+	b.down = true
+	b.position = Vector2(2000, 0)
+	var raid := _raid([a, b])
+	raid._count_bars(1.0)
+	assert_true(raid.reviving.is_empty(), "nobody near")
+	a.position = Vector2(2000, 50)
+	raid._count_bars(1.0)
+	assert_eq(raid.reviving, {2: 1.0})
+	a.down = true
+	raid._count_bars(1.0)
+	assert_true(raid.reviving.is_empty(), "the fallen cannot help each other")
+
+func test_the_threat_bar_wakes_the_demon_and_waves_grow() -> void:
+	var raid := _raid([_player(1)])
+	raid.add_threat(Extraction.THREAT_MAX * 2.0)
+	assert_eq(raid.threat, Extraction.THREAT_MAX)
+	assert_gt(ExtractionHorde.wave_size(4, 1), ExtractionHorde.wave_size(1, 1))
+	assert_gt(ExtractionHorde.wave_size(2, 9), ExtractionHorde.wave_size(2, 1))
+	assert_eq(ExtractionHorde.wave_size(8, 99), ExtractionHorde.MAX_ALIVE)
+
+func test_truce_stops_player_damage() -> void:
+	var a := _player(1)
+	var b := _player(2)
 	a.init_loadout()
 	b.init_loadout()
 	Player.truce = true
@@ -97,123 +358,6 @@ func test_truce_stops_player_damage_only_while_it_lasts() -> void:
 	Player.truce = false
 	assert_false(hit)
 	assert_eq(hp, b.max_hp)
-
-func test_extracting_banks_the_carried_loot_once() -> void:
-	var a := _player(0, 1)
-	var b := _player(0, 2)
-	var raid := _raid([a, b])
-	raid.loot = {1: {"pos": Vector2.ZERO, "value": 30, "team": -1, "relic": false},
-		2: {"pos": Vector2.ZERO, "value": 0, "team": -1, "relic": true}}
-	raid._net_take(1, 1)
-	raid._net_take(1, 2)
-	raid._net_take(2, 1)
-	assert_eq(raid.carried, {1: 30}, "a pickup is taken once")
-	assert_true(raid.relics.has(1))
-	raid._net_deliver(1)
-	assert_eq(raid.carried[1], 30 + Extraction.RELIC_REWARD)
-	assert_eq(raid.banked.get(1, 0), 0, "carried loot does not count yet")
-	raid._net_extracted(1, 0)
-	assert_eq(raid.banked[1], 30 + Extraction.RELIC_REWARD)
-	assert_eq(raid.arena._score[1], raid.banked[1])
-	assert_eq(raid.team_value(raid.banked, 0), raid.banked[1])
-	assert_eq(raid.carried.get(1, 0), 0)
-	assert_true(a.down and not raid.active(1), "out of the raid")
-	assert_true(raid.active(2))
-
-func test_dropping_loses_the_load() -> void:
-	var a := _player(0, 1)
-	var raid := _raid([a])
-	raid.carried = {1: 70}
-	raid.relics = {1: true}
-	raid._net_dropped(1, false)
-	assert_true(raid.carried.is_empty() and raid.relics.is_empty() and raid.active(1), "a gather death respawns")
-	assert_eq(raid.team_value(raid.banked, 0), 0)
-	raid._net_dropped(1, true)
-	assert_false(raid.active(1), "an extraction death is for good")
-
-func test_extracted_loot_outlives_a_disconnect() -> void:
-	var raid := _raid([_player(1, 1)])
-	raid.banked = {1: 40}
-	raid.arena._players.erase(1)
-	assert_eq(raid.team_value(raid.banked, 1), 40)
-
-func test_reserved_loot_and_one_relic_each() -> void:
-	var a := _player(0, 1)
-	var b := _player(1, 2)
-	var raid := _raid([a, b])
-	var cache := {"pos": Vector2.ZERO, "value": 80, "team": 1, "relic": false}
-	assert_false(raid.can_take(cache, 1))
-	assert_true(raid.can_take(cache, 2))
-	var relic := {"pos": Vector2.ZERO, "value": 0, "team": -1, "relic": true}
-	assert_true(raid.can_take(relic, 1))
-	raid.relics = {1: true}
-	assert_false(raid.can_take(relic, 1))
-
-func test_bots_leave_a_shrine_to_the_team_ahead() -> void:
-	assert_true(Extraction._ahead({}, 2))
-	assert_true(Extraction._ahead({1: 2.0, 2: 5.0}, 2))
-	assert_false(Extraction._ahead({1: 2.0}, 2))
-	assert_true(Extraction._ahead({1: 3.0, 2: 3.0}, 1) and not Extraction._ahead({1: 3.0, 2: 3.0}, 2), "a tie has one winner")
-
-func test_the_horde_comes_when_players_gather_hit_or_stall() -> void:
-	assert_false(ExtractionHorde.due(0, 4, false, 0.0))
-	assert_false(ExtractionHorde.due(1, 4, false, 0.0), "one visitor is not a crowd")
-	assert_true(ExtractionHorde.due(2, 4, false, 0.0))
-	assert_true(ExtractionHorde.due(1, 1, false, 0.0), "the last player left is crowd enough")
-	assert_false(ExtractionHorde.due(0, 0, false, 0.0))
-	assert_true(ExtractionHorde.due(0, 4, true, 0.0), "poking the Behemoth calls it")
-	assert_true(ExtractionHorde.due(0, 4, false, ExtractionHorde.FALLBACK))
-
-func test_only_a_rival_earns_an_escort_bonus() -> void:
-	assert_false(ExtractionHorde.escorted(0, [], {}, 100.0))
-	assert_false(ExtractionHorde.escorted(0, [0], {0: 100.0}, 100.0), "a teammate is no escort")
-	assert_true(ExtractionHorde.escorted(0, [0, 1], {}, 100.0))
-	assert_true(ExtractionHorde.escorted(0, [], {1: 100.0 + ExtractionHorde.ESCORT_WINDOW}, 100.0), "left a moment ago")
-	assert_false(ExtractionHorde.escorted(0, [], {1: 101.0 + ExtractionHorde.ESCORT_WINDOW}, 100.0), "left long ago")
-
-func test_the_bonus_pays_both_rivals_but_only_for_loot() -> void:
-	var a := _player(0, 1)
-	var b := _player(1, 2)
-	var raid := _raid([a, b])
-	raid.zones = [Vector2.ZERO] as Array[Vector2]
-	var horde := raid.horde
-	horde.raid = raid
-	raid.arena._time_left = 100.0
-	assert_eq(horde.leave(a, 40), ExtractionHorde.ESCORT_BONUS, "a rival stands in the zone")
-	raid._net_extracted(1, ExtractionHorde.ESCORT_BONUS)
-	assert_eq(raid.banked[1], ExtractionHorde.ESCORT_BONUS, "the bonus is banked")
-	assert_eq(horde.leave(b, 40), ExtractionHorde.ESCORT_BONUS, "the rival who just left counts too")
-	assert_eq(horde.leave(b, 0), 0, "nothing carried, nothing paid")
-
-func test_the_behemoth_hoard_is_worth_more_than_any_quest() -> void:
-	var hoard := ExtractionHorde.DROP_PIECES * ExtractionHorde.DROP_VALUE
-	assert_gt(hoard, 3 * maxi(Extraction.CAMP_REWARD, maxi(Extraction.HOLD_REWARD, Extraction.RELIC_REWARD)))
-
-func test_bots_leave_when_rich_hurt_or_late() -> void:
-	assert_true(Extraction.wants_hoard(0, 1.0, Extraction.EXTRACT_TIME))
-	assert_false(Extraction.wants_hoard(Extraction.BOT_GREED, 1.0, Extraction.EXTRACT_TIME))
-	assert_false(Extraction.wants_hoard(0, Extraction.BOT_LOW_HP - 0.05, Extraction.EXTRACT_TIME))
-	assert_false(Extraction.wants_hoard(0, 1.0, Extraction.BOT_LEAVE_BY))
-	assert_false(Extraction.wants_hoard(0, 1.0, Extraction.EXTRACT_TIME, true), "nobody takes on the horde alone")
-
-func test_bots_work_the_behemoth_together_then_fight_for_it() -> void:
-	assert_eq(ExtractionBot.rival_reach(false, 1.0, false), 0.0, "a healthy Behemoth: leave rivals be")
-	assert_eq(ExtractionBot.rival_reach(false, 1.0, true), ExtractionBot.FIGHT_RANGE, "unless they hit first")
-	assert_eq(ExtractionBot.rival_reach(false, ExtractionBot.GRAB_AT - 0.05, false), ExtractionBot.FIGHT_RANGE)
-	assert_eq(ExtractionBot.rival_reach(false, 0.0, false), ExtractionBot.FIGHT_RANGE, "the hoard is up for grabs")
-	assert_eq(ExtractionBot.rival_reach(true, 1.0, true), ExtractionBot.SELF_DEFENCE, "leaving: only self-defence")
-
-func test_zones_stay_shut_until_the_horde_is_on_its_way() -> void:
-	var raid := _raid([_player(0, 1)])
-	raid.horde.raid = raid
-	raid.phase = Extraction.Phase.EXTRACT
-	raid.zones = [Vector2.ZERO] as Array[Vector2]
-	raid.horde.loose = true
-	raid._count_bars(1.0)
-	assert_true(raid.progress.is_empty() and not raid.zones_open())
-	raid.horde._net_open()
-	raid._count_bars(1.0)
-	assert_eq(raid.progress.get(1, 0.0), 1.0)
 
 func test_creep_kills_have_their_own_line() -> void:
 	var line: String = load("res://scenes/pvp_match.gd").kill_line("creep", "", "Bo", 0)

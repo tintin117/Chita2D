@@ -4,7 +4,7 @@ class_name GameMode extends RefCounted
 ## score is time spent wearing the crown (see docs/design_pillars_and_crown_mode.md), so everyone hunts the king.
 ## Draft Rounds: everyone starts as the same Bonker; creep rounds and free-for-all fights with a shop between them, and
 ## match HP that fights take away (Draft, DraftRounds).
-## Extraction: teams loot a big generated map under a truce, then get out alive with it (Extraction).
+## Extraction: co-op survival: farm and build the camp by day (ExtractionDay), gather in the wilds by night (Extraction).
 ## The host picks the mode (Net.mode) and it travels with the match start, so every peer reads the same CONFIG row.
 
 const CLASSIC := "classic"
@@ -43,10 +43,10 @@ const CONFIG := {
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
 		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false, "creep_time": 45.0, "round_time": 75.0, "shop_time": 20.0, "reward_time": 40.0},
-	EXTRACTION: {"name": "Extraction", "blurb": "Loot and quest under a truce, then get out alive with it.", "hero_pick": true, "hero": "",
+	EXTRACTION: {"name": "Extraction", "blurb": "Co-op survival. Farm and build by day, raid the wilds by night.", "hero_pick": true, "hero": "",
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
-		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false},   # timers and loot: consts in Extraction
+		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false},   # timers and loot: ExtractionRules, Extraction
 }
 
 ## Seconds of channel to take a drop of `tier` in `mode` (0 = walk over it).
@@ -72,7 +72,7 @@ static func is_crown(mode: String) -> bool:
 static func is_rounds(mode: String) -> bool:
 	return mode == ROUNDS
 
-## True when teams loot a generated map and extract (see Extraction).
+## True in the co-op day camp / night raid mode (see ExtractionLevel).
 static func is_extraction(mode: String) -> bool:
 	return mode == EXTRACTION
 
