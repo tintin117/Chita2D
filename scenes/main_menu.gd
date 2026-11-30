@@ -11,7 +11,6 @@ var _bot_count := 0
 const TEAM_COLORS := [Color(1, 0.4, 0.35), Color(0.4, 0.65, 1.0)]
 const TIME_OPTIONS := [[180, "3 min"], [300, "5 min"], [480, "8 min"], [0, "No limit"]]
 const KILL_OPTIONS := [[10, "10"], [15, "15"], [25, "25"], [0, "No limit"]]
-const ROUND_OPTIONS := [[3, "3 rounds"], [5, "5 rounds"], [7, "7 rounds"]]
 const TAGLINE := "Knock them into the water."
 
 const MARGIN_LEFT := 64
@@ -326,11 +325,6 @@ func _solo() -> void:
 	_box.add_child(_caption("RULESET"))
 	_box.add_child(_mode_stepper())
 	_box.add_child(_blurb(GameMode.cfg(Net.mode).blurb))
-	if GameMode.is_rounds(Net.mode):
-		var rounds := Stepper.new(_opt_name(ROUND_OPTIONS, Net.solo_rounds), func(d: int) -> void:
-			Net.solo_rounds = _opt_step(ROUND_OPTIONS, Net.solo_rounds, d)
-			_refresh())
-		_box.add_child(_setting("Length", rounds))
 	var skill := Stepper.new(DIFFICULTY[_difficulty][0], func(d: int) -> void:
 		_difficulty = posmod(_difficulty + d, DIFFICULTY.size())
 		_refresh())
@@ -467,10 +461,8 @@ func _settings_rows(into: VBoxContainer, host: bool) -> void:
 		["Kill limit", _opt_name(KILL_OPTIONS, st.kill_limit), func(d: int) -> void:
 			Net.set_setting("kill_limit", _opt_step(KILL_OPTIONS, st.kill_limit, d))],
 	]
-	if GameMode.is_rounds(Net.mode):   # rounds end by elimination: the time and kill limits do not apply
+	if GameMode.is_rounds(Net.mode):   # the match ends by elimination: the time and kill limits do not apply
 		lines = lines.slice(0, 3)
-		lines.append(["Length", _opt_name(ROUND_OPTIONS, st.rounds), func(d: int) -> void:
-			Net.set_setting("rounds", _opt_step(ROUND_OPTIONS, st.rounds, d))])
 	if Net.is_team_mode():
 		lines.append(["Friendly fire", "On" if st.friendly_fire else "Off",
 			func(_d: int) -> void: Net.set_setting("friendly_fire", not st.friendly_fire)])

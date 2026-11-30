@@ -9,6 +9,7 @@ const DIR := "res://assets/audio/"
 const POOL := 12
 const MIN_GAP_MSEC := 45          ## the same sound twice inside this window is dropped (a 5-bolt fan is one sound, not five)
 const BUS := "SFX"                ## own bus with a limiter, so an explosion on top of a hit cannot clip (made in _ready: no layout file)
+const HEAR := 1800.0              ## px: a positional sound further off than this is silent
 ## Per-sound loudness trim in dB, added to the caller's own volume. The files are level-matched when they are built, so
 ## these only set the mix: frequent sounds sit lower, hits and big moments on top. Positive = louder.
 const TRIM_DB := {"swing": -6.0, "slash": -6.0, "shoot": -7.0, "bow": -4.0, "magic": -5.0, "fire": -2.0, "zap": -4.0,
@@ -36,7 +37,7 @@ func _ready() -> void:
 		_flat.append(f)
 		var s := AudioStreamPlayer2D.new()
 		s.bus = BUS
-		s.max_distance = 1800.0
+		s.max_distance = HEAR
 		add_child(s)
 		_spatial.append(s)
 	_scan()
@@ -68,6 +69,9 @@ func play(sound: String, pos := Vector2.INF, vol_db := 0.0, pitch := 1.0) -> voi
 	var now := Time.get_ticks_msec()
 	if list.is_empty() or now - int(_last.get(sound, -1000)) < MIN_GAP_MSEC:
 		return
+	var cam := get_viewport().get_camera_2d()
+	if pos.is_finite() and cam and pos.distance_to(cam.global_position) > HEAR:
+		return   # unheard, so it must not swallow the same sound close by
 	_last[sound] = now
 	var stream: AudioStream = list.pick_random()
 	var speed := randf_range(0.94, 1.06) * pitch

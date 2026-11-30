@@ -18,6 +18,7 @@ const VERBS_HIT := ["bonked", "deleted", "humbled", "launched", "clapped", "sent
 const LINES_FALL := ["%s took a swim", "%s forgot how to walk", "%s tried to fly", "%s found the water"]
 const LINES_BOMB := ["%s was blown up by the potato", "%s got the hot potato", "%s went out with a bang"]
 const LINES_METEOR := ["%s looked up too late", "%s was flattened by a meteor", "%s caught a falling star"]
+const LINES_CREEP := ["%s was eaten by creeps", "%s lost to a creep", "%s fed the camp"]
 const LINES_REFLECT := ["%s cut himself on %s", "%s hit %s a little too hard", "%s bled out on %s's blademail"]
 
 var _cfg := GameMode.cfg(GameMode.CLASSIC)   ## the mode's row (set in _ready from Net.mode)
@@ -44,7 +45,7 @@ var _match_menu: MatchOverlay
 var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the kill leader; Crown mode: whoever picked it up)
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
 var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null in every other mode
-var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: round placings
+var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: match HP (below 0: out, minus the place)
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
@@ -119,6 +120,8 @@ static func kill_line(cause: String, killer: String, victim: String, n: int) -> 
 			return LINES_BOMB[n % LINES_BOMB.size()] % victim
 		"meteor":
 			return LINES_METEOR[n % LINES_METEOR.size()] % victim
+		"creep":
+			return LINES_CREEP[n % LINES_CREEP.size()] % victim
 		"reflect":   # Blademail: the victim hit `killer` and bled for it
 			return LINES_REFLECT[n % LINES_REFLECT.size()] % [victim, killer if killer != "" else "a blademail"]
 	return "%s %s %s" % [killer, VERBS_HIT[n % VERBS_HIT.size()], victim]
@@ -399,7 +402,8 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 		var p: Player = _players[id]
 		out.append({"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
-			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
+			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "unit": "HP" if _rounds else "pts",
+			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.score != b.score:
@@ -856,6 +860,7 @@ class Radar extends Control:
 
 	func _process(_delta: float) -> void:
 		position = get_viewport_rect().size - size - Vector2(MARGIN, MARGIN)
+		visible = not (arena._rounds and arena._rounds.in_yards())   # Draft creep yards are off the arena
 		queue_redraw()
 
 	func _to_radar(world: Vector2) -> Vector2:

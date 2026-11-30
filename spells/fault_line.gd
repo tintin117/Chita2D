@@ -52,7 +52,7 @@ class Crack extends Node2D:
 		Sfx.play("slam", global_position + dir * LENGTH * 0.5, 0.0, 0.7)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
-			cam.shake(0.4)
+			cam.shake(0.4, global_position)
 		for i in 5:   # dust bursts along the split
 			SheetFrames.play_once(get_parent(), global_position + dir * LENGTH * (i + 0.5) / 5.0, SheetFrames.FX + "AoE/SwordAoE/", 0, 30.0, 0.5).modulate = Color(COLOR, 0.8)
 		if not is_instance_valid(caster):

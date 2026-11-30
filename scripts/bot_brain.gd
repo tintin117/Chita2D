@@ -176,6 +176,14 @@ func on_death(cause: String) -> void:
 		_emote = 2
 		_emote_age = 0.0
 
+## A new round in a space (the arena, or a creep yard): its geometry, and nothing remembered from the last one.
+func enter(map: WorldMap) -> void:
+	_map = map
+	_spot = Vector2.INF
+	_route_goal = Vector2.INF
+	_unstick_t = 0.0
+	reset_intent()
+
 func reset_intent() -> void:
 	move = Vector2.ZERO
 	aim_pos = _p.global_position
@@ -210,6 +218,9 @@ func think(delta: float) -> void:
 	_emote_age += delta
 	if _emote_age > 2.0:
 		_emote = -1
+	if _p.pvp_off:
+		_think_creeps(delta)
+		return
 	_retarget -= delta
 	if _search_t > 0.0:
 		_search_t = maxf(_search_t - delta, 0.0)
@@ -256,6 +267,87 @@ func think(delta: float) -> void:
 	_safety()
 	if _dash_priority != DashPriority.NONE:
 		move = _dash_dir   # Player uses this frame's move as the dash direction
+
+# --- Draft Rounds creep rounds: nobody to outthink. Walk to the nearest creep, hit it with whatever reaches, step out of
+# the telegraphs and arrows, and back off when low (dying costs match HP).
+
+const CREEP_REACH := 75.0     ## px: how close a melee bot gets to a creep
+const CREEP_RETREAT := 0.25   ## HP fraction below which it keeps its distance
+
+func _think_creeps(delta: float) -> void:
+	_react -= delta
+	_orbit_t -= delta
+	_dash_cd -= delta
+	_unstick_t -= delta
+	_hop_t -= delta
+	_blocked_t -= delta
+	_mark_t += delta
+	if _orbit_t <= 0.0:
+		_orbit = -_orbit if randf() < 0.6 else _orbit
+		_orbit_t = randf_range(1.0, 2.6)
+	if _react <= 0.0:
+		_react = lerpf(REACT_SLOW, REACT_FAST, _sharp) * randf_range(0.75, 1.25)
+		_decide_creeps()
+	move = _steer
+	aim_pos = _aim_goal
+	_safety()
+	if _dash_priority != DashPriority.NONE:
+		move = _dash_dir
+
+func _decide_creeps() -> void:
+	var me := _p.global_position
+	var creeps := _p.get_tree().get_nodes_in_group("enemies").filter(func(e: Enemy) -> bool: return not e.shut_out(_p))
+	var foe: Enemy = null
+	var best := INF
+	for e: Enemy in creeps:
+		var d := _route_dist(me, e.global_position)
+		if d < best:
+			best = d
+			foe = e
+	held.fill(false)
+	_last_goal = Vector2.INF
+	if foe == null:
+		_steer = _go(me, _map.spawn_point) if me.distance_to(_map.spawn_point) > 200.0 else Vector2.ZERO
+		return
+	var tpos := foe.global_position
+	var dist := me.distance_to(tpos)
+	var to := _dir(me, tpos)
+	var weapon := _p.spell_in(0) as FsWeapon
+	var reach := clampf(weapon.max_range * 0.75, CREEP_REACH, 300.0) if weapon else CREEP_REACH
+	var low := float(_p.hp) / maxf(_p.max_hp, 1.0) < CREEP_RETREAT
+	var want := to.orthogonal() * _orbit * 0.3
+	if low and dist < 220.0:
+		want = -to
+	elif dist > reach:
+		want = _go(me, tpos)
+	elif reach > 150.0 and dist < reach * 0.6:
+		want -= to
+	for e: Enemy in creeps:   # a windup or a charge pointed at us: sidestep it
+		var off := me - e.global_position
+		if e.threatening() and off.length() < 200.0 and off.normalized().dot(e._dir) > 0.7:
+			var side := e._dir.orthogonal() * (1.0 if e._dir.orthogonal().dot(off) >= 0.0 else -1.0)
+			want += side * _sharp * 2.0
+			_try_dash(side, 0.4, DashPriority.DODGE)
+	want += _edge_push(me, EDGE_PROBE) * 0.8 + _dodge(me) * 2.0
+	want = want.normalized() if want.length() > 0.05 else Vector2.ZERO
+	if _check_progress(me, want):
+		want = Vector2.ZERO
+	_steer = (_unstick_dir if _unstick_t > 0.0 else want).limit_length(1.0)
+	var speed := _projectile_speed(_p.spell_in(0))
+	var aim := lead(me + Vector2(0, 8), tpos, foe.velocity, speed) if speed > 0.0 else tpos
+	_aim_goal = me + (aim - me).rotated(_rng.randfn(0.0, lerpf(0.2, 0.02, _sharp)))
+	for slot: int in [Player.ULT_SLOT, 1, 0]:
+		var spell := _p.spell_in(slot)
+		if spell == null or _p.cooldowns[slot] > 0.04:
+			continue
+		var use := dist < reach + 40.0
+		if slot == Player.ULT_SLOT:
+			use = _p.ult_ready() and creeps.size() >= 2 and spell.worth_casting(_p, tpos)
+		elif slot == 1:
+			use = _fits(spell, dist, _los_clear(me, tpos), tpos)
+		if use:
+			held[slot] = true
+			return
 
 # --- thinking
 
@@ -1348,7 +1440,7 @@ func _dodge(me: Vector2) -> Vector2:
 	var side := Vector2.ZERO
 	for n in _p.get_tree().get_nodes_in_group("projectiles"):
 		var pr := n as Projectile
-		if pr == null or pr.source == _p or pr.velocity.length() < 1.0:
+		if pr == null or pr.source == _p or pr.velocity.length() < 1.0 or (_p.pvp_off and pr.from_player):
 			continue
 		var dirv := pr.velocity.normalized()
 		var rel := me - pr.global_position

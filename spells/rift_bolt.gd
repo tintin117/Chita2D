@@ -48,15 +48,8 @@ class Bolt extends Projectile:
 			super._on_body_entered(body)
 
 	func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
-		if body is Player or body is Dummy:
+		if body is Player or body is Dummy or body is Enemy:
 			return body.take_damage(amount, from, false, source, ChaosFx.BLAST, power)
-		if body is Enemy:
-			var before: int = body.hp
-			super._damage_body(body, amount, from)
-			if body.hp < before:
-				ChaosFx.victim_impact(body, ChaosFx.BLAST, velocity.normalized(), power)
-				return true
-			return false
 		return super._damage_body(body, amount, from)
 
 	func _finish_impact(landed: bool) -> void:
