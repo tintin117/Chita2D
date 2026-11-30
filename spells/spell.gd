@@ -67,7 +67,7 @@ func aim(_caster: Node2D, dir: Vector2) -> Vector2:
 static func foes(caster: Node) -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	for n in caster.get_tree().get_nodes_in_group("players") + caster.get_tree().get_nodes_in_group("dummies"):
-		if n != caster and not n.down and not (n.has_method("phased") and n.phased()):
+		if n != caster and not n.down and not (n.has_method("phased") and n.phased()) and not (Player.truce and n is Player):
 			out.append(n)
 	return out
 

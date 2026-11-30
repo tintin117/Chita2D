@@ -471,7 +471,9 @@ func _settings_rows(into: VBoxContainer, host: bool) -> void:
 		lines = lines.slice(0, 3)
 		lines.append(["Length", _opt_name(ROUND_OPTIONS, st.rounds), func(d: int) -> void:
 			Net.set_setting("rounds", _opt_step(ROUND_OPTIONS, st.rounds, d))])
-	if Net.is_team_mode():
+	if GameMode.is_extraction(Net.mode):   # its own map, teams and timers: only the ruleset applies
+		lines = [lines[1]]
+	elif Net.is_team_mode():
 		lines.append(["Friendly fire", "On" if st.friendly_fire else "Off",
 			func(_d: int) -> void: Net.set_setting("friendly_fire", not st.friendly_fire)])
 	for line in lines:

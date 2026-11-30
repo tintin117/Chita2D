@@ -25,7 +25,7 @@ const MENU_SCENE := "res://scenes/main_menu.tscn"
 const HERO_SCENE := "res://scenes/hero_pick.tscn"
 const MATCH_SCENE := "res://scenes/pvp_match.tscn"
 
-const DEFAULT_SETTINGS := {"mode": "ffa", "time_limit": 300, "kill_limit": 15, "friendly_fire": false, "rounds": 5}   ## time/kill limit 0 = off; rounds: Draft Rounds only
+const DEFAULT_SETTINGS := {"mode": "ffa", "time_limit": 300, "kill_limit": 15, "friendly_fire": false, "rounds": 5, "map_seed": 0}   ## time/kill limit 0 = off; rounds: Draft Rounds only; map_seed: Extraction's map, rolled per match
 const TEAM_NAMES := ["Red", "Blue"]
 const CHAT_MAX := 120                 ## chars per chat line
 const CHAT_LOG := 50                  ## lines kept
@@ -122,6 +122,7 @@ func start_solo(bots: int, skill: float) -> void:
 	roster.clear()
 	settings = DEFAULT_SETTINGS.duplicate()
 	settings.rounds = solo_rounds
+	settings.map_seed = randi()
 	_add(1, my_name, my_hero)
 	var heroes := Hero.all()
 	for i in clampi(bots, 1, MAX_PLAYERS - 1):
@@ -382,6 +383,7 @@ func start_match() -> void:
 	for r: Dictionary in roster.values():
 		r.ready = false
 	_lock_heroes()
+	settings.map_seed = randi()
 	_begin_match.rpc(roster, settings, mode, arena)
 
 @rpc("authority", "call_local", "reliable")

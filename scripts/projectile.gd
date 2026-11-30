@@ -133,6 +133,8 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if body == source or ("down" in body and body.down):   # never the caster; downed players are walked through
 		return
+	if Player.truce and body is Player and source is Player:   # a truce: shots pass through other players
+		return
 	if body.has_method("phased") and body.phased():   # a Shadow Step is untargetable
 		return
 	if splash > 0.0:   # an orb bursts on the first foe or rock it meets; the burst does the damage

@@ -635,6 +635,23 @@ func _build_nav() -> void:
 						break
 			nav.set_point_solid(Vector2i(x, y), solid)
 
+## Bot walking grid for a generated map (Extraction): solid wherever there is no walkable core ground.
+func build_grid_nav() -> void:
+	_nav_origin = Vector2.ZERO
+	nav = AStarGrid2D.new()
+	nav.region = Rect2i(Vector2i.ZERO, Vector2i(Vector2(SIZE * TILE) / NAV_CELL))
+	nav.cell_size = Vector2(NAV_CELL, NAV_CELL)
+	nav.offset = Vector2(NAV_CELL, NAV_CELL) / 2.0
+	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	nav.update()
+	# The corners of a player's collider (radius 14, centred 14 px below the origin), 1 px of slack. Any wider and a
+	# one-cell neck closes, cutting alcoves off the grid.
+	var body: Array[Vector2] = [Vector2(-15, 0), Vector2(15, 0), Vector2(-15, 29), Vector2(15, 29)]
+	for y in nav.region.size.y:
+		for x in nav.region.size.x:
+			var at := nav_point(Vector2i(x, y))
+			nav.set_point_solid(Vector2i(x, y), not body.all(func(o: Vector2) -> bool: return _is_core(cell_of(at + o))))
+
 func nav_point(c: Vector2i) -> Vector2:
 	return _nav_origin + (Vector2(c) + Vector2(0.5, 0.5)) * NAV_CELL
 
