@@ -110,7 +110,7 @@ func _add_footer() -> void:
 	var bar := PanelContainer.new()
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(ArenaUi.SHADE, 0.94)
-	back.border_color = ArenaUi.SUN
+	back.border_color = ArenaUi.EDGE
 	back.border_width_top = 2
 	back.content_margin_left = MARGIN_LEFT
 	back.content_margin_right = 24

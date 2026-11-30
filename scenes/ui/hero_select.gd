@@ -22,7 +22,7 @@ var _started := false
 func open(player_count: int) -> void:
 	layer = 20
 	var bg := ColorRect.new()
-	bg.color = Color(0.03, 0.05, 0.08, 0.92)
+	bg.color = Color(ArenaUi.NIGHT, 0.92)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var head := Label.new()
@@ -203,7 +203,7 @@ class Picker extends Control:
 			var accent := _accent(h)
 			var name_strip := Rect2(r.position + Vector2(0, r.size.y - 26), Vector2(r.size.x, 26))
 			var highlight := Color(0.6, 1, 0.6) if confirmed else ArenaUi.SUN
-			draw_rect(r, Color(0.14, 0.12, 0.2, 0.98) if sel else Color(0.08, 0.07, 0.12, 0.96))
+			draw_rect(r, Color(ArenaUi.SLATE, 0.98) if sel else Color(ArenaUi.SHADE, 0.96))
 			ArenaUi.draw_selection_portrait(self, h, _portraits[i], Rect2(r.position, Vector2(r.size.x, name_strip.position.y - r.position.y)))
 			draw_rect(name_strip, highlight if sel else ArenaUi.NIGHT.lerp(accent, 0.18))
 			var name_width := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -229,7 +229,7 @@ class Picker extends Control:
 		var x := p.position.x + 12.0
 		var y := p.position.y
 		var w := p.size.x - 24.0
-		draw_rect(p, Color(0.08, 0.07, 0.12, 0.96))
+		draw_rect(p, Color(ArenaUi.SHADE, 0.96))
 		draw_rect(Rect2(p.position, Vector2(p.size.x, 34)), Color(accent, 0.35))
 		draw_string(font, Vector2(x, y + 24), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, w, 22, Color.WHITE)
 		var name_w := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x

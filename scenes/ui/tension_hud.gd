@@ -33,7 +33,7 @@ class Canvas extends Control:
 		var p := t.progress()
 		var blink := 1.0 if p < 0.85 else 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.02)   # about to roll
 		draw_rect(Rect2(r.position, Vector2(r.size.x * p, r.size.y)), Color(col, blink))
-		draw_rect(r.grow(2), Color(0.9, 0.75, 0.4, 0.8), false, 1.5)
+		draw_rect(r.grow(2), Color(ArenaUi.EDGE, 0.9), false, 1.5)
 		draw_string_outline(f, Vector2(r.end.x + 14, 17), "TENSION  %d" % t.level, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color.BLACK)
 		draw_string(f, Vector2(r.end.x + 14, 17), "TENSION  %d" % t.level, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 		# active rules, grouped: "Adrenaline x2"

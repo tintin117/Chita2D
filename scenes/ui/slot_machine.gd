@@ -140,7 +140,7 @@ class Reel extends Control:
 	func _draw() -> void:
 		var c := size / 2.0
 		var top := (size.y - CARD.y) / 2.0 + 10.0
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.05, 0.08))
+		draw_rect(Rect2(Vector2.ZERO, size), ArenaUi.NIGHT)
 		var first := floori(m.reel_pos) - 2
 		for i in range(first, first + 6):
 			if i < 0 or i >= m.strip.size():
@@ -148,7 +148,7 @@ class Reel extends Control:
 			var rule: Dictionary = RuleSet.RULES[m.strip[i]]
 			var col: Color = rule.color
 			var r := Rect2(c.x + (i - m.reel_pos) * PITCH - CARD.x / 2.0, top, CARD.x, CARD.y)
-			draw_rect(r, Color(0.13, 0.12, 0.17))
+			draw_rect(r, ArenaUi.SHADE)
 			draw_rect(r, col, false, 3.0)
 			draw_circle(r.get_center() + Vector2(0, -34), 44, col.darkened(0.55))
 			draw_string_outline(ThemeDB.fallback_font, r.position + Vector2(0, 100), rule.name.substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, CARD.x, 60, 6, Color.BLACK)

@@ -309,7 +309,7 @@ class SkillTile extends Button:
 		if button_pressed:
 			draw_rect(r, ArenaUi.skill_color(slot), false, 3.0)
 		draw_string(ArenaUi.BODY, Vector2(0, size.y - 14.0), ArenaUi.skill_key(slot, 0), HORIZONTAL_ALIGNMENT_CENTER, size.x, 16,
-			ArenaUi.SHADE if button_pressed else ArenaUi.INK)   # a pressed tile is gold
+			ArenaUi.SHADE if button_pressed else ArenaUi.INK)   # a pressed tile is lit
 
 func _go_back() -> void:
 	if _has_roster:

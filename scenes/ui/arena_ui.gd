@@ -3,7 +3,7 @@ class_name ArenaUi extends RefCounted
 const THEME := preload("res://assets/ui/arena_theme.tres")
 const BODY := preload("res://assets/ui/alagard_ui.tres")
 const DISPLAY := BODY
-const SHEET := preload("res://assets/ui/ornate/royal_blue_sheet.png")
+const SHEET := preload("res://assets/ui/ornate/charcoal_sheet.png")
 const BACKDROP := preload("res://assets/ui/arena-diorama.png")
 const ABILITIES := preload("res://assets/ui/ability-icons.png")
 const EQUIPMENT := preload("res://assets/ui/equipment-icons.png")
@@ -16,21 +16,21 @@ const HERO_SKILLS := {
 }
 const CROWN := preload("res://assets/ui/crown.png")
 const SWORDS := preload("res://assets/ui/crossed-swords.png")
-# Navy, blue and gold from the sheet, plus parchment text; the last three only say something (health, ready, danger).
-const INK := Color("#fbefd0")
-const MUTED := Color("#a3b0d4")
-const SHADE := Color("#202a42")
-const SLATE := Color("#2d3d68")
-const EDGE := Color("#354c87")
-const NIGHT := Color("#0e1322")
-const SUN := Color("#ffd787")
-const GOLD := Color("#e2b668")
-const MOSS := Color("#c5df77")
-const DANGER := Color("#d86e51")
+# A charcoal ramp (the sheet's) plus bone text. Colour is kept for what means something in a fight:
+# GOLD is reward (crown, level, money), MOSS ready, DANGER danger; the world and the heroes supply the rest.
+const INK := Color("#dcdad4")
+const MUTED := Color("#a0a0a8")
+const SHADE := Color("#202026")
+const SLATE := Color("#3a3a44")
+const EDGE := Color("#4a4a52")
+const NIGHT := Color("#0b0b13")
+const SUN := Color("#ffffff")   ## headings and the current selection
+const GOLD := Color("#f2c14e")
+const MOSS := Color("#a8d86a")
+const DANGER := Color("#e5604d")
 
-# Pieces of the sheet. Left and right arrows: the outlined pair reads on both the blue and the gold button.
+# Pieces of the sheet. Left and right arrows: the outlined pair reads on both the dark and the lit button.
 const ARROWS := [Rect2(394, 46, 20, 16), Rect2(362, 46, 20, 16)]
-const FLOURISH_TINT := Color(4.82, 2.83, 1.0)   ## the flourishes are drawn in the sheet's blue: this makes it the frames' gold
 const SCROLL := Rect2(340, 145, 17, 17)   ## flanks a title
 const WAVE := Rect2(293, 183, 46, 15)     ## under a title
 const CROWNLET := Rect2(262, 150, 28, 12) ## bottom centre of a panel ...
@@ -137,7 +137,6 @@ static func flourish_art(region: Rect2, mirrored := false) -> TextureRect:
 	var art := picture(atlas, region.size * 2.0)
 	art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	art.flip_h = mirrored
-	art.self_modulate = FLOURISH_TINT
 	return art
 
 ## Draws a flourish centred on `at`, `k` times its size.
@@ -146,7 +145,7 @@ static func draw_flourish(canvas: CanvasItem, region: Rect2, at: Vector2, k := 2
 	var box := Rect2((at - extent / 2.0).round(), extent)
 	if mirrored:
 		box.size.x = -extent.x
-	canvas.draw_texture_rect_region(SHEET, box, region, FLOURISH_TINT)
+	canvas.draw_texture_rect_region(SHEET, box, region)
 
 ## The ornate frame, for HUD boxes at least 64 px high.
 static func panel(canvas: CanvasItem, box: Rect2) -> void:
@@ -156,7 +155,7 @@ static func panel(canvas: CanvasItem, box: Rect2) -> void:
 static func frame(canvas: CanvasItem, box: Rect2, kind := &"SmallButton") -> void:
 	canvas.draw_style_box(THEME.get_stylebox("normal", kind), box)
 
-## The navy, gold-edged plate behind the HUD's text boxes (clock, feed, cards), faded by `alpha`.
+## The dark, grey-edged plate behind the HUD's text boxes (clock, feed, cards), faded by `alpha`.
 static func plate(canvas: CanvasItem, box: Rect2, alpha := 1.0) -> void:
 	var style := THEME.get_stylebox("panel", "HudPlate") as StyleBoxFlat
 	if alpha < 1.0:

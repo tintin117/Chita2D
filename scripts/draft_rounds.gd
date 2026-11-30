@@ -197,7 +197,7 @@ func _net_creep_died(id: int) -> void:
 	var p: Player = arena._players.get(peer)
 	if p == null:
 		return
-	p.float_text("+%d gold" % gold, ArenaUi.SUN)
+	p.float_text("+%d gold" % gold, ArenaUi.GOLD)
 	if peer == Net.local_id():
 		shop.gold += gold
 		Sfx.play("coin", Vector2.INF, -6.0)

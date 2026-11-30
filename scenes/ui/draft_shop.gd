@@ -191,8 +191,8 @@ func _reward_card(i: int) -> Button:
 	var text := _card_text(card)
 	var id: String = reward.id
 	if id == "":
-		text.add_child(_line("Bounty", 14, ArenaUi.SUN))
-		text.add_child(_line("%d gold" % reward.gold, 28, ArenaUi.SUN))
+		text.add_child(_line("Bounty", 14, ArenaUi.GOLD))
+		text.add_child(_line("%d gold" % reward.gold, 28, ArenaUi.GOLD))
 		return card
 	var level := Draft.level_of(rounds.shop.build, id)
 	var change := "Lv %d > %d" % [level, level + reward.levels] if level > 0 else "free, Lv %d" % reward.levels
@@ -219,7 +219,7 @@ func _card(i: int) -> Button:
 	text.add_child(_line("%s%s" % [Draft.KIND_NAMES[kind], "   Lv %d > %d" % [level, level + 1] if level > 0 else ""], 14, Draft.color(id)))
 	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
 	_describe(card, text, id)
-	text.add_child(_line("%d gold" % Draft.cost(id), 18, ArenaUi.SUN if shop.gold >= Draft.cost(id) else ArenaUi.DANGER))
+	text.add_child(_line("%d gold" % Draft.cost(id), 18, ArenaUi.GOLD if shop.gold >= Draft.cost(id) else ArenaUi.DANGER))
 	return card
 
 ## Sizes a card button and gives it the column its lines go in.
