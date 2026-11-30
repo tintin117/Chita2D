@@ -1,4 +1,5 @@
 class_name Meteor extends Spell
+## Author: Trieu Lai
 ## Mage ult: calls a meteor down on the cursor. A big circle and a falling shadow show where for DELAY seconds, then the
 ## impact hits everyone inside hard and LAUNCHES them outward: the Mage's ring-out tool (knockback already grows as HP
 ## drops, so a hurt foe near the shore goes for a swim). No stun: the 1 s telegraph is the counterplay, get out.
@@ -10,6 +11,8 @@ const DELAY := 1.0
 const SHOVE := 950.0       ## at the centre; LAUNCH_EDGE of it at the rim
 const LAUNCH_EDGE := 0.55
 const FIRE := Color(1.0, 0.45, 0.15)
+const FirePx := preload("res://spells/fire_px.gd")
+const TAIL := 2.5          ## seconds of crater and smoke after the impact (visual only): the sheet runs 3.5 s
 
 ## Where it lands for a cast from `from` aimed at `aim_pos`.
 static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
@@ -30,10 +33,16 @@ static func launch(off: Vector2) -> Vector2:
 	return dir * SHOVE * lerpf(1.0, LAUNCH_EDGE, k)
 
 class Strike extends Node2D:
+	## Looks (visual only; reference: Path of Exile 2's meteors): embers mark the hit circle and the rock's shadow
+	## grows, the burning rock streaks in from the upper left and lands on the damage tick: a white flash, a fireball,
+	## flame thrown across the circle and a ring racing round it, rocks, sparks and brands, a crater that cools.
+	## One pixelfx sheet (tools/art/mage/pixelfx/meteor.js), drawn above the actors.
 	var caster: Node2D
 	var dmg := 40
 	var _age := 0.0
 	var _hit := false
+	var _hit_at := 0.0
+	var _drawn := -1
 
 	func _ready() -> void:
 		add_to_group("zones")   # bots keep out of it like an Ember Field
@@ -43,41 +52,42 @@ class Strike extends Node2D:
 		_age += delta
 		if not _hit and _age >= DELAY:
 			_hit = true
+			_hit_at = _age
 			_impact()
-		if _age >= DELAY + 0.5:
+		if _hit and _age >= DELAY + 0.5 and is_in_group("zones"):
+			remove_from_group("zones")   # bots: as before, the danger ends half a second after the hit
+		if _age >= DELAY + TAIL:
 			queue_free()
-		queue_redraw()
+			return
+		var d := _drawing()
+		if d != _drawn:
+			_drawn = d
+			queue_redraw()
+
+	## Held drawings: before the hit counted from the cast, after it re-phased so drawing 100 is the impact tick.
+	func _drawing() -> int:
+		if not _hit:
+			return int(_age * FirePx.STEP)
+		return 100 + int((_age - _hit_at) * FirePx.STEP)
 
 	func _impact() -> void:
 		Sfx.play("bomb_boom", global_position, 0.0, 0.8)
-		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, RADIUS / 110.0)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
 			cam.shake(0.45, global_position)
 		if not is_instance_valid(caster):
 			return
 		for e in Meteor.caught(global_position, Spell.foes(caster)):
-			if e.take_damage(dmg, global_position, false, caster):
+			if e.take_damage(dmg, global_position, false, caster, FirePx.METEOR_IMPACT):
 				Spell.shove(e, Meteor.launch(e.global_position - global_position))
 
+	## One pixelfx sheet for the whole ult (derived from its fire/meteor), landing on the damage tick at DELAY.
 	func _draw() -> void:
-		if not _hit:
-			var k := clampf(_age / DELAY, 0.0, 1.0)
-			draw_circle(Vector2.ZERO, Meteor.RADIUS, Color(FIRE, 0.1 + 0.15 * k))
-			draw_arc(Vector2.ZERO, Meteor.RADIUS, 0.0, TAU, 56, Color(FIRE, 0.95), 4.0)
-			draw_circle(Vector2.ZERO, Meteor.RADIUS * k, Color(FIRE, 0.15))
-			# the rock itself, falling in along the screen's up axis, its shadow growing under it
-			draw_circle(Vector2.ZERO, 18.0 + 30.0 * k, Color(0, 0, 0, 0.25 + 0.2 * k))
-			var rock := Vector2(0, -900.0 * (1.0 - k) * (1.0 - k))
-			draw_circle(rock, 26.0, Color(0.35, 0.2, 0.15))
-			draw_circle(rock, 18.0, Color(1.0, 0.6, 0.2))
-			draw_line(rock, rock + Vector2(0, -140), Color(FIRE, 0.6), 14.0)
-		else:
-			var k := clampf((_age - DELAY) / 0.5, 0.0, 1.0)
-			draw_arc(Vector2.ZERO, Meteor.RADIUS * (0.5 + 0.8 * k), 0.0, TAU, 56, Color(FIRE, 1.0 - k), 10.0 * (1.0 - k) + 1.0)
+		FirePx.frame(self, "meteor", int(_age * FirePx.STEP), Vector2.ZERO)
 
 func _init() -> void:
 	display_name = "Meteor"
+	FirePx.warm()   # the kit's sheets, loaded before the first cast
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 40
 	sfx = "fire"

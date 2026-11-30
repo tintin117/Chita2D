@@ -5,6 +5,8 @@ class_name Projectile extends Area2D
 ## tiny dark shaft, too faint to see in flight.
 
 const SPELL := "res://assets/isometric_projecttile/Spells/%sSpell/"
+const FirePx := preload("res://spells/fire_px.gd")   ## the Mage orb's pixel ball and burst
+const FireFx := preload("res://spells/fire_fx.gd")
 const ARROW_SCALE := Vector2(1.0, 2.0)   ## the art's shaft is only 14x2 px: stretched thicker so it reads in a fight
 const ARROW_TIP := Vector2(295, 10)   ## the shaft's tip on the 512x26 arrow canvas: sits on the hitbox in every frame
 const ARROW_CUT := Rect2(236, 0, 119, 26)   ## part of the canvas drawn: no pivot speck, no detached streak far ahead of the tip
@@ -34,6 +36,10 @@ var tex_scale := 1.0
 var impact_scale := 0.12    ## size of the burst where it stops
 var slow := Vector2.ZERO    ## (speed multiplier, seconds) on a hit that lands (Stifling Dagger); zero = none        ## extra size of the sprite (Power Shot grows with the draw)
 var _burst_done := false
+const ORB_SWING := 22.0      ## orb: px the drawn fireball swings off its straight flight at mid-way (visual only)
+const ORB_SNAKE := 6.0       ## orb: px of the extra snaking wobble on top of the swing
+var _life0 := 0.0           ## orb: flight time at launch, for how far along the curve it is
+var _side := 1.0            ## orb: which way this one swings
 var fel: Node                ## Hellwalker: the caster's FelTrail; flying over it sets this bolt alight once
 var _ignited := false
 var basic := false          ## fired by a basic attack: its hits only flinch (Player.basic_hit)
@@ -59,6 +65,8 @@ func setup(pos: Vector2, vel: Vector2, dmg: int, player_owned: bool, src: Node =
 
 func _ready() -> void:
 	add_to_group("projectiles")   # bots dodge these
+	_life0 = maxf(life, 0.01)
+	_side = 1.0 if int(absf(position.x) * 7.0 + absf(position.y) * 13.0) % 2 == 0 else -1.0   # the same on every peer
 	collision_layer = 8 if from_player else 16
 	collision_mask = 4 | 2 | 1   # creeps, players and walls (what it flies through: see passes)
 	var shape := CollisionShape2D.new()
@@ -73,13 +81,16 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
 		draw_line(Vector2(-trail, 0), Vector2.ZERO, Color(color, 0.25), radius * 2.2)
 		draw_line(Vector2(-trail * 0.6, 0), Vector2.ZERO, Color(1, 1, 1, 0.6), 3.0)
-	if splash > 0.0:   # an orb: a glowing ball, not a bolt sprite, so the Mage's basic never reads as a gun
-		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.03)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		draw_circle(Vector2.ZERO, radius * (1.5 + 0.2 * pulse), Color(color, 0.25))
-		draw_circle(Vector2.ZERO, radius, color)
-		draw_circle(Vector2(-3, -3), radius * 0.45, Color(1, 1, 0.9, 0.9))
-		draw_line(Vector2.ZERO, -velocity.normalized() * radius * 2.5, Color(color, 0.4), radius)
+	if splash > 0.0:   # an orb: pixelfx's fireball, a churning white-hot head trailing torn flame (PoE2 Fireball)
+		# It winds in the air: the drawn ball swings off the straight line and snakes a little, back on the line at
+		# the landing spot. Only the drawing curves; the hitbox flies straight, so aim and the burst point hold.
+		var u := clampf(1.0 - life / _life0, 0.0, 1.0)
+		var ahead := clampf(u + 0.03, 0.0, 1.0)
+		var dir := velocity.normalized()
+		var off := _orb_swing(u, dir)
+		var heading := dir * velocity.length() * _life0 * (ahead - u) + _orb_swing(ahead, dir) - off
+		draw_set_transform(off, heading.angle() if heading.length() > 0.01 else velocity.angle(), Vector2.ONE)
+		FirePx.frame(self, "fireball", int(_anim_t * FirePx.STEP) % FirePx.frames("fireball"), Vector2.ZERO)
 		return
 	draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
 	var glow := minf(_flown, 70.0 * tex_scale)   # a short streak in the shooter's colour: every bolt reads at a glance
@@ -105,6 +116,12 @@ func _draw() -> void:
 		_used[tex] = Rect2(tex.get_image().get_used_rect())
 	var r: Rect2 = _used[tex]
 	draw_texture_rect_region(tex, Rect2(Vector2(radius / k.x - r.size.x, -r.size.y / 2.0), r.size), r)
+
+## Orb: how far the drawn ball sits off the straight flight at `u` (0 launch .. 1 landing): a swing to one side that
+## peaks mid-way, plus a snake that fades in and out with it. Zero at both ends.
+func _orb_swing(u: float, dir: Vector2) -> Vector2:
+	var arc := sin(PI * u)
+	return dir.orthogonal() * (ORB_SWING * arc * _side + ORB_SNAKE * sin(TAU * 1.5 * u) * arc)
 
 func _physics_process(delta: float) -> void:
 	if target != null:
@@ -195,12 +212,13 @@ func _burst() -> void:
 	if _burst_done:
 		return
 	_burst_done = true
-	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 34.0, splash / 120.0).modulate = color.lightened(0.2)
+	var u := clampf(1.0 - life / _life0, 0.0, 1.0)   # where the winding ball is drawn: it bursts where it was seen
+	FireFx.orb_burst(get_parent(), position + _orb_swing(u, velocity.normalized()))   # a turbulent fireball and a spray of spark streaks (PoE2 Fireball)
 	Sfx.play("fire", global_position, -3.0, 0.85)
 	if is_instance_valid(source) and source is Node2D and source.is_inside_tree():
 		for e in Spell.foes(source):
 			if e.global_position.distance_to(global_position) <= splash + 14.0:
 				Player.basic_hit = basic
-				e.take_damage(damage, global_position, silent, source)
+				e.take_damage(damage, global_position, silent, source, FirePx.ORB_IMPACT)   # a lick of flame, not the shared flash
 				Player.basic_hit = false
 	queue_free()

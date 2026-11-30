@@ -1,4 +1,5 @@
 class_name EmberField extends Spell
+## Author: Trieu Lai
 ## Mage right click: marks a patch of ground at the cursor. After a short telegraph it erupts (damage + a heavy slow that
 ## outlasts the field, so a foe cannot just walk off your bolts), then smoulders for a few seconds, slowing and burning
 ## anyone inside. No stun (the stun diet: see docs/design_pillars_and_crown_mode.md). Every tick is a hit, so with
@@ -12,6 +13,7 @@ const SLOW := 0.55          ## move speed multiplier inside the field
 const TICK := 0.5
 const TICK_DAMAGE := 4
 const BURST_SLOW := [0.4, 1.4]   ## [speed multiplier, seconds] on everyone the eruption hits
+const FirePx := preload("res://spells/fire_px.gd")
 
 class Zone extends Node2D:
 	var caster: Node2D
@@ -19,9 +21,13 @@ class Zone extends Node2D:
 	var _age := 0.0
 	var _boomed := false
 	var _tick := 0.0
+	var _seed := 0
+	var _drawn := -1
 
 	func _ready() -> void:
 		add_to_group("zones")   # bots keep out of enemy fields
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_seed = randi()
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -37,10 +43,13 @@ class Zone extends Node2D:
 				if e.has_method("apply_slow") and (e.owns() if e.has_method("owns") else false):
 					e.apply_slow(SLOW, 0.25)
 				if tick:
-					e.take_damage(TICK_DAMAGE, global_position, true, caster)
+					e.take_damage(TICK_DAMAGE, global_position, true, caster, FirePx.FIELD_IMPACT)
 		if _age >= DELAY + LINGER:
 			queue_free()
-		queue_redraw()
+		var d := int(_age * FirePx.STEP)
+		if d != _drawn:   # held pixel drawings: redraw on the step
+			_drawn = d
+			queue_redraw()
 
 	func inside() -> Array[Node2D]:
 		var out: Array[Node2D] = []
@@ -53,28 +62,23 @@ class Zone extends Node2D:
 
 	func _burst() -> void:
 		Sfx.play("fire", global_position, 2.0, 0.75)
-		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, RADIUS / 140.0)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
 			cam.shake(0.25, global_position)
 		for e in inside():
-			if e.take_damage(dmg, global_position, false, caster) and e.has_method("apply_slow"):
+			if e.take_damage(dmg, global_position, false, caster, FirePx.ORB_IMPACT) and e.has_method("apply_slow"):
 				e.apply_slow(BURST_SLOW[0], BURST_SLOW[1])   # every peer may call it; only the victim's own peer moves it
 
+	## Looks (visual only; reference: Path of Exile 2's ignited ground): one pixelfx sheet for the whole field, in step
+	## with the gameplay: embers rise and the ring of the hit circle draws itself in over the wind-up, the patch erupts
+	## on the eruption tick (DELAY) in a white flash and a sheet of flame, fires burn all over it with embers rising,
+	## and they die out one by one before it ends (DELAY + LINGER). Source: tools/art/mage/pixelfx/ember-field.js.
 	func _draw() -> void:
-		if not _boomed:
-			var grow := clampf(_age / DELAY, 0.0, 1.0)
-			draw_circle(Vector2.ZERO, RADIUS, Color(1, 0.4, 0.1, 0.1 + 0.12 * grow))
-			draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 48, Color(1, 0.55, 0.1, 0.9), 3.0)
-			draw_arc(Vector2.ZERO, RADIUS * grow, 0.0, TAU, 48, Color(1, 0.8, 0.3, 0.7), 2.0)
-			return
-		var left := 1.0 - clampf((_age - DELAY) / LINGER, 0.0, 1.0)
-		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
-		draw_circle(Vector2.ZERO, RADIUS, Color(0.9, 0.3, 0.1, (0.12 + 0.08 * pulse) * left))
-		draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 48, Color(1, 0.5, 0.1, 0.8 * left), 3.0)
+		FirePx.frame(self, "ember-field", int(_age * FirePx.STEP), Vector2.ZERO)
 
 func _init() -> void:
 	display_name = "Ember Field"
+	FirePx.warm()   # the kit's sheets, loaded before the first cast
 	cooldown = 7.0
 	damage = 16
 	sfx = "fire"

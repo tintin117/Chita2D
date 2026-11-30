@@ -11,6 +11,8 @@ signal fragged(victim: Player, killer_peer: int, cause: String)   ## online: emi
 const SLOTS := ["basic", "skill", "ult"]   ## input action suffixes; slot 0 = LMB basic, slot 1 = RMB skill, slot 2 = F ult (only heroes that have one)
 const ULT_SLOT := 2
 const PURIFY_IMPACT := "purify"
+const FirePx := preload("res://spells/fire_px.gd")   ## the Mage kit's pixel fire (Kindling flames)
+const FireFx := preload("res://spells/fire_fx.gd")   ## its hit licks
 const ULT_TAKEN := 0.35    ## damage taken fills the ult at this rate of damage dealt: the one getting beaten on gets a way back
 const WEAPON_CAST := 10    ## _net_cast slot offset meaning "the Friendslop weapon held in that slot"
 const SOLID_MASK := 1    ## collision layer of rocks and the dummy
@@ -1782,9 +1784,9 @@ func _draw_statuses() -> void:
 		draw_string(font, Vector2(-100, -112), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, BotBrain.STATE_COLORS[ai.state])
 	if burn > 0:   # flames over the head and the stack count
 		var col := Color(1.0, 0.45 + 0.03 * (BURN_MAX - burn), 0.1)
-		for i in mini(burn, 6):
-			var x := -15.0 + i * 6.0
-			draw_colored_polygon(PackedVector2Array([Vector2(x, -74), Vector2(x - 3, -66), Vector2(x + 3, -66)]), col)
+		var flicker := int(Time.get_ticks_msec() / 1000.0 * FirePx.STEP)
+		for i in mini(burn, 6):   # pixel flames, one per stack (up to 6), on the kit's art grid
+			FirePx.frame(self, "kindle", (flicker + i * 5) % FirePx.frames("kindle"), Vector2(roundf((-15.0 + i * 6.0) / FirePx.PX), roundf(-66.0 / FirePx.PX)))
 		draw_string_outline(font, Vector2(22, -64), "%d" % burn, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color.BLACK)
 		draw_string(font, Vector2(22, -64), "%d" % burn, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.015)
@@ -2230,7 +2232,7 @@ func _net_hp(value: int) -> void:
 	hp_changed.emit(hp, max_hp)
 
 static func has_custom_impact(kind: String) -> bool:
-	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT]
+	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS
 
 static func play_custom_impact(victim: Node2D, kind: String, direction: Vector2, power: float) -> void:
 	if KnightFx.is_impact(kind):
@@ -2239,6 +2241,10 @@ static func play_custom_impact(victim: Node2D, kind: String, direction: Vector2,
 		ChaosFx.victim_impact(victim, kind, direction, power)
 	elif kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT]:
 		HeroBasic.rogue_impact(victim, direction, kind == HeroBasic.ROGUE_RUSH_HIT)
+	elif kind in [LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT]:
+		LightningBolt.victim_impact(victim, kind == ChainLightning.IMPACT)
+	elif kind in FirePx.IMPACTS:
+		FireFx.victim_impact(victim, kind)
 
 @rpc("authority", "call_local", "reliable")
 func _net_custom_impact(kind: String, direction: Vector2, power: float) -> void:
