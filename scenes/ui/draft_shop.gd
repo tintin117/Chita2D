@@ -1,12 +1,16 @@
 class_name DraftShop extends Control
-## The shop between rounds (Draft Rounds): four offers, reroll, lock and Ready. It only edits DraftRounds.shop; Ready
-## (or the clock running out) sends the build to the host.
+## The Draft Rounds shop: four offers, reroll and lock. Between rounds it has Ready (which, like the clock running out,
+## sends the build to the host) and, after a fight, first asks for the big reward. In a creep round ("live") it opens over
+## the running game: the hero stands still while it is up, and every purchase counts at once. It only edits
+## DraftRounds.shop.
 
 const CARD := Vector2(206, 216)
 const UPGRADE := {"w": "+35% damage, 10% faster.", "s": "+35% damage, 10% shorter cooldown.",
 	"u": "Stronger, and charges 15% faster."}
 
 var rounds: DraftRounds
+var live := false      ## opened during a creep round
+var _shade: CanvasItem
 var _heading := ""
 var _income := 0
 var _done := false
@@ -18,6 +22,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	ArenaUi.scrim(self, 0.6)
+	_shade = get_child(0)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.offset_bottom = -96   # the hero panel stays readable under the shop
@@ -32,19 +37,33 @@ func _ready() -> void:
 func open(heading: String, income: int) -> void:
 	_heading = heading
 	_income = income
+	_show(false)
+
+func open_live() -> void:
+	_heading = "Shop"
+	_show(true)
+
+func _show(over_the_game: bool) -> void:
+	live = over_the_game
 	_done = false
 	visible = true
+	_shade.visible = not live
 	_rebuild(0)
 
 func close() -> void:
 	visible = false
 
+## Gold changed under an open shop (a creep died): redraw, keeping the focus.
+func refresh() -> void:
+	if visible:
+		_rebuild(maxi(ArenaUi.focusable(_box).find(get_viewport().gui_get_focus_owner()), 0))
+
 func _process(_delta: float) -> void:
 	if not visible or not is_instance_valid(_clock):
 		return
 	var left: float = rounds.arena._time_left
-	_clock.text = "Next round in %d" % ceili(left)
-	if left <= 0.0 and not _done:
+	_clock.text = ("Round ends in %d" if live else "Next round in %d") % ceili(left)
+	if left <= 0.0 and not _done and not live:
 		_ready_up()
 
 func _ready_up() -> void:
@@ -56,12 +75,19 @@ func _ready_up() -> void:
 func _buy(i: int) -> void:
 	if not _done and rounds.shop.buy(i):
 		Sfx.play("coin")
+		if live:
+			rounds.bought()
 		_rebuild(i)
 
 func _reroll() -> void:
 	if not _done and rounds.shop.reroll():
 		Sfx.play("pickup")
 		_rebuild(4)
+
+func _take(i: int) -> void:
+	if rounds.shop.take_reward(i):
+		Sfx.play("crown")
+		_rebuild(0)
 
 func _lock() -> void:
 	rounds.shop.locked = not rounds.shop.locked
@@ -74,11 +100,17 @@ func _rebuild(focus: int) -> void:
 		child.queue_free()
 	var shop := rounds.shop
 	_box.add_child(ArenaUi.title(_heading, 28, false))
+	if not shop.rewards.is_empty() and not live:
+		_add_rewards()
+		_take_focus(focus)
+		return
 
 	var top := HBoxContainer.new()
 	var gold := ArenaUi.heading("%d gold" % shop.gold, 28)
 	top.add_child(gold)
-	var note := ArenaUi.label("   +%d this round.  Save for interest: +%d next time." % [_income, Draft.interest(shop.gold)], 16, ArenaUi.MUTED)
+	var text := "   Creeps pay gold.  You stand still while shopping." if live \
+		else "   +%d this round.  Save for interest: +%d next time." % [_income, Draft.interest(shop.gold)]
+	var note := ArenaUi.label(text, 16, ArenaUi.MUTED)
 	note.size_flags_horizontal = SIZE_EXPAND_FILL
 	note.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(note)
@@ -110,31 +142,58 @@ func _rebuild(focus: int) -> void:
 	lock.disabled = _done
 	lock.tooltip_text = "Keep these offers for the next shop"
 	actions.add_child(lock)
-	var go := ArenaUi.button("Waiting for the others" if _done else "Ready", _ready_up, true)
+	var go := ArenaUi.button("Close  (B)", close, true) if live \
+		else ArenaUi.button("Waiting for the others" if _done else "Ready", _ready_up, true)
 	go.disabled = _done
 	go.size_flags_horizontal = SIZE_EXPAND_FILL
 	actions.add_child(go)
 	_box.add_child(actions)
 
+	_take_focus(focus)
+
+func _take_focus(focus: int) -> void:
 	var controls := ArenaUi.focusable(_box)
 	if not controls.is_empty():
 		ArenaUi.defer_focus(controls[clampi(focus, 0, controls.size() - 1)])
+
+## The big reward after a fight: three cards, take one.
+func _add_rewards() -> void:
+	var top := HBoxContainer.new()
+	var note := ArenaUi.label("Pick your reward.", 20, ArenaUi.INK)
+	note.size_flags_horizontal = SIZE_EXPAND_FILL
+	top.add_child(note)
+	_clock = ArenaUi.label("", 20, ArenaUi.SUN)
+	top.add_child(_clock)
+	_box.add_child(top)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 8)
+	_box.add_child(cards)
+	for i in rounds.shop.rewards.size():
+		cards.add_child(_reward_card(i))
+
+func _reward_card(i: int) -> Button:
+	var reward: Dictionary = rounds.shop.rewards[i]
+	var card := ArenaUi.button("", _take.bind(i))
+	card.disabled = _done
+	var text := _card_text(card)
+	var id: String = reward.id
+	if id == "":
+		text.add_child(_line("Bounty", 14, ArenaUi.SUN))
+		text.add_child(_line("%d gold" % reward.gold, 28, ArenaUi.SUN))
+		return card
+	var level := Draft.level_of(rounds.shop.build, id)
+	var change := "Lv %d > %d" % [level, level + reward.levels] if level > 0 else "free, Lv %d" % reward.levels
+	text.add_child(_line("%s   %s" % [Draft.KIND_NAMES[Draft.kind(id)], change], 14, Draft.color(id)))
+	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
+	_describe(card, text, id)
+	return card
 
 func _card(i: int) -> Button:
 	var shop := rounds.shop
 	var id: String = shop.offers[i]
 	var card := ArenaUi.button("", _buy.bind(i))
-	card.custom_minimum_size = CARD
-	card.theme_type_variation = &"CardButton"   # focus is a lit frame, not the gold fill: the card's text stays readable
 	card.disabled = _done or not shop.can_buy(i)
-	var text := VBoxContainer.new()
-	text.mouse_filter = MOUSE_FILTER_IGNORE
-	text.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	text.offset_left = 12
-	text.offset_right = -12
-	text.offset_top = 10
-	text.offset_bottom = -12
-	card.add_child(text)
+	var text := _card_text(card)
 	if id == "":
 		var sold := ArenaUi.heading("SOLD", 24)
 		sold.size_flags_vertical = SIZE_EXPAND_FILL
@@ -146,10 +205,29 @@ func _card(i: int) -> Button:
 	var kind := Draft.kind(id)
 	text.add_child(_line("%s%s" % [Draft.KIND_NAMES[kind], "   Lv %d > %d" % [level, level + 1] if level > 0 else ""], 14, Draft.color(id)))
 	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
+	_describe(card, text, id)
+	text.add_child(_line("%d gold" % Draft.cost(id), 18, ArenaUi.SUN if shop.gold >= Draft.cost(id) else ArenaUi.DANGER))
+	return card
+
+## Sizes a card button and gives it the column its lines go in.
+func _card_text(card: Button) -> VBoxContainer:
+	card.custom_minimum_size = CARD
+	card.theme_type_variation = &"CardButton"   # focus is a lit frame, not the gold fill: the card's text stays readable
+	var text := VBoxContainer.new()
+	text.mouse_filter = MOUSE_FILTER_IGNORE
+	text.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	text.offset_left = 12
+	text.offset_right = -12
+	text.offset_top = 10
+	text.offset_bottom = -12
+	card.add_child(text)
+	return text
+
+func _describe(card: Button, text: VBoxContainer, id: String) -> void:
 	var about := Draft.describe(id)
-	if level > 0:
-		about = UPGRADE.get(kind, about)
-	var old := Draft.replaces(shop.build, id)
+	if Draft.level_of(rounds.shop.build, id) > 0:
+		about = UPGRADE.get(Draft.kind(id), about)
+	var old := Draft.replaces(rounds.shop.build, id)
 	if old != "":
 		about = "Swaps out %s.  %s" % [Draft.title(old), about]
 	var body := _line(about, 14, ArenaUi.MUTED)
@@ -158,8 +236,6 @@ func _card(i: int) -> Button:
 	body.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	text.add_child(body)
 	card.tooltip_text = about   # the long skill texts are cut on the card
-	text.add_child(_line("%d gold" % Draft.cost(id), 18, ArenaUi.SUN if shop.gold >= Draft.cost(id) else ArenaUi.DANGER))
-	return card
 
 func _line(content: String, px: int, color: Color) -> Label:
 	var node := ArenaUi.label(content, px, color)

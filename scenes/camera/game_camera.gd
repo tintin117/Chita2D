@@ -5,6 +5,7 @@ const MARGIN := Vector2(360, 260)
 const MIN_ZOOM := 0.6
 const MAX_ZOOM := 1.0
 const SHAKE_PX := 36.0    ## offset at full trauma; it scales with trauma squared, so shake(0.3) is ~3 px and shake(0.6) ~13 px
+const FELT := 3000.0      ## a blast further off than this (another creep yard) does not shake the screen
 
 var target: Node2D        ## online: follow just this player at a fixed zoom instead of fitting everyone
 var _trauma := 0.0
@@ -40,7 +41,10 @@ func _process(delta: float) -> void:
 	_trauma = maxf(_trauma - delta * 2.5, 0.0)
 	offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * SHAKE_PX * _trauma * _trauma
 
-func shake(amount := 0.4) -> void:
+## `at`: where it happened, for effects that shake every screen near them.
+func shake(amount := 0.4, at := Vector2.INF) -> void:
+	if at.is_finite() and at.distance_to(global_position) > FELT:
+		return
 	_trauma = minf(_trauma + amount, 1.0)
 
 ## Brief freeze on impact. Lives here (not on the enemy) so freeing the caller can't leave time_scale stuck.

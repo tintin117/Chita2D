@@ -45,7 +45,7 @@ func _boom() -> void:
 	_boomed = true
 	queue_redraw()
 	Sfx.play("explosion", global_position)
-	for n: Node2D in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("dummies"):
+	for n: Node2D in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("dummies") + get_tree().get_nodes_in_group("enemies"):
 		if n != source and n.global_position.distance_to(global_position) <= radius + 14.0 and not ("down" in n and n.down):
 			var p := n as Player
 			if p == null:
@@ -57,5 +57,5 @@ func _boom() -> void:
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, radius / 140.0)
 	var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 	if cam:
-		cam.shake(0.5)
+		cam.shake(0.5, global_position)
 	get_tree().create_timer(0.1).timeout.connect(queue_free)

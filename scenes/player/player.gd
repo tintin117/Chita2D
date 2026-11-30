@@ -82,6 +82,8 @@ var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
 var no_respawn := false     ## Draft Rounds: dead until the next round
+var pvp_off := false        ## Draft Rounds creep round: players cannot hurt, target or be hit by each other's attacks
+var ui_open := false        ## local human only: a panel over the game (the creep-round shop) holds the controls
 var buffs := {}             ## PvP pickup kind -> expiry in seconds (Time.get_ticks_msec); kept on every peer so hits can read the attacker's
 var shield_hp := 0          ## Shield drop: damage it still absorbs (owner's state; synced so every screen draws the ring)
 var channeling := 0.0       ## 0 = not taking a drop, else the channel 0..1. Synced: every screen sees the ring fill
@@ -789,9 +791,9 @@ func say(text: String) -> void:
 	t.tween_property(_say_node, "modulate:a", 0.0, 0.4)
 	t.tween_callback(_say_node.queue_free)
 
-## The keyboard / mouse belongs to the chat box right now: this player stands still and casts nothing.
+## The keyboard / mouse belongs to the chat box (or an open panel) right now: this player stands still and casts nothing.
 func _chat_locked() -> bool:
-	return ChatBox.typing and ai == null and not _puppet
+	return (ChatBox.typing or ui_open) and ai == null and not _puppet
 
 func float_text(text: String, color: Color, font_size := 18) -> void:
 	if not is_inside_tree():
@@ -2057,7 +2059,7 @@ func _run_anim(move: Vector2) -> String:
 func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
 	if down:
 		return false
-	if attacker is Player and attacker != self and team >= 0 and attacker.team == team and not friendly_fire:
+	if attacker is Player and attacker != self and (pvp_off or (team >= 0 and attacker.team == team and not friendly_fire)):
 		return false
 	var purify_impact := cause == PURIFY_IMPACT
 	var custom_impact := cause if has_custom_impact(cause) else ""
@@ -2172,7 +2174,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		return true
 	if hp == 0:
 		if cause == "":
-			cause = "hit" if attacker is Player else "bomb"   # no attacker = an ownerless Explosion (the hot potato)
+			cause = "hit" if attacker is Player else ("creep" if attacker is Enemy else "bomb")   # no attacker = an ownerless Explosion (the hot potato)
 		_net_died.rpc(attacker.peer_id if attacker is Player else 0, cause, custom_impact != "" and not silent)
 	else:
 		_net_hp.rpc(hp)

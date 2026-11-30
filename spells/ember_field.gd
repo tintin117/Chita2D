@@ -56,7 +56,7 @@ class Zone extends Node2D:
 		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, RADIUS / 140.0)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
-			cam.shake(0.25)
+			cam.shake(0.25, global_position)
 		for e in inside():
 			if e.take_damage(dmg, global_position, false, caster) and e.has_method("apply_slow"):
 				e.apply_slow(BURST_SLOW[0], BURST_SLOW[1])   # every peer may call it; only the victim's own peer moves it

@@ -53,7 +53,7 @@ class Strike extends Node2D:
 		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 22.0, RADIUS / 110.0)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
-			cam.shake(0.45)
+			cam.shake(0.45, global_position)
 		if not is_instance_valid(caster):
 			return
 		for e in Meteor.caught(global_position, Spell.foes(caster)):
