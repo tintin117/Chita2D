@@ -1,5 +1,5 @@
 class_name DraftShop extends Control
-## The Draft Rounds shop: four offers, reroll and lock. Between rounds it has Ready (which, like the clock running out,
+## The Draft Rounds shop: four offers, each with its own lock, and reroll. Between rounds it has Ready (which, like the clock running out,
 ## sends the build to the host) and, after a fight, first asks for the big reward. In a creep round ("live") it opens over
 ## the running game: the hero stands still while it is up, and every purchase counts at once. It only edits
 ## DraftRounds.shop.
@@ -16,6 +16,8 @@ var _income := 0
 var _done := false
 var _box: VBoxContainer
 var _clock: Label
+var _lock_buttons: Array[Button] = []
+var _reroll_button: Button
 
 func _ready() -> void:
 	theme = ArenaUi.THEME
@@ -82,16 +84,18 @@ func _buy(i: int) -> void:
 func _reroll() -> void:
 	if not _done and rounds.shop.reroll():
 		Sfx.play("pickup")
-		_rebuild(4)
+		_rebuild(0)
+		ArenaUi.defer_focus(_reroll_button)
 
 func _take(i: int) -> void:
 	if rounds.shop.take_reward(i):
 		Sfx.play("crown")
 		_rebuild(0)
 
-func _lock() -> void:
-	rounds.shop.locked = not rounds.shop.locked
-	_rebuild(5)
+func _lock(i: int) -> void:
+	rounds.shop.toggle_lock(i)
+	_rebuild(0)
+	ArenaUi.defer_focus(_lock_buttons[i])
 
 ## Redraws from the shop's state; `focus` is the control (in order) that keeps the keyboard / gamepad focus.
 func _rebuild(focus: int) -> void:
@@ -125,6 +129,19 @@ func _rebuild(focus: int) -> void:
 	for i in shop.offers.size():
 		cards.add_child(_card(i))
 
+	var locks := HBoxContainer.new()   # a row of its own, so the cards come first in the focus order
+	locks.add_theme_constant_override("separation", 8)
+	_box.add_child(locks)
+	_lock_buttons.clear()
+	for i in shop.offers.size():
+		var locked := shop.offers[i] != "" and shop.offers[i] in shop.locked
+		var lock := ArenaUi.button("Locked" if locked else "Lock", _lock.bind(i), locked)
+		lock.custom_minimum_size.x = CARD.x
+		lock.disabled = _done or shop.offers[i] == ""
+		lock.tooltip_text = "Keep this offer through rerolls and later shops"
+		locks.add_child(lock)
+		_lock_buttons.append(lock)
+
 	var owned: PackedStringArray = []
 	for id: String in shop.build:
 		owned.append("%s %s" % [Draft.title(id), "*".repeat(shop.build[id])])
@@ -135,13 +152,9 @@ func _rebuild(focus: int) -> void:
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
-	var reroll := ArenaUi.button("Reroll  (%d gold)" % Draft.REROLL_COST, _reroll)
-	reroll.disabled = _done or shop.gold < Draft.REROLL_COST
-	actions.add_child(reroll)
-	var lock := ArenaUi.button("Offers locked" if shop.locked else "Lock offers", _lock)
-	lock.disabled = _done
-	lock.tooltip_text = "Keep these offers for the next shop"
-	actions.add_child(lock)
+	_reroll_button = ArenaUi.button("Reroll  (%d gold)" % Draft.REROLL_COST, _reroll)
+	_reroll_button.disabled = _done or not shop.can_reroll()
+	actions.add_child(_reroll_button)
 	var go := ArenaUi.button("Close  (B)", close, true) if live \
 		else ArenaUi.button("Waiting for the others" if _done else "Ready", _ready_up, true)
 	go.disabled = _done

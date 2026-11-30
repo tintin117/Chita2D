@@ -304,24 +304,33 @@ class Shop extends RefCounted:
 	var gold := 0
 	var build := {}
 	var offers: Array[String] = []     ## "" = sold
-	var locked := false                ## keep the unsold offers for the next roll
+	var locked: Array[String] = []     ## offers kept through rerolls and into later shops, until bought or unlocked
 	var rewards: Array[Dictionary] = []   ## the pending big reward: {id, levels} or {id: "", gold}; empty = none
 	var rng := RandomNumberGenerator.new()
 
-	## A new shelf. A locked one keeps what is still buyable and only fills the gaps.
+	## A new shelf. Locked offers that are still buyable stay in their places; the rest is new.
 	func roll() -> void:
-		var kept: Array[String] = []
-		if locked:
-			for id in offers:
-				if id != "" and Draft.can_take(build, id):
-					kept.append(id)
-		locked = false
-		while kept.size() < Draft.OFFERS:
-			var id := _random_id(["w", "s", "u", "p", "x"], kept)
-			if id == "":
-				break
-			kept.append(id)
-		offers = kept
+		var next: Array[String] = []
+		for i in Draft.OFFERS:
+			var id := offers[i] if i < offers.size() else ""
+			next.append(id if id in locked and Draft.can_take(build, id) else "")
+		for i in next.size():
+			if next[i] == "":
+				next[i] = _random_id(["w", "s", "u", "p", "x"], next)
+		locked.assign(locked.filter(func(id: String) -> bool: return id in next))
+		offers = next
+
+	func toggle_lock(i: int) -> void:
+		if i < 0 or i >= offers.size() or offers[i] == "":
+			return
+		if offers[i] in locked:
+			locked.erase(offers[i])
+		else:
+			locked.append(offers[i])
+
+	## Affordable, and at least one card is not locked.
+	func can_reroll() -> bool:
+		return gold >= Draft.REROLL_COST and offers.any(func(id: String) -> bool: return id == "" or id not in locked)
 
 	## A weighted random item of one of `kinds` that this build can still take and is not in `skip`; "" when none is left.
 	func _random_id(kinds: Array, skip: Array) -> String:
@@ -387,14 +396,14 @@ class Shop extends RefCounted:
 			return false
 		gold -= Draft.cost(offers[i])
 		build = Draft.bought(build, offers[i])
+		locked.erase(offers[i])
 		offers[i] = ""
 		return true
 
 	func reroll() -> bool:
-		if gold < Draft.REROLL_COST:
+		if not can_reroll():
 			return false
 		gold -= Draft.REROLL_COST
-		locked = false
 		roll()
 		return true
 

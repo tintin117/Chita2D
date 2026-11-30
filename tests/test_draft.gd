@@ -59,15 +59,27 @@ func test_shop_spends_and_pays_interest() -> void:
 	s.gold = 1
 	assert_false(s.reroll(), "too poor to reroll")
 
-func test_locked_offers_survive_the_next_roll() -> void:
+func test_locked_offers_stay_until_bought() -> void:
 	var s := Draft.Shop.new()
 	s.rng.seed = 3
 	s.roll()
-	var kept := s.offers.duplicate()
-	s.locked = true
-	s.roll()
-	assert_eq(s.offers, kept)
-	assert_false(s.locked, "a lock lasts one roll")
+	var kept: String = s.offers[2]
+	s.toggle_lock(2)
+	s.gold = 100
+	for i in 5:
+		assert_true(s.reroll())
+		assert_eq(s.offers[2], kept)
+		assert_eq(s.offers.count(kept), 1)
+	s.payday(0)
+	assert_eq(s.offers[2], kept, "kept into the next shop")
+	assert_true(s.buy(2))
+	assert_false(kept in s.locked, "buying drops the lock")
+	for i in s.offers.size():
+		s.toggle_lock(i)
+	assert_true(s.can_reroll(), "the sold slot can still be refilled")
+	s.reroll()
+	s.toggle_lock(2)
+	assert_false(s.can_reroll(), "nothing left to reroll")
 
 func test_bots_shop_within_the_rules() -> void:
 	for run in 20:
