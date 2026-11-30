@@ -6,8 +6,7 @@ extends Control
 enum Screen { MAIN, ONLINE, JOIN, SOLO }
 const DIFFICULTY := [["Easy", 0.3], ["Normal", 0.6], ["Hard", 0.9]]
 var _difficulty := 1
-const BOT_COUNTS := [3, 7]
-var _bot_count := 0
+var _bots := 3
 const TEAM_COLORS := [Color(1, 0.4, 0.35), Color(0.4, 0.65, 1.0)]
 const TIME_OPTIONS := [[180, "3 min"], [300, "5 min"], [480, "8 min"], [0, "No limit"]]
 const KILL_OPTIONS := [[10, "10"], [15, "15"], [25, "25"], [0, "No limit"]]
@@ -329,14 +328,14 @@ func _solo() -> void:
 		_difficulty = posmod(_difficulty + d, DIFFICULTY.size())
 		_refresh())
 	_box.add_child(_setting("Bot skill", skill))
-	var count := Stepper.new(str(BOT_COUNTS[_bot_count]), func(d: int) -> void:
-		_bot_count = posmod(_bot_count + d, BOT_COUNTS.size())
+	var count := Stepper.new(str(_bots), func(d: int) -> void:
+		_bots = wrapi(_bots + d, 1, Net.MAX_PLAYERS)   # 1 .. every seat but yours
 		_refresh())
 	_box.add_child(_setting("Bots", count))
 	_box.add_child(HSeparator.new())
 	var actions := HBoxContainer.new()
 	actions.add_child(_button("Back", _go_back))
-	var play := ArenaUi.button("Play", func() -> void: Net.start_solo(BOT_COUNTS[_bot_count], DIFFICULTY[_difficulty][1]), true)
+	var play := ArenaUi.button("Play", func() -> void: Net.start_solo(_bots, DIFFICULTY[_difficulty][1]), true)
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play.custom_minimum_size.y = 52
 	play.add_theme_font_size_override("font_size", 24)
@@ -508,7 +507,7 @@ func _player_row(id: int, host: bool) -> HBoxContainer:
 		row.add_child(swap)
 	return row
 
-## A "< value >" button: Right / Enter / a click go forward; Left, or a click on the left arrow, go back.
+## A "< value >" button: Right / Enter / a click on the right half go forward; Left, or a click on the left half, go back.
 class Stepper extends Button:
 	var _step: Callable
 	var _back := false
@@ -531,9 +530,9 @@ class Stepper extends Button:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			if event.pressed:
-				_back = event.position.x < 48.0
+				_back = event.position.x < size.x / 2.0
 		elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
 			accept_event()
 			_step.call(-1 if event.is_action_pressed("ui_left") else 1)
-		else:
+		elif event.is_action_pressed("ui_accept"):   # not on mouse motion: a moving click would lose its side
 			_back = false

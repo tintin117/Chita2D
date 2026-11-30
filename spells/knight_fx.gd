@@ -16,11 +16,11 @@ const STEEL := Color("#b8d9ee")
 const INK := Color("#3e2920")
 const GROUND_SCALE := Vector2(1.0, 0.5)
 
-# Centres of the painted shield in CastSpell frame 4 and Idle, in native atlas pixels.
-const RELEASE := [Vector2(89, 47), Vector2(85, 61), Vector2(71, 70), Vector2(50, 68),
-	Vector2(37, 54), Vector2(41, 41), Vector2(55, 35), Vector2(78, 35)]
-const CATCH := [Vector2(81, 65), Vector2(80, 72), Vector2(64, 73), Vector2(51, 68),
-	Vector2(45, 62), Vector2(50, 53), Vector2(57, 48), Vector2(78, 54)]
+# Centres of the painted shield in CastSpell frame 4 and Idle, in native atlas pixels, per facing (SE first).
+const RELEASE := [Vector2(85, 61), Vector2(71, 70), Vector2(50, 68), Vector2(37, 54),
+	Vector2(41, 41), Vector2(55, 35), Vector2(78, 35), Vector2(89, 47)]
+const CATCH := [Vector2(80, 72), Vector2(64, 73), Vector2(51, 68), Vector2(45, 62),
+	Vector2(50, 53), Vector2(57, 48), Vector2(78, 54), Vector2(81, 65)]
 
 static func shield_point(caster: Node2D, release: bool) -> Vector2:
 	if caster is Player and caster.hero and caster.hero.id == "knight":

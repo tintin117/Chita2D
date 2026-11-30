@@ -35,11 +35,16 @@ static func build(anims: Dictionary, row := 0, rows := 1) -> SpriteFrames:
 	_cache[key] = frames
 	return frames
 
-## One SpriteFrames per facing of an 8-direction isometric sheet (8 rows: SE, S, SW, W, NW, N, NE, E).
+## Units painted in this repo have their rows in facing order (SE first); the bought packs start one step earlier, at E.
+const SE_FIRST := ["/10ChaosLord/", "/11Rogue/"]
+
+## One SpriteFrames per facing of an 8-direction isometric sheet, always returned as SE, S, SW, W, NW, N, NE, E.
 static func build_dirs(anims: Dictionary) -> Array[SpriteFrames]:
+	var path: String = anims["idle"][0]
+	var first := 0 if SE_FIRST.any(func(unit: String) -> bool: return unit in path) else 1   # the sheet row facing SE
 	var out: Array[SpriteFrames] = []
 	for r in 8:
-		out.append(build(anims, r, 8))
+		out.append(build(anims, (first + r) % 8, 8))
 	return out
 
 ## Turns `s` to face `dir` by swapping in that facing's frames, keeping the animation, frame and play state.

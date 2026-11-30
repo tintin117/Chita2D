@@ -10,6 +10,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	PlaySettings.load_once()
 	_apply_cursor()
+	_apply_monitor()
 
 func _exit_tree() -> void:
 	if PlaySettings.custom_cursor:
@@ -29,6 +30,16 @@ func set_fullscreen(enabled: bool) -> void:
 		return
 	get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
 	fullscreen_changed.emit(is_fullscreen())
+
+func set_monitor(index: int) -> void:
+	PlaySettings.monitor = index
+	PlaySettings.save()
+	_apply_monitor()
+
+## A saved screen that is no longer plugged in is ignored (and kept for when it comes back).
+func _apply_monitor() -> void:
+	if PlaySettings.monitor >= 0 and PlaySettings.monitor < DisplayServer.get_screen_count():
+		get_window().current_screen = PlaySettings.monitor
 
 func set_custom_cursor(enabled: bool) -> void:
 	PlaySettings.custom_cursor = enabled

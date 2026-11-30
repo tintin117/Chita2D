@@ -13,9 +13,9 @@ const SPARK_ART := SheetFrames.FX + "Spells/Paladin/HolySpark.png"
 const SPARK := preload(SPARK_ART)
 const ART_RADIUS := 50.0
 const SHIELD_FLASH_TIME := 0.10
-## Center of the raised shield in Paladin's CastSpell release, in the native 128 px cells.
-const CAST_SHIELD: Array[Vector2] = [Vector2(81, 44), Vector2(83, 61), Vector2(72, 67), Vector2(56, 65),
-	Vector2(51, 56), Vector2(53, 44), Vector2(56, 36), Vector2(71, 37)]
+## Center of the raised shield in Paladin's CastSpell release, in the native 128 px cells, per facing (SE first).
+const CAST_SHIELD: Array[Vector2] = [Vector2(83, 61), Vector2(72, 67), Vector2(56, 65), Vector2(51, 56),
+	Vector2(53, 44), Vector2(56, 36), Vector2(71, 37), Vector2(81, 44)]
 
 static func ground_distance(at: Vector2, point: Vector2) -> float:
 	var offset := point - at
