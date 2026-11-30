@@ -53,12 +53,15 @@ const CREEP_DEATH_LOSS := 5            ## match HP for dying in a creep round
 const LOSS_BASE := 10                  ## match HP a fight takes from everyone but the winner ...
 const LOSS_SPREAD := 20                ## ... plus this much scaled by placing (all of it for last place) ...
 const LOSS_PER_CYCLE := 10             ## ... plus this much per cycle already played
-const CREEP_WAVES := [["grunt", "grunt", "grunt"], ["grunt", "grunt", "archer"], ["grunt", "archer", "lancer"],
-	["grunt", "archer", "lancer", "lancer"]]   ## each player's creeps in creep round 1, 2, 3, 4
-const CREEP_HP_PER_CYCLE := 0.5        ## creeps gain this share of their health each cycle
+const CREEP_WAVES := [["grunt", "grunt", "grunt", "grunt"], ["grunt", "grunt", "grunt", "grunt", "archer"],
+	["grunt", "grunt", "grunt", "grunt", "archer", "lancer"],
+	["grunt", "grunt", "grunt", "grunt", "archer", "archer", "lancer"]]   ## each player's creeps in creep round 1, 2, 3, 4
+const CREEP_EXTRA_PER_CYCLE := 2       ## every wave gains this many grunts for each cycle already played ...
+const CREEP_EXTRA_MAX := 4             ## ... up to this many
+const CREEP_HP_PER_CYCLE := 1.0        ## creeps gain this share of their health each cycle
 const CREEP_DAMAGE := 1.0              ## share of Enemy's own damage numbers in cycle 1 ...
-const CREEP_DAMAGE_PER_CYCLE := 0.25   ## ... growing by this each cycle
-const CREEP_GOLD := {"grunt": 3, "archer": 3, "lancer": 4, "boss": 20}
+const CREEP_DAMAGE_PER_CYCLE := 0.35   ## ... growing by this each cycle
+const CREEP_GOLD := {"grunt": 2, "archer": 2, "lancer": 3, "boss": 20}
 const CREEP_INCOME := 5                ## paid to everyone after a creep round
 # --- big rewards after a fight, by tier: 0 lower half, 1 upper half, 2 the winner
 const REWARD_CHOICES := 3
@@ -246,7 +249,10 @@ static func is_fight(number: int) -> bool:
 	return step_of(number) > CREEP_ROUNDS
 
 static func creep_wave(number: int) -> Array:
-	return CREEP_WAVES[mini(step_of(number), CREEP_WAVES.size()) - 1]
+	var wave: Array = CREEP_WAVES[mini(step_of(number), CREEP_WAVES.size()) - 1].duplicate()
+	for i in mini(CREEP_EXTRA_PER_CYCLE * (cycle_of(number) - 1), CREEP_EXTRA_MAX):
+		wave.append("grunt")
+	return wave
 
 static func creep_hp_mult(number: int) -> float:
 	return 1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1)

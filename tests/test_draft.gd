@@ -245,6 +245,50 @@ func test_creep_yards_are_apart_and_take_world_positions() -> void:
 class FakeArena extends Node:
 	var _players := {}
 
+## Boids: crowding creeps push apart, and the pack as a whole still heads where it wants.
+func test_creeps_spread_out_as_they_chase() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var pack: Array[Enemy] = []
+	for i in 2:
+		var e := Enemy.new()
+		e.position = Vector2(0, 8.0 * i)
+		tree.root.add_child(e)
+		pack.append(e)
+	assert_true(pack[0]._flock(Vector2.ZERO).y < -0.5, "pushed up, off the one below")
+	assert_true(pack[1]._flock(Vector2.ZERO).y > 0.5)
+	pack[1].position = Vector2(0, 900)
+	assert_eq(pack[0]._flock(Vector2.RIGHT), Vector2.RIGHT, "alone: straight where it wants")
+	for e in pack:
+		e.free()
+
+func test_an_archer_keeps_its_distance() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var e := Enemy.new()
+	e.kind = "archer"
+	tree.root.add_child(e)
+	e._cd = 0.0
+	e._chase(Vector2.RIGHT, 100.0)
+	assert_true(e.velocity.x < 0.0, "backs off")
+	assert_false(e.threatening(), "runs before it shoots")
+	e._cd = -Enemy.PATIENCE - 0.1
+	e._chase(Vector2.RIGHT, 100.0)
+	assert_true(e.threatening(), "chased for long enough, it shoots anyway")
+	e._state = "chase"
+	e._cd = 9.0
+	e._chase(Vector2.RIGHT, 320.0)
+	assert_true(absf(e.velocity.x) < 1.0 and absf(e.velocity.y) > 20.0, "circles")
+	e._chase(Vector2.RIGHT, 500.0)
+	assert_true(e.velocity.x > 0.0, "closes in")
+	e._cd = 0.0
+	e._chase(Vector2.RIGHT, 320.0)
+	assert_true(e.threatening(), "shoots from range")
+	e.free()
+
+func test_creep_waves_grow_each_cycle() -> void:
+	assert_eq(Draft.creep_wave(6).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_PER_CYCLE)
+	assert_eq(Draft.creep_wave(101).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_MAX)
+	assert_eq(Draft.creep_wave(1).size(), Draft.CREEP_WAVES[0].size(), "the table is not grown in place")
+
 func test_build_shapes_the_fighter() -> void:
 	var plain := Player.new()
 	plain.hero = Hero.bonker()

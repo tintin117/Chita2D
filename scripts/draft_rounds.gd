@@ -12,11 +12,11 @@ const END_DELAY := 1.5     ## after the last side (or creep) falls: lets a trade
 const SHOP_MIN := 2.0      ## shortest shop, so the last round's blasts burn out
 const SHOP_GRACE := 3.0    ## the host waits this long past the shop clock for a slow peer
 const CREEP_SYNC := 0.05   ## seconds between creep position / health updates
+const SYNC_BATCH := 40     ## creeps per update packet, to stay under one network packet
 const YARD_START := Vector2(-380.0, 0.0)   ## where a player starts in their creep yard, from its centre
 const YARD_CAMP := Vector2(200.0, 0.0)     ## the middle of the yard's creeps, from its centre
 const CAMP_SPREAD := Vector2(30.0, 110.0)   ## min / max px from the camp centre to each creep
-const CREEP_AGGRO := 260.0
-const CREEP_WAKE := 1.0    ## seconds at the start of a round before creeps notice anyone
+const CREEP_WAKE := 1.0    ## seconds at the start of a round before creeps come for you
 const SHOP_KEY := KEY_B    ## opens the shop in a creep round (gamepad: Back)
 const CAM_CUT := 2000.0    ## a camera this far from whom it follows (another space) cuts there instead of panning
 
@@ -172,7 +172,6 @@ func _spawn_creep(id: int, kind: String, pos: Vector2, peer: int, number: int) -
 	e.pen_of = peer
 	e.hp_mult = Draft.creep_hp_mult(number)
 	e.damage_mult = Draft.creep_damage_mult(number)
-	e.aggro_range = CREEP_AGGRO
 	e.wake_delay = CREEP_WAKE
 	e.died.connect(func(_e: Enemy) -> void: _net_creep_died.rpc(id))
 	e.winding.connect(func(_e: Enemy, dir: Vector2, move: String) -> void: _net_creep_windup.rpc(id, dir, move))
@@ -226,14 +225,16 @@ func _sync_creeps(delta: float) -> void:
 	if _sync_in > 0.0 or creeps.is_empty():
 		return
 	_sync_in = CREEP_SYNC
-	var ids := PackedInt32Array()
-	var positions := PackedVector2Array()
-	var hps := PackedInt32Array()
-	for id: int in creeps:
-		ids.append(id)
-		positions.append(creeps[id].position)
-		hps.append(creeps[id].hp)
-	_net_creeps.rpc(ids, positions, hps)
+	var all := creeps.keys()
+	for first in range(0, all.size(), SYNC_BATCH):
+		var ids := PackedInt32Array()
+		var positions := PackedVector2Array()
+		var hps := PackedInt32Array()
+		for id: int in all.slice(first, first + SYNC_BATCH):
+			ids.append(id)
+			positions.append(creeps[id].position)
+			hps.append(creeps[id].hp)
+		_net_creeps.rpc(ids, positions, hps)
 
 # --- the loop
 

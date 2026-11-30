@@ -12,6 +12,17 @@ const UNITS := "res://assets/isometric_character/%s/%s"
 const ARROW := "res://assets/isometric_projecttile/Arrows/Arrow/"
 const WINDUP := {"grunt": 0.35, "archer": 0.5, "lancer": 0.7, "boss": 0.7, "charge": 0.9}   ## "charge" = the boss's
 const KNOCK := 260.0        ## flinch speed from a hit
+const CROWD := 80.0          ## boids: creeps closer than this push apart (separation)
+const PACK := 220.0          ## boids: creeps this close steer together (alignment and cohesion)
+const SEPARATION := 1.6      ## boids weights, against 1.0 for where the creep itself wants to go
+const ALIGNMENT := 0.25
+const COHESION := 0.15
+const FLANK := 0.8           ## radians a melee creep swings wide while far off, so a pack closes from both sides
+const CUT_OFF := [0.0, 0.45, 0.9]   ## seconds ahead of its prey a melee creep heads for: some tail it, some cut it off
+const LUNGE := 0.7           ## share of its speed a grunt keeps while winding up, stepping into the swing
+const KEEP := Vector2(260.0, 390.0)   ## an archer backs off inside the first distance, closes in beyond the second
+const PRESSED := 170.0       ## closer than this an archer runs instead of shooting, unless it is cornered ...
+const PATIENCE := 1.2        ## ... or has held its arrow this many seconds past its cooldown
 
 @export_enum("grunt", "archer", "lancer", "boss") var kind := "grunt"
 var hp_mult := 1.0       ## set by the spawner (scales with player count / round)
@@ -44,7 +55,8 @@ var _state := "chase"
 var _t := 0.0            ## state timer
 var _cd := 1.0           ## attack cooldown
 var _dir := Vector2.RIGHT ## locked attack direction
-var _strafe := 1.0
+var _strafe := 1.0       ## the side it circles and flanks on
+var _cut := 0.0          ## its CUT_OFF
 var _hit_player := false
 var _move := ""          ## boss: which attack is being wound up
 var _pattern := 0
@@ -62,10 +74,10 @@ func _ready() -> void:
 	var anims := {}
 	match kind:
 		"grunt":
-			max_hp = 40; speed = 120.0
+			max_hp = 40; speed = 185.0
 			anims = {"attack": [UNITS % [unit, "Melee.png"], 15, 30.0, false]}
 		"archer":
-			max_hp = 25; speed = 100.0
+			max_hp = 25; speed = 135.0
 			unit = "5CamoArcher"
 			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 30.0, false]}
 		"lancer", "boss":
@@ -74,7 +86,7 @@ func _ready() -> void:
 				max_hp = 700; speed = 95.0; bar_y = -150.0; _hit_r = 95.0; _charge_speed = 820.0
 				add_to_group("boss")
 			else:
-				max_hp = 60; speed = 130.0; bar_y = -70.0
+				max_hp = 60; speed = 165.0; bar_y = -70.0
 			unit = "8DarkLord"
 			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 20.0]}
 	_base_speed = speed
@@ -103,6 +115,7 @@ func _ready() -> void:
 	bar.scale = Vector2.ONE * scale_f
 	add_child(bar)
 	_strafe = 1.0 if randf() < 0.5 else -1.0
+	_cut = CUT_OFF.pick_random()
 	_cd = randf_range(0.8, 1.6)
 
 ## Slot-machine rules changed: rescale speed and max HP (keeping the HP ratio).
@@ -152,6 +165,8 @@ func _drive(delta: float) -> void:
 			"chase":
 				_hunt()
 			"windup":
+				if kind == "grunt":
+					velocity = _dir * speed * LUNGE
 				if _t <= 0.0:
 					_strike()
 			"charge":
@@ -219,25 +234,33 @@ func _hunt() -> void:
 		_awake = true
 	var dir := to.normalized()
 	_face(dir)
-	_chase(dir, to.length())
+	_chase(dir, to.length(), target.velocity)
 
-func _chase(dir: Vector2, dist: float) -> void:
+func _chase(dir: Vector2, dist: float, prey_velocity := Vector2.ZERO) -> void:
+	# a melee creep heads where its prey is going (see CUT_OFF), swings to its own side while far off and comes
+	# straight in when close
+	var close_in := clampf((dist - 100.0) / 250.0, 0.0, 1.0)
+	var wide := (dir * dist + prey_velocity * _cut * close_in).normalized().rotated(_strafe * FLANK * close_in)
 	match kind:
 		"grunt":
-			velocity = dir * speed
-			if dist < 70.0 and _cd <= 0.0:
+			velocity = _flock(wide) * speed
+			if dist < 85.0 and _cd <= 0.0:
 				_attack(dir)
 		"archer":
-			if dist < 240.0:
-				velocity = -dir * speed
-			elif dist > 380.0:
-				velocity = dir * speed
-			else:
-				velocity = dir.orthogonal() * speed * 0.4 * _strafe
-			if dist < 520.0 and _cd <= 0.0:
+			var want := dir
+			var cornered := false
+			if dist < KEEP.x:
+				want = _way_out(-dir)
+				cornered = want == Vector2.ZERO
+			elif dist < KEEP.y:
+				if test_move(global_transform, dir.orthogonal() * _strafe * 40.0):
+					_strafe = -_strafe
+				want = dir.orthogonal() * _strafe * 0.5
+			velocity = _flock(want) * speed
+			if dist < 520.0 and _cd <= 0.0 and (dist > PRESSED or cornered or _cd < -PATIENCE):
 				_attack(dir)
 		"lancer":
-			velocity = dir * speed
+			velocity = _flock(wide) * speed
 			if dist < 340.0 and _cd <= 0.0:
 				_attack(dir)
 		"boss":
@@ -245,6 +268,38 @@ func _chase(dir: Vector2, dist: float) -> void:
 			if _cd <= 0.0:
 				_pattern += 1
 				_attack(dir, ["charge", "ring", "summon"][(_pattern - 1) % 3])
+
+## Boids: `want` (where this creep itself is going), pushed off creeps it crowds and pulled along with its pack.
+# ponytail: every creep looks at every creep (dozens at most); a spatial grid if waves reach hundreds.
+func _flock(want: Vector2) -> Vector2:
+	var apart := Vector2.ZERO
+	var heading := Vector2.ZERO
+	var middle := Vector2.ZERO
+	var near := 0
+	for e: Enemy in get_tree().get_nodes_in_group("enemies"):
+		var off := global_position - e.global_position
+		var d := off.length()
+		if e == self or d > PACK:
+			continue
+		near += 1
+		heading += e.velocity.normalized()
+		middle -= off
+		if d < CROWD:
+			apart += (off / d if d > 0.01 else Vector2.RIGHT * _strafe) * (1.0 - d / CROWD)
+	var steer := want + apart * SEPARATION
+	if near > 0:
+		steer += heading / near * ALIGNMENT + (middle / near).limit_length(PACK) / PACK * COHESION
+	return steer.limit_length(1.0)
+
+## The open way nearest to `away`: straight back, else along or round whatever is behind. ZERO when cornered.
+func _way_out(away: Vector2) -> Vector2:
+	for turn: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.3, -2.3]:
+		var d := away.rotated(turn * _strafe)
+		if not test_move(global_transform, d * 80.0):
+			if turn < 0.0:
+				_strafe = -_strafe   # keep to the side that worked, or it dithers in a corner
+			return d
+	return Vector2.ZERO
 
 func _attack(dir: Vector2, move := "") -> void:
 	windup(dir, move)
