@@ -84,6 +84,17 @@ static func add_settings(box: Container, playtest_caption := true) -> void:
 		cursor.text = "Cursor: Custom" if PlaySettings.custom_cursor else "Cursor: System")
 	display_controls.add_child(cursor)
 
+	var monitor := ArenaUi.button("", Callable())
+	var monitor_text := func() -> void:
+		monitor.text = "Monitor: %d / %d" % [monitor.get_window().current_screen + 1, DisplayServer.get_screen_count()]
+	monitor.disabled = DisplayServer.get_screen_count() < 2
+	monitor.pressed.connect(func() -> void:
+		ClientDisplay.set_monitor((monitor.get_window().current_screen + 1) % DisplayServer.get_screen_count())
+		monitor_text.call())
+	monitor.ready.connect(monitor_text)
+	monitor.visibility_changed.connect(monitor_text)   # the window may have been dragged to another screen meanwhile
+	box.add_child(monitor)
+
 	# playtest feel toggles (local only, saved per machine: see PlaySettings)
 	if playtest_caption:
 		box.add_child(ArenaUi.label("Playtest", 18, ArenaUi.MUTED))

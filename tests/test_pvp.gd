@@ -361,6 +361,12 @@ func test_facing_has_hysteresis_at_the_45_degree_edge() -> void:
 	SheetFrames.face(s, dirs, Vector2.from_angle(deg_to_rad(18.0)))
 	assert_eq(s.sprite_frames, dirs[0], "and coming back it holds south-east until well past the edge")
 
+func test_facing_down_uses_each_sheets_south_row() -> void:
+	for case in [["ranger", 2], ["knight", 2], ["rogue", 1], ["chaoslord", 1]]:   # bought packs start at E, ours at SE
+		var dirs := Hero.by_id(case[0]).dir_frames("Blue")
+		var frame := dirs[SheetFrames.facing_index(Vector2.DOWN)].get_frame_texture("idle", 0) as AtlasTexture
+		assert_eq(int(frame.region.position.y), case[1] * 128, "%s faces straight down" % case[0])
+
 # --- Crown mode
 
 func test_crown_mode_config() -> void:

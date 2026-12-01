@@ -2,15 +2,17 @@ class_name GameMode extends RefCounted
 ## Match modes. Classic: everyone picks a hero, a few drops now and then. Friendslop: everyone is the same modest Bonker
 ## (LMB bonk + RMB hook) and the power comes from the drops, which fall often and in numbers. Crown: Classic kits, but the
 ## score is time spent wearing the crown (see docs/design_pillars_and_crown_mode.md), so everyone hunts the king.
-## Draft Rounds: everyone starts as the same Bonker; short last-one-standing rounds with a shop between them (Draft,
-## DraftRounds).
+## Draft Rounds: everyone starts as the same Bonker; creep rounds and free-for-all fights with a shop between them, and
+## match HP that fights take away (Draft, DraftRounds).
+## Extraction: teams loot a big generated map under a truce, then get out alive with it (Extraction).
 ## The host picks the mode (Net.mode) and it travels with the match start, so every peer reads the same CONFIG row.
 
 const CLASSIC := "classic"
 const FRIENDSLOP := "friendslop"
 const CROWN := "crown"
 const ROUNDS := "rounds"
-const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS]
+const EXTRACTION := "extraction"
+const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS, EXTRACTION]
 
 ## pickup_every / first_pickup: seconds between drops / until the first one. max_pickups: drops lying around at once.
 ## spawn_clear / apart: how far a drop stays from player spawns / other drops (smaller spawn_clear = drops spread over the whole arena).
@@ -18,7 +20,8 @@ const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS]
 ## this many deaths forces one more drop (0 = clock only). pickup_life: seconds a drop lies before it despawns (0 = never).
 ## channel: seconds of standing still on a drop to take it, per tier (0 = walk over it; empty = every drop is walk-over). centre_rares: rares and epics
 ## fall on the centre circle only. events: the match rolls a MatchEvent at FIGHT.
-## Draft Rounds only: round_time (seconds before the survivors are ranked by health), shop_time (seconds to shop).
+## Draft Rounds only: creep_time (seconds a creep round lasts at most), round_time (seconds before a fight's survivors
+## are ranked by health), shop_time (seconds to shop), reward_time (the shop after a fight, with the big reward).
 ## Crown only: score_limit (points to win; a point per second worn), crown_delay (seconds after FIGHT until it appears),
 ## crown_grace (seconds a dropped crown lies untouchable), crown_reset (seconds unworn before it returns to the centre),
 ## crown_bounty (points for killing the king), crown_speed (the king's move speed multiplier; he also cannot dash).
@@ -36,10 +39,14 @@ const CONFIG := {
 		"pickup_every": 4.5, "first_pickup": 1.5, "max_pickups": 5, "spawn_clear": 250.0, "apart": 350.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
 		"kill_limit": 20, "time_limit": 300.0, "weapons": true, "crown": false},
-	ROUNDS: {"name": "Draft Rounds", "blurb": "Same start. Last one standing, then shop. Build the best fighter.", "hero_pick": false, "hero": "bonker",
+	ROUNDS: {"name": "Draft Rounds", "blurb": "Farm creeps, shop, then fight. Lose all your HP and you are out.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
-		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false, "round_time": 75.0, "shop_time": 30.0},
+		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false, "creep_time": 45.0, "round_time": 75.0, "shop_time": 20.0, "reward_time": 40.0},
+	EXTRACTION: {"name": "Extraction", "blurb": "Loot and quest under a truce, then get out alive with it.", "hero_pick": true, "hero": "",
+		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
+		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 0.0, "weapons": false, "crown": false},   # timers and loot: consts in Extraction
 }
 
 ## Seconds of channel to take a drop of `tier` in `mode` (0 = walk over it).
@@ -64,6 +71,10 @@ static func is_crown(mode: String) -> bool:
 ## True when the match is a run of rounds with a shop between them.
 static func is_rounds(mode: String) -> bool:
 	return mode == ROUNDS
+
+## True when teams loot a generated map and extract (see Extraction).
+static func is_extraction(mode: String) -> bool:
+	return mode == EXTRACTION
 
 static func next(mode: String) -> String:
 	return MODES[(MODES.find(mode) + 1) % MODES.size()]

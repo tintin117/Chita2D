@@ -18,6 +18,7 @@ const VERBS_HIT := ["bonked", "deleted", "humbled", "launched", "clapped", "sent
 const LINES_FALL := ["%s took a swim", "%s forgot how to walk", "%s tried to fly", "%s found the water"]
 const LINES_BOMB := ["%s was blown up by the potato", "%s got the hot potato", "%s went out with a bang"]
 const LINES_METEOR := ["%s looked up too late", "%s was flattened by a meteor", "%s caught a falling star"]
+const LINES_CREEP := ["%s was eaten by creeps", "%s lost to a creep", "%s fed the camp"]
 const LINES_REFLECT := ["%s cut himself on %s", "%s hit %s a little too hard", "%s bled out on %s's blademail"]
 
 var _cfg := GameMode.cfg(GameMode.CLASSIC)   ## the mode's row (set in _ready from Net.mode)
@@ -44,7 +45,8 @@ var _match_menu: MatchOverlay
 var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the kill leader; Crown mode: whoever picked it up)
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
 var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null in every other mode
-var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: round placings
+var _raid: Extraction        ## Extraction: runs the big map, loot, creeps and phases, null in every other mode
+var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: match HP (below 0: out, minus the place)
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
@@ -119,6 +121,8 @@ static func kill_line(cause: String, killer: String, victim: String, n: int) -> 
 			return LINES_BOMB[n % LINES_BOMB.size()] % victim
 		"meteor":
 			return LINES_METEOR[n % LINES_METEOR.size()] % victim
+		"creep":
+			return LINES_CREEP[n % LINES_CREEP.size()] % victim
 		"reflect":   # Blademail: the victim hit `killer` and bled for it
 			return LINES_REFLECT[n % LINES_REFLECT.size()] % [victim, killer if killer != "" else "a blademail"]
 	return "%s %s %s" % [killer, VERBS_HIT[n % VERBS_HIT.size()], victim]
@@ -184,12 +188,19 @@ func _ready() -> void:
 	_pickup_timer = _cfg.first_pickup
 	_drops_open = int(_cfg.drop_after_deaths) <= 0
 	MatchEvent.current = MatchEvent.NONE
-	_map = Arenas.create(Net.arena)   # the lobby's pick (docs/iso_level_editing.md)
+	if GameMode.is_extraction(Net.mode):
+		_raid = Extraction.new()
+		_raid.name = "Raid"   # fixed: RPC paths must match on every peer
+		_raid.arena = self
+	_map = WorldMap.new() if _raid else Arenas.create(Net.arena)   # the lobby's pick (docs/iso_level_editing.md)
 	_map.name = "Arena"   # fixed names: RPC and replication paths must match on every peer
 	add_child(_map)
-	_map.generate_arena()
-	_tdm = Net.is_team_mode()
-	if Net.settings.time_limit > 0 and not rounds:
+	if _raid:
+		_raid.build(_map)   # its own big map and teams: the lobby's arena and team mode do not apply
+	else:
+		_map.generate_arena()
+	_tdm = Net.is_team_mode() and _raid == null
+	if Net.settings.time_limit > 0 and not rounds and _raid == null:
 		_time_left = float(Net.settings.time_limit)
 
 	var ids := Net.roster.keys()
@@ -216,9 +227,12 @@ func _ready() -> void:
 	_board = MatchHud.Board.new()
 	_board.arena = self
 	ui.add_child(_board)
-	var radar := Radar.new()
-	radar.arena = self
-	ui.add_child(radar)
+	if _raid:
+		_board.queue_free()   # kills are not the score here: the raid brings its own HUD and minimap
+	else:
+		var radar := Radar.new()
+		radar.arena = self
+		ui.add_child(radar)
 	var arrows := DropArrows.new()
 	arrows.player = me
 	ui.add_child(arrows)
@@ -250,6 +264,9 @@ func _ready() -> void:
 		_rounds.arena = self
 		add_child(_rounds)
 		ui.add_child(_rounds.shop_ui)
+	if _raid:
+		add_child(_raid)
+		ui.add_child(_raid.hud)
 	ui.add_child(_match_menu)
 	add_child(ui)
 
@@ -265,7 +282,9 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.player_index = info.slot
 	p.hero = Hero.by_id(_cfg.hero if _cfg.hero != "" else info.hero)
 	p.display_name = info.name
-	if _tdm:
+	if _raid:
+		_raid.seat(p, id, _players.size())
+	elif _tdm:
 		p.team = int(info.get("team", 0))
 		p.friendly_fire = Net.settings.friendly_fire
 		_teams[id] = p.team
@@ -276,11 +295,13 @@ func _spawn(id: int, info: Dictionary) -> void:
 		p.position = _map.spawn_points[info.slot % _map.spawn_points.size()]
 	p.peer_id = id
 	if info.get("bot", false):
-		p.ai = BotBrain.new()
+		p.ai = ExtractionBot.new() if _raid else BotBrain.new()
+		if _raid:
+			p.ai.raid = _raid
 		p.ai.setup(p, self, info.get("skill", 0.6))   # a bot keeps the local peer's authority, so every RPC and hit runs here
 	else:
 		p.set_multiplayer_authority(id)
-	p.respawn_point = _pick_spawn.bind(id)
+	p.respawn_point = _raid.respawn_point.bind(id) if _raid else _pick_spawn.bind(id)
 	p.water_check = _map.is_water
 	p.ground_check = _map.off_ground
 	p.fragged.connect(_on_fragged)
@@ -312,7 +333,10 @@ func _on_go() -> void:
 	_running = true
 	_set_players_active(true)
 	Sfx.play("fight")
-	if _rounds:
+	if _raid:
+		if multiplayer.is_server():
+			_raid.start()
+	elif _rounds:
 		if multiplayer.is_server():
 			_rounds.start_next()
 	elif _cm:
@@ -360,6 +384,8 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	_kill_count += 1
 	if multiplayer.is_server() and not _over:
 		_on_death_for_drops()
+	if _raid:
+		_raid.on_fragged(victim)
 	if credited:
 		var reign := vid == _crown   # decided before the credit: killing the king pays a bounty
 		if _cm:
@@ -388,7 +414,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
-	elif not _rounds:
+	elif not _rounds and not _raid:
 		_update_crown()
 
 ## Every player for the results screen, best first: name, the hero they played (in its colour), K / D (and points in
@@ -399,7 +425,8 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 		var p: Player = _players[id]
 		out.append({"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
-			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
+			"score": int(_score.get(id, 0.0)) if _cm or _rounds or _raid else -1, "unit": "HP" if _rounds else "pts",
+			"won": id == winner or ((_tdm or _raid) and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.score != b.score:
@@ -441,6 +468,8 @@ func _on_emoted(p: Player) -> void:
 		_stats[id].emotes += 1
 
 func _on_player_left(id: int) -> void:
+	if _raid:
+		_raid.on_left(id)
 	var p: Player = _players.get(id)
 	if p:
 		if p.has_bomb and multiplayer.is_server():
@@ -449,8 +478,8 @@ func _on_player_left(id: int) -> void:
 			_net_crown.rpc(0, p.global_position, _cfg.crown_grace)   # a king who leaves drops the crown where he stood
 		p.queue_free()
 		_players.erase(id)
-	if not multiplayer.is_server() or _over:
-		return
+	if not multiplayer.is_server() or _over or _raid:
+		return   # a raid ends on its own clock
 	if _tdm:
 		var alive := [0, 0]
 		for k: int in _players:
@@ -469,7 +498,7 @@ func _process(delta: float) -> void:
 				_score[_crown] = _score.get(_crown, 0.0) + delta   # every peer counts the same seconds; only the host calls the end
 		if _cm and multiplayer.is_server():
 			_tick_crown(delta)
-		if _time_left <= 0.0 and multiplayer.is_server() and not _rounds:
+		if _time_left <= 0.0 and multiplayer.is_server() and not _rounds and not _raid:
 			if _cm:
 				var top := _leader()
 				_end.rpc(top, _teams.get(top, -1))
@@ -812,6 +841,9 @@ func _end(winner: int, win_team: int) -> void:
 	if _tdm:
 		results.title = "%s team wins!" % Net.TEAM_NAMES[win_team] if win_team >= 0 else "Draw!"
 	results.rows = awards(_stats, _kills, _deaths, _killed_by, names)
+	if _raid:
+		results.title = _raid.result_title(win_team)
+		results.rows = _raid.award_rows() + results.rows
 	if Net.solo or multiplayer.is_server():
 		results.next_label = "Play again" if Net.solo else "Back to lobby"
 		results.proceed = _continue_from_results
@@ -856,6 +888,7 @@ class Radar extends Control:
 
 	func _process(_delta: float) -> void:
 		position = get_viewport_rect().size - size - Vector2(MARGIN, MARGIN)
+		visible = not (arena._rounds and arena._rounds.in_yards())   # Draft creep yards are off the arena
 		queue_redraw()
 
 	func _to_radar(world: Vector2) -> Vector2:

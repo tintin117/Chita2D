@@ -59,15 +59,27 @@ func test_shop_spends_and_pays_interest() -> void:
 	s.gold = 1
 	assert_false(s.reroll(), "too poor to reroll")
 
-func test_locked_offers_survive_the_next_roll() -> void:
+func test_locked_offers_stay_until_bought() -> void:
 	var s := Draft.Shop.new()
 	s.rng.seed = 3
 	s.roll()
-	var kept := s.offers.duplicate()
-	s.locked = true
-	s.roll()
-	assert_eq(s.offers, kept)
-	assert_false(s.locked, "a lock lasts one roll")
+	var kept: String = s.offers[2]
+	s.toggle_lock(2)
+	s.gold = 100
+	for i in 5:
+		assert_true(s.reroll())
+		assert_eq(s.offers[2], kept)
+		assert_eq(s.offers.count(kept), 1)
+	s.payday(0)
+	assert_eq(s.offers[2], kept, "kept into the next shop")
+	assert_true(s.buy(2))
+	assert_false(kept in s.locked, "buying drops the lock")
+	for i in s.offers.size():
+		s.toggle_lock(i)
+	assert_true(s.can_reroll(), "the sold slot can still be refilled")
+	s.reroll()
+	s.toggle_lock(2)
+	assert_false(s.can_reroll(), "nothing left to reroll")
 
 func test_bots_shop_within_the_rules() -> void:
 	for run in 20:
@@ -84,8 +96,210 @@ func test_income_rewards_kills_winning_and_comebacks() -> void:
 	assert_gt(Draft.income(2, false, 0), Draft.income(0, false, 0))
 	assert_gt(Draft.income(0, true, 0), Draft.income(0, false, 0))
 	assert_gt(Draft.income(0, false, 3), Draft.income(0, false, 0))
-	assert_eq(DraftRounds.placement_points(0, 4), 0, "first out scores nothing")
-	assert_eq(DraftRounds.placement_points(3, 4), 4, "winner: three outlasted and the bonus")
+
+func test_a_cycle_is_four_creep_rounds_and_a_fight() -> void:
+	for n in range(1, 11):
+		assert_eq(Draft.is_fight(n), n % 5 == 0, "round %d" % n)
+	assert_eq(Draft.cycle_of(5), 1)
+	assert_eq(Draft.cycle_of(6), 2)
+	assert_eq(Draft.step_of(6), 1)
+	assert_gt(Draft.creep_hp_mult(6), Draft.creep_hp_mult(1), "creeps get stronger each cycle")
+	assert_gt(Draft.creep_damage_mult(6), Draft.creep_damage_mult(1))
+	for n in range(1, 5):
+		for kind: String in Draft.creep_wave(n):
+			assert_true(Draft.CREEP_GOLD.has(kind), kind)
+
+func test_fight_losses_grow_with_placing_and_cycle() -> void:
+	assert_eq(Draft.fight_loss(1, 4, 3), 0, "the winner keeps everything")
+	assert_gt(Draft.fight_loss(2, 4, 1), 0)
+	assert_gt(Draft.fight_loss(4, 4, 1), Draft.fight_loss(2, 4, 1))
+	assert_gt(Draft.fight_loss(2, 4, 2), Draft.fight_loss(2, 4, 1))
+	assert_eq(Draft.fight_loss(2, 2, 1), Draft.fight_loss(8, 8, 1), "last place pays the same in any lobby")
+	assert_eq(Draft.reward_tier(1, 4), 2)
+	assert_eq(Draft.reward_tier(2, 4), 1)
+	assert_eq(Draft.reward_tier(4, 4), 0)
+	assert_eq(Draft.reward_tier(2, 2), 0)
+
+func test_match_hp_eliminates_but_never_everyone() -> void:
+	var before := {1: 40, 2: 12, 3: 5}
+	var after := Draft.settle(before, {2: 20, 3: 20})
+	assert_eq(after, {1: 40, 2: -8, 3: -15})
+	assert_eq(Draft.placings(before, after), {2: 2, 3: 3}, "the one less far under places higher")
+	var all_gone := Draft.settle({2: 3, 3: 5}, {2: 5, 3: 5})
+	assert_gt(all_gone[3], 0, "somebody has to win")
+	assert_eq(Draft.placings({2: 3, 3: 5}, all_gone), {2: 2})
+
+func test_big_rewards() -> void:
+	for run in 30:
+		var s := Draft.Shop.new()
+		s.rng.seed = run
+		s.build = {"w:hammer": 3, "x:hp": 4, "p:vampire": 1}
+		s.offer_rewards(run % 3)
+		assert_eq(s.rewards.size(), Draft.REWARD_CHOICES)
+		for r: Dictionary in s.rewards:
+			if r.id == "":
+				assert_eq(r.gold, Draft.REWARD_GOLD[run % 3])
+			else:
+				assert_gt(r.levels, 0, r.id)
+		var gold := s.gold
+		var picked: Dictionary = s.rewards[run % 3].duplicate()
+		assert_true(s.take_reward(run % 3))
+		assert_eq(s.rewards.size(), 0, "one pick")
+		assert_false(s.take_reward(0))
+		assert_eq(Draft.sanitize(s.build), s.build)
+		if picked.id == "":
+			assert_eq(s.gold, gold + picked.gold)
+		else:
+			assert_true(s.build.has(picked.id), picked.id)
+	var late := Draft.Shop.new()
+	late.offer_rewards(2)
+	late.auto_reward()
+	assert_eq(late.rewards.size(), 0, "a reward left on the table is picked")
+	assert_gt(late.build.size() + late.gold, 0)
+
+## Creep rounds: players are no targets and take no damage from each other; creeps are targets for them.
+func test_creep_round_turns_player_damage_off() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var a := Player.new()
+	var b := Player.new()
+	var creep := Enemy.new()
+	for node: Node2D in [a, b, creep]:
+		tree.root.add_child(node)
+	a.pvp_off = true
+	b.pvp_off = true
+	var foes := Spell.foes(a)
+	assert_true(creep in foes)
+	assert_false(b in foes)
+	assert_false(b.take_damage(20, Vector2.ZERO, false, a))
+	assert_eq(b.hp, b.max_hp)
+	b._iframes = 0.0
+	assert_true(b.take_damage(10, Vector2.ZERO, false, creep), "creeps still hurt")
+	assert_true(b.hp < b.max_hp)
+	a.pvp_off = false
+	assert_true(b in Spell.foes(a))
+	for node: Node2D in [a, b, creep]:
+		node.free()
+
+## Only the creep's authority changes its health; another peer's copy shows the hit and waits for the host.
+func test_a_puppet_creep_takes_no_damage() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var hero := Player.new()
+	hero.peer_id = 7
+	var mine := Enemy.new()
+	var puppet := Enemy.new()
+	puppet.set_multiplayer_authority(2)   # not this peer
+	for node: Node2D in [hero, mine, puppet]:
+		tree.root.add_child(node)
+	var deaths: Array[Enemy] = []
+	mine.died.connect(func(e: Enemy) -> void: deaths.append(e))
+	assert_true(puppet.take_damage(500, Vector2.ZERO, false, hero))
+	assert_eq(puppet.hp, puppet.max_hp)
+	assert_false(puppet.down)
+	puppet.sync_state(puppet.position, 3)
+	assert_eq(puppet.hp, 3, "health comes from the host")
+	mine.take_damage(5, Vector2.ZERO, false, hero)
+	assert_eq(mine.hp, mine.max_hp - 5)
+	mine.take_damage(500, Vector2.ZERO, false, hero)
+	assert_true(mine.down)
+	assert_eq(deaths.size(), 1, "one death")
+	assert_false(mine.take_damage(1, Vector2.ZERO), "a dead creep is hit no more")
+	for node: Node2D in [hero, mine, puppet]:
+		node.free()
+
+## A creep in one player's yard is nothing to anybody else: no target, no damage, and it hunts only its owner.
+func test_a_yard_creep_fights_only_its_owner() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var owner_hero := Player.new()
+	owner_hero.peer_id = 7
+	var other := Player.new()
+	other.peer_id = 8
+	var creep := Enemy.new()
+	creep.pen_of = 7
+	for node: Node2D in [owner_hero, other, creep]:
+		tree.root.add_child(node)
+	assert_true(creep in Spell.foes(owner_hero))
+	assert_false(creep in Spell.foes(other))
+	assert_false(creep.take_damage(10, Vector2.ZERO, false, other))
+	assert_eq(creep.hp, creep.max_hp)
+	assert_true(creep.take_damage(10, Vector2.ZERO, false, owner_hero))
+	assert_true(owner_hero in creep._prey())
+	assert_false(other in creep._prey())
+	for node: Node2D in [owner_hero, other, creep]:
+		node.free()
+
+func test_creep_yards_are_apart_and_take_world_positions() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var yards: Array[CreepPen] = []
+	for seat in 2:
+		var yard := CreepPen.new()
+		tree.root.add_child(yard)
+		yard.build_yard(seat, false)
+		yards.append(yard)
+	for yard in yards:
+		for at: Vector2 in [DraftRounds.YARD_START, Vector2.ZERO, DraftRounds.YARD_CAMP + Vector2(DraftRounds.CAMP_SPREAD.y, 0)]:
+			assert_false(yard.off_ground(yard.spawn_point + at), "dry ground at %s" % at)
+	assert_true(yards[0].is_water(yards[1].spawn_point), "one yard's ground is not the other's")
+	assert_gt(yards[1].spawn_point.x - yards[0].spawn_point.x, GameCamera.FELT + 1500.0)
+	var rounds := DraftRounds.new()
+	var arena := FakeArena.new()
+	arena._players = {1: null, 2: null}
+	rounds.arena = arena
+	rounds.pens = {1: yards[0], 2: yards[1]}
+	rounds.health = {1: 100, 2: 0}
+	var wave := rounds._roll_creeps(1)
+	assert_eq(wave.size(), Draft.creep_wave(1).size(), "nobody out gets creeps")
+	for c: Array in wave:
+		assert_eq(c[3], 1)
+		assert_false(yards[0].off_ground(c[2]))
+	for node: Node in [rounds, arena] + yards:
+		node.free()
+
+class FakeArena extends Node:
+	var _players := {}
+
+## Boids: crowding creeps push apart, and the pack as a whole still heads where it wants.
+func test_creeps_spread_out_as_they_chase() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var pack: Array[Enemy] = []
+	for i in 2:
+		var e := Enemy.new()
+		e.position = Vector2(0, 8.0 * i)
+		tree.root.add_child(e)
+		pack.append(e)
+	assert_true(pack[0]._flock(Vector2.ZERO).y < -0.5, "pushed up, off the one below")
+	assert_true(pack[1]._flock(Vector2.ZERO).y > 0.5)
+	pack[1].position = Vector2(0, 900)
+	assert_eq(pack[0]._flock(Vector2.RIGHT), Vector2.RIGHT, "alone: straight where it wants")
+	for e in pack:
+		e.free()
+
+func test_an_archer_keeps_its_distance() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var e := Enemy.new()
+	e.kind = "archer"
+	tree.root.add_child(e)
+	e._cd = 0.0
+	e._chase(Vector2.RIGHT, 100.0)
+	assert_true(e.velocity.x < 0.0, "backs off")
+	assert_false(e.threatening(), "runs before it shoots")
+	e._cd = -Enemy.PATIENCE - 0.1
+	e._chase(Vector2.RIGHT, 100.0)
+	assert_true(e.threatening(), "chased for long enough, it shoots anyway")
+	e._state = "chase"
+	e._cd = 9.0
+	e._chase(Vector2.RIGHT, 320.0)
+	assert_true(absf(e.velocity.x) < 1.0 and absf(e.velocity.y) > 20.0, "circles")
+	e._chase(Vector2.RIGHT, 500.0)
+	assert_true(e.velocity.x > 0.0, "closes in")
+	e._cd = 0.0
+	e._chase(Vector2.RIGHT, 320.0)
+	assert_true(e.threatening(), "shoots from range")
+	e.free()
+
+func test_creep_waves_grow_each_cycle() -> void:
+	assert_eq(Draft.creep_wave(6).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_PER_CYCLE)
+	assert_eq(Draft.creep_wave(101).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_MAX)
+	assert_eq(Draft.creep_wave(1).size(), Draft.CREEP_WAVES[0].size(), "the table is not grown in place")
 
 func test_build_shapes_the_fighter() -> void:
 	var plain := Player.new()

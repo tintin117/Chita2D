@@ -60,7 +60,7 @@ func setup(pos: Vector2, vel: Vector2, dmg: int, player_owned: bool, src: Node =
 func _ready() -> void:
 	add_to_group("projectiles")   # bots dodge these
 	collision_layer = 8 if from_player else 16
-	collision_mask = 2 | 1   # PvP: everything player-fired or enemy-fired hits players (never its own caster, see _on_body_entered)
+	collision_mask = 4 | 2 | 1   # creeps, players and walls (what it flies through: see passes)
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = radius
@@ -130,10 +130,17 @@ func _physics_process(delta: float) -> void:
 		else:
 			queue_free()
 
+## True for bodies it flies through: its own caster, the downed, a Shadow Step (untargetable), another player in a creep
+## round (Player.pvp_off) or under a truce (Player.truce), and for a creep's arrow the other creeps.
+func passes(body: Node) -> bool:
+	if body == source or ("down" in body and body.down) or (body.has_method("phased") and body.phased()):
+		return true
+	if body is Player:
+		return (from_player and body.pvp_off) or (Player.truce and is_instance_valid(source) and source is Player)
+	return body is Enemy and not from_player
+
 func _on_body_entered(body: Node) -> void:
-	if body == source or ("down" in body and body.down):   # never the caster; downed players are walked through
-		return
-	if body.has_method("phased") and body.phased():   # a Shadow Step is untargetable
+	if passes(body):
 		return
 	if splash > 0.0:   # an orb bursts on the first foe or rock it meets; the burst does the damage
 		_burst()
@@ -176,7 +183,8 @@ func _on_body_entered(body: Node) -> void:
 	queue_free()
 
 func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
-	return body.take_damage(amount, from, silent and from_player, source) == true   # PvE enemies return nothing
+	var by: Node = source if is_instance_valid(source) else null   # a creep can die while its arrow flies
+	return body.take_damage(amount, from, silent and from_player, by, "" if from_player else "creep")
 
 func _finish_impact(_landed: bool) -> void:
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 40.0, impact_scale).modulate = color.lightened(0.25)

@@ -177,7 +177,7 @@ class Lob extends Node2D:
 ## Frost Gun bolt: a hit also slows the victim (applied on the victim's own peer, which is the one that simulates its movement).
 class IceBolt extends Projectile:
 	func _on_body_entered(body: Node) -> void:
-		var live: bool = body != source and not ("down" in body and body.down) and not (body.has_method("phased") and body.phased())
+		var live: bool = not passes(body)
 		super(body)
 		if live and body.has_method("apply_slow") and body.has_method("owns") and body.owns():
 			body.apply_slow(0.45, 1.6)
@@ -228,7 +228,7 @@ class Rocket extends Projectile:
 			_explode()
 
 	func _on_body_entered(body: Node) -> void:
-		if body == source or ("down" in body and body.down) or (body.has_method("phased") and body.phased()):
+		if passes(body):
 			return
 		_explode()
 

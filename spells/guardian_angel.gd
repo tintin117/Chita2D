@@ -54,19 +54,19 @@ class Mantle extends Node2D:
 	const FACINGS: Array[Vector2] = [Vector2(1, 1), Vector2.DOWN, Vector2(-1, 1), Vector2.LEFT,
 		Vector2(-1, -1), Vector2.UP, Vector2(1, -1), Vector2.RIGHT]
 	## Upper-back anchors from the spread beat of Paladin's ShieldBlockStart sheet.
-	const WING_ROOTS: Array[Vector2] = [Vector2(64, 60), Vector2(62, 60), Vector2(62, 58), Vector2(60, 59),
-		Vector2(52, 55), Vector2(59, 56), Vector2(63, 53), Vector2(76, 58)]
+	const WING_ROOTS: Array[Vector2] = [Vector2(62, 60), Vector2(62, 58), Vector2(60, 59), Vector2(52, 55),
+		Vector2(59, 56), Vector2(63, 53), Vector2(76, 58), Vector2(64, 60)]
 	## Top left, top right and lower point of the painted shield in the first 4Paladin idle frame.
 	## Coordinates are in the native 128 px cell. The painted shield is canted relative to the facing row.
 	const SHIELD_PINS := [
-		[Vector2(78, 47), Vector2(81, 56), Vector2(79, 83)], # SE
-		[Vector2(69, 66), Vector2(82, 55), Vector2(74, 85)], # S
-		[Vector2(52, 64), Vector2(75, 65), Vector2(63, 86)], # SW
-		[Vector2(43, 56), Vector2(62, 66), Vector2(54, 84)], # W
-		[Vector2(44, 46), Vector2(49, 57), Vector2(45, 78)], # NW
-		[Vector2(44, 44), Vector2(59, 39), Vector2(46, 69)], # N
-		[Vector2(53, 41), Vector2(73, 40), Vector2(64, 63)], # NE
-		[Vector2(67, 39), Vector2(82, 50), Vector2(80, 69)], # E
+		[Vector2(69, 66), Vector2(82, 55), Vector2(74, 85)], # SE
+		[Vector2(52, 64), Vector2(75, 65), Vector2(63, 86)], # S
+		[Vector2(43, 56), Vector2(62, 66), Vector2(54, 84)], # SW
+		[Vector2(44, 46), Vector2(49, 57), Vector2(45, 78)], # W
+		[Vector2(44, 44), Vector2(59, 39), Vector2(46, 69)], # NW
+		[Vector2(53, 41), Vector2(73, 40), Vector2(64, 63)], # N
+		[Vector2(67, 39), Vector2(82, 50), Vector2(80, 69)], # NE
+		[Vector2(78, 47), Vector2(81, 56), Vector2(79, 83)], # E
 	]
 
 	var caster: Player

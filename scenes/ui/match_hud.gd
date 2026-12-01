@@ -63,6 +63,8 @@ class Board extends Control:
 		if not me:
 			return
 		var buffs: PackedStringArray = []
+		if arena._rounds and arena._rounds.alive(Net.local_id()):
+			buffs.append("%d gold" % arena._rounds.shop.gold)
 		for kind in Player.TIMED_BUFFS:
 			if me.buffed(kind):
 				var label: String = PvpPickup.LABELS[kind]
@@ -96,7 +98,7 @@ class Board extends Control:
 			ArenaUi.draw_flourish(self, ArenaUi.SCROLL, Vector2(middle + side * 78.0, box.position.y + 29.0), 2.0, side > 0.0)
 		ArenaUi.pill(self, Rect2(middle - 72.0, box.position.y + 10.0, 144, 34))
 		draw_string(ArenaUi.DISPLAY, Vector2(middle - 72.0, box.position.y + 32.0), "Standings", HORIZONTAL_ALIGNMENT_CENTER, 144, 20, ArenaUi.SUN)
-		_text(box.position + Vector2(166, 63), "PTS" if crown_mode else "KILLS", ArenaUi.MUTED, 16, 48, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(box.position + Vector2(166, 63), "HP" if arena._rounds else ("PTS" if crown_mode else "KILLS"), ArenaUi.MUTED, 16, 48, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(box.position + Vector2(220, 63), "KILLS" if crown_mode else "DEATHS", ArenaUi.MUTED, 16, 64, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in ids.size():
 			var id: int = ids[i]
@@ -112,6 +114,8 @@ class Board extends Control:
 				name_width -= 14
 			_text(origin + Vector2(18, 17), p.display_name, ArenaUi.INK, 16, name_width)
 			var first := str(int(arena._score[id])) if crown_mode else str(arena._kills[id])
+			if arena._rounds and arena._score[id] < 0:
+				first = "OUT"
 			var second := str(arena._kills[id]) if crown_mode else str(arena._deaths[id])
 			_text(origin + Vector2(150, 18), first, ArenaUi.GOLD if crown_mode and id == arena._crown else ArenaUi.MOSS, 20, 48, HORIZONTAL_ALIGNMENT_CENTER)
 			_text(origin + Vector2(204, 17), second, ArenaUi.MUTED, 16, 64, HORIZONTAL_ALIGNMENT_CENTER)
@@ -256,7 +260,7 @@ class Results extends Control:
 		row.add_child(hero)
 		var kd := "%d / %d" % [e.kills, e.deaths]
 		if int(e.score) >= 0:
-			kd = "%d pts   %s" % [e.score, kd]
+			kd = "%d %s   %s" % [e.score, e.get("unit", "pts"), kd]
 		var stat := ArenaUi.label(kd, 18, ArenaUi.MUTED)
 		stat.custom_minimum_size.x = 150
 		stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

@@ -1,5 +1,6 @@
 class_name Draft extends RefCounted
-## Draft Rounds: what can be bought between rounds, what it does, and the gold. Pure data, no nodes.
+## Draft Rounds: what can be bought, what it does, the gold, and the match rules (cycle, creeps, match HP, big rewards).
+## Pure data, no nodes.
 ## Everyone starts as the same Bonker (Bonk + Hook). A build is a Dictionary of item id -> level; ids are "kind:key":
 ##   w:<FsWeapon id>   replaces the Bonk for good           (one at a time, levels 1-3)
 ##   s:<skill id>      replaces the Hook on RMB             (one at a time, levels 1-3; the Hook itself can be levelled)
@@ -43,6 +44,30 @@ const COMEBACK_GOLD := 2               ## per place behind the leader, up to COM
 const COMEBACK_PLACES := 4
 const INTEREST_PER := 5                ## +1 gold per this much saved ...
 const INTEREST_MAX := 3                ## ... up to this much (as in auto battlers)
+const START_GOLD := 10                 ## what everyone can spend during the very first creep round
+
+# --- the match: a cycle is CREEP_ROUNDS creep rounds, then one fight
+const MATCH_HP := 100
+const CREEP_ROUNDS := 4
+const CREEP_DEATH_LOSS := 5            ## match HP for dying in a creep round
+const LOSS_BASE := 10                  ## match HP a fight takes from everyone but the winner ...
+const LOSS_SPREAD := 20                ## ... plus this much scaled by placing (all of it for last place) ...
+const LOSS_PER_CYCLE := 10             ## ... plus this much per cycle already played
+const CREEP_WAVES := [["grunt", "grunt", "grunt", "grunt"], ["grunt", "grunt", "grunt", "grunt", "archer"],
+	["grunt", "grunt", "grunt", "grunt", "archer", "lancer"],
+	["grunt", "grunt", "grunt", "grunt", "archer", "archer", "lancer"]]   ## each player's creeps in creep round 1, 2, 3, 4
+const CREEP_EXTRA_PER_CYCLE := 2       ## every wave gains this many grunts for each cycle already played ...
+const CREEP_EXTRA_MAX := 4             ## ... up to this many
+const CREEP_HP_PER_CYCLE := 1.0        ## creeps gain this share of their health each cycle
+const CREEP_DAMAGE := 1.0              ## share of Enemy's own damage numbers in cycle 1 ...
+const CREEP_DAMAGE_PER_CYCLE := 0.35   ## ... growing by this each cycle
+const CREEP_GOLD := {"grunt": 2, "archer": 2, "lancer": 3, "boss": 20}
+const CREEP_INCOME := 5                ## paid to everyone after a creep round
+# --- big rewards after a fight, by tier: 0 lower half, 1 upper half, 2 the winner
+const REWARD_CHOICES := 3
+const REWARD_GOLD := [18, 26, 36]
+const REWARD_LEVELS := [1, 2, 2]       ## free levels of a weapon, skill, ult or passive (a passive has one level)
+const REWARD_STAT_LEVELS := [2, 3, 4]
 
 static func all_ids() -> Array[String]:
 	var out: Array[String] = []
@@ -207,6 +232,70 @@ static func kit_for(h: Hero, build: Dictionary) -> Array[Spell]:
 static func income(kills: int, won: bool, place: int) -> int:
 	return BASE_INCOME + kills * KILL_GOLD + (WIN_GOLD if won else 0) + mini(place, COMEBACK_PLACES) * COMEBACK_GOLD
 
+## Gold for a creep round on top of what the creeps paid: `place` is the standing by match HP (0 = leader).
+static func creep_income(place: int) -> int:
+	return CREEP_INCOME + mini(place, COMEBACK_PLACES) * COMEBACK_GOLD
+
+# --- the match rules. Rounds count from 1.
+
+static func cycle_of(number: int) -> int:
+	return (number - 1) / (CREEP_ROUNDS + 1) + 1
+
+## 1..CREEP_ROUNDS are the creep rounds of a cycle, CREEP_ROUNDS + 1 is its fight.
+static func step_of(number: int) -> int:
+	return (number - 1) % (CREEP_ROUNDS + 1) + 1
+
+static func is_fight(number: int) -> bool:
+	return step_of(number) > CREEP_ROUNDS
+
+static func creep_wave(number: int) -> Array:
+	var wave: Array = CREEP_WAVES[mini(step_of(number), CREEP_WAVES.size()) - 1].duplicate()
+	for i in mini(CREEP_EXTRA_PER_CYCLE * (cycle_of(number) - 1), CREEP_EXTRA_MAX):
+		wave.append("grunt")
+	return wave
+
+static func creep_hp_mult(number: int) -> float:
+	return 1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1)
+
+static func creep_damage_mult(number: int) -> float:
+	return CREEP_DAMAGE + CREEP_DAMAGE_PER_CYCLE * (cycle_of(number) - 1)
+
+## Match HP a fight takes for finishing `place` (1 = winner) of `sides` in `cycle`.
+static func fight_loss(place: int, sides: int, cycle: int) -> int:
+	if place <= 1:
+		return 0
+	return LOSS_BASE + roundi(LOSS_SPREAD * float(place - 1) / maxi(sides - 1, 1)) + LOSS_PER_CYCLE * (cycle - 1)
+
+static func reward_tier(place: int, sides: int) -> int:
+	if place <= 1:
+		return 2
+	return 1 if place <= ceili(sides / 2.0) else 0
+
+## Match HP after `losses` (peer -> amount) come off `before` (peer -> HP, those still in). Somebody always survives: if
+## everyone would go out together, the one best off stays on 1 HP.
+static func settle(before: Dictionary, losses: Dictionary) -> Dictionary:
+	var out := {}
+	var best := 0
+	var anyone := false
+	for id: int in before:
+		out[id] = before[id] - int(losses.get(id, 0))
+		anyone = anyone or out[id] > 0
+		if best == 0 or out[id] > out[best] or (out[id] == out[best] and before[id] > before[best]):
+			best = id
+	if not anyone and best != 0:
+		out[best] = 1
+	return out
+
+## Finishing places of those who went out between `before` and `after` (peer -> place; the survivors take 1, 2, ...).
+## Of those going out together, the one less far below zero, then the one who had more HP, places higher.
+static func placings(before: Dictionary, after: Dictionary) -> Dictionary:
+	var gone: Array = after.keys().filter(func(id: int) -> bool: return after[id] <= 0)
+	gone.sort_custom(func(a: int, b: int) -> bool: return after[a] > after[b] if after[a] != after[b] else before[a] > before[b])
+	var out := {}
+	for i in gone.size():
+		out[gone[i]] = after.size() - gone.size() + 1 + i
+	return out
+
 static func interest(gold: int) -> int:
 	return mini(gold / INTEREST_PER, INTEREST_MAX)
 
@@ -215,40 +304,84 @@ class Shop extends RefCounted:
 	var gold := 0
 	var build := {}
 	var offers: Array[String] = []     ## "" = sold
-	var locked := false                ## keep the unsold offers for the next roll
+	var locked: Array[String] = []     ## offers kept through rerolls and into later shops, until bought or unlocked
+	var rewards: Array[Dictionary] = []   ## the pending big reward: {id, levels} or {id: "", gold}; empty = none
 	var rng := RandomNumberGenerator.new()
 
-	## A new shelf. A locked one keeps what is still buyable and only fills the gaps.
+	## A new shelf. Locked offers that are still buyable stay in their places; the rest is new.
 	func roll() -> void:
-		var kept: Array[String] = []
-		if locked:
-			for id in offers:
-				if id != "" and Draft.can_take(build, id):
-					kept.append(id)
-		locked = false
+		var next: Array[String] = []
+		for i in Draft.OFFERS:
+			var id := offers[i] if i < offers.size() else ""
+			next.append(id if id in locked and Draft.can_take(build, id) else "")
+		for i in next.size():
+			if next[i] == "":
+				next[i] = _random_id(["w", "s", "u", "p", "x"], next)
+		locked.assign(locked.filter(func(id: String) -> bool: return id in next))
+		offers = next
+
+	func toggle_lock(i: int) -> void:
+		if i < 0 or i >= offers.size() or offers[i] == "":
+			return
+		if offers[i] in locked:
+			locked.erase(offers[i])
+		else:
+			locked.append(offers[i])
+
+	## Affordable, and at least one card is not locked.
+	func can_reroll() -> bool:
+		return gold >= Draft.REROLL_COST and offers.any(func(id: String) -> bool: return id == "" or id not in locked)
+
+	## A weighted random item of one of `kinds` that this build can still take and is not in `skip`; "" when none is left.
+	func _random_id(kinds: Array, skip: Array) -> String:
 		var pool: Array[String] = []
 		var weights: Array[float] = []
-		for id in Draft.all_ids():
-			if Draft.can_take(build, id) and id not in kept:
-				pool.append(id)
-				weights.append(Draft.ROLL_WEIGHTS[Draft.kind(id)] * (Draft.OWNED_WEIGHT if build.has(id) else 1.0))
-		while kept.size() < Draft.OFFERS and not pool.is_empty():
-			var i := _pick(weights)
-			kept.append(pool[i])
-			pool.remove_at(i)
-			weights.remove_at(i)
-		offers = kept
-
-	func _pick(weights: Array[float]) -> int:
 		var total := 0.0
-		for w in weights:
-			total += w
+		for id in Draft.all_ids():
+			if Draft.kind(id) in kinds and Draft.can_take(build, id) and id not in skip:
+				var weight: float = Draft.ROLL_WEIGHTS[Draft.kind(id)] * (Draft.OWNED_WEIGHT if build.has(id) else 1.0)
+				pool.append(id)
+				weights.append(weight)
+				total += weight
 		var x := rng.randf() * total
 		for i in weights.size():
 			x -= weights[i]
 			if x < 0.0:
-				return i
-		return weights.size() - 1
+				return pool[i]
+		return "" if pool.is_empty() else pool[-1]
+
+	## The choice after a fight: an item, a stat boost or a pile of gold, bigger for a better `tier`.
+	func offer_rewards(tier: int) -> void:
+		var t := clampi(tier, 0, Draft.REWARD_GOLD.size() - 1)
+		rewards.clear()
+		for group: Array in [[["w", "s", "u", "p"], Draft.REWARD_LEVELS[t]], [["x"], Draft.REWARD_STAT_LEVELS[t]]]:
+			var id := _random_id(group[0], [])
+			if id != "":
+				rewards.append({"id": id, "levels": mini(group[1], Draft.max_level(id) - Draft.level_of(build, id))})
+		while rewards.size() < Draft.REWARD_CHOICES:
+			rewards.append({"id": "", "gold": Draft.REWARD_GOLD[t]})
+
+	func take_reward(i: int) -> bool:
+		if i < 0 or i >= rewards.size():
+			return false
+		var r := rewards[i]
+		gold += int(r.get("gold", 0))
+		for n in int(r.get("levels", 0)):
+			if Draft.can_take(build, r.id):
+				build = Draft.bought(build, r.id)
+		rewards.clear()
+		return true
+
+	## A bot's pick, and what a player who let the clock run out gets: an upgrade over gold, never losing a weapon.
+	func auto_reward() -> void:
+		var best := -1
+		var best_score := -1.0
+		for i in rewards.size():
+			var score: float = 2.5 if rewards[i].id == "" else _bot_score(rewards[i].id) * rewards[i].levels
+			if score > best_score:
+				best = i
+				best_score = score
+		take_reward(best)
 
 	## Interest on what was saved, then the round's income, then a new shelf.
 	func payday(amount: int) -> void:
@@ -263,14 +396,14 @@ class Shop extends RefCounted:
 			return false
 		gold -= Draft.cost(offers[i])
 		build = Draft.bought(build, offers[i])
+		locked.erase(offers[i])
 		offers[i] = ""
 		return true
 
 	func reroll() -> bool:
-		if gold < Draft.REROLL_COST:
+		if not can_reroll():
 			return false
 		gold -= Draft.REROLL_COST
-		locked = false
 		roll()
 		return true
 

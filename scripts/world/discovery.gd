@@ -11,6 +11,7 @@ const TICK := 0.1
 var explored := PackedByteArray()
 var _seen := PackedByteArray()  ## within sight as of the last update (minimap enemy dots)
 var _t := 0.0
+var tracks := Callable()   ## (Player) -> bool: whose sight counts; empty = every player's
 
 func setup() -> void:
 	explored.resize(WorldMap.SIZE.x * WorldMap.SIZE.y)
@@ -40,7 +41,7 @@ func _process(delta: float) -> void:
 	_seen.fill(0)
 	var grew := false
 	for p: Player in get_tree().get_nodes_in_group("players"):
-		if not p.down:
+		if not p.down and (not tracks.is_valid() or tracks.call(p)):
 			grew = _mark(p.global_position) or grew
 	if grew:
 		changed.emit()
