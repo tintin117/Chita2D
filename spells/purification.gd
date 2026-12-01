@@ -33,7 +33,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	pulse.caster = caster
 	pulse.total = damage
 	pulse.position = Vector2(0, 14)
-	caster.add_child(pulse)
+	Spell.spawn(caster, caster, pulse)
 	return cooldown
 
 class Pulse extends Node2D:
@@ -101,7 +101,7 @@ class Pulse extends Node2D:
 			if distance < near_edge or distance > far_edge:
 				continue
 			_hit[foe] = true
-			if foe.take_damage(amount, at, false, caster, Player.PURIFY_IMPACT):
+			if Spell.hit(self, foe, amount, at, false, caster, Player.PURIFY_IMPACT):
 				_flash(foe, SPARK_ART, Vector2(0, -32), 1.6, 0.3, -9.0)
 
 	func _settle(amount: int) -> void:
@@ -191,6 +191,6 @@ class Pulse extends Node2D:
 		fade.set_color(0, Color.WHITE)
 		fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
 		sparks.color_ramp = fade
-		caster.add_child(sparks)
+		Spell.spawn(caster, caster, sparks)
 		sparks.finished.connect(sparks.queue_free)
 		sparks.emitting = true

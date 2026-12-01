@@ -45,7 +45,7 @@ class Copy extends Node2D:
 		if _tick <= 0.0:
 			var e := MirrorTorment.echo(victim)
 			_tick = e[1]
-			victim.take_damage(e[0], global_position, true, caster)
+			Spell.hit(self, victim, e[0], global_position, true, caster)
 			_flash = 0.18
 		_flash = maxf(_flash - delta, 0.0)
 		queue_redraw()
@@ -95,7 +95,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 		c.left = time
 		c.z_index = 5
 		c.position = e.global_position
-		caster.get_parent().add_child(c)
+		Spell.spawn(caster, caster.get_parent(), c)
 		if e.has_method("float_text"):
 			e.float_text("TORMENTED", COLOR.lightened(0.3), 16)
 	SheetFrames.play_once(caster.get_parent(), at, SheetFrames.FX + "AoE/DeathAoE/", 0, 30.0, RADIUS / 110.0).modulate = Color(1.0, 0.4, 0.45, 0.8)

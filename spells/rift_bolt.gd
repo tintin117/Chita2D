@@ -49,7 +49,7 @@ class Bolt extends Projectile:
 
 	func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
 		if body is Player or body is Dummy or body is Enemy:
-			return body.take_damage(amount, from, false, source, ChaosFx.BLAST, power)
+			return Spell.hit(self, body, amount, from, false, source, ChaosFx.BLAST, power)
 		return super._damage_body(body, amount, from)
 
 	func _finish_impact(landed: bool) -> void:
@@ -97,6 +97,6 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 			aperture = sprite.to_global(CAST_APERTURE[row] - Vector2(64, 64) + sprite.offset)
 			behind = row >= 4 and row <= 6
 	p.launch_offset = aperture - start
-	scene.add_child(p)
+	Spell.spawn(caster, scene, p)
 	ChaosFx.release(scene, aperture, d, p.power, behind)
 	return cooldown

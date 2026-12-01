@@ -38,7 +38,7 @@ static func caught(at: Vector2, foes: Array[Node2D]) -> Array[Node2D]:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var at := caster.global_position + Vector2(0, 10)
 	for e in caught(at, Spell.foes(caster)):
-		e.take_damage(damage, at, false, caster)
+		Spell.hit(self, e, damage, at, false, caster)
 		if e.has_method("weaken"):
 			e.weaken(WEAK_TIME)
 		if e.has_method("float_text"):
@@ -46,7 +46,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var r := Ring.new()
 	r.position = at
 	r.z_index = 3
-	caster.get_parent().add_child(r)
+	Spell.spawn(caster, caster.get_parent(), r)
 	var cam := caster.get_tree().get_first_node_in_group("camera") as GameCamera
 	if cam and Player.is_local(caster):
 		cam.shake(0.3)

@@ -146,13 +146,13 @@ class Sweep extends Node2D:
 						e.float_text("CRIT", Color(0.4, 1.0, 0.6), 24)
 				Player.basic_hit = not finisher   # the Knight's finisher still launches; every other swing only flinches
 				if basic and basic.chaos_cleave_fx:
-					e.take_damage(hit, position, false, caster, ChaosFx.CLEAVE, chaos_power)
+					Spell.hit(self, e, hit, position, false, caster, ChaosFx.CLEAVE, chaos_power)
 				elif basic and basic.knight_cleave_fx:
-					e.take_damage(hit, position, false, caster, KnightFx.FINISHER if finisher else KnightFx.CLEAVE)
+					Spell.hit(self, e, hit, position, false, caster, KnightFx.FINISHER if finisher else KnightFx.CLEAVE)
 				elif basic and basic.rogue_stab_art:
-					e.take_damage(hit, position, false, caster, ROGUE_STAB_HIT)
+					Spell.hit(self, e, hit, position, false, caster, ROGUE_STAB_HIT)
 				else:
-					e.take_damage(hit, position, false, caster)   # the hit sound plays only when the hit lands
+					Spell.hit(self, e, hit, position, false, caster)   # the hit sound plays only when the hit lands
 				Player.basic_hit = false
 				if finisher:
 					Spell.shove(e, dir * FINISHER_SHOVE)   # the 3rd hit launches; hits 1-2 only flinch, so the combo keeps landing
@@ -293,7 +293,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 		if knight_cleave_fx:
 			fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		fx.position = caster.global_position + Vector2(0, 8)
-		scene.add_child(fx)
+		Spell.spawn(caster, scene, fx)
 	else:
 		var extra := finisher_spread if finisher else 0
 		var dirs: Array[Vector2] = []
@@ -330,5 +330,5 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 			if lock and i == extra and (homing or ff):   # only the middle bolt of a fan homes; a skillshot only under Focus Fire
 				p.target = lock
 				p.life = bolt_life * 1.5   # room to catch a target that is running away
-			scene.add_child(p)
+			Spell.spawn(caster, scene, p)
 	return cooldown * (finisher_cd_mult if finisher else 1.0)

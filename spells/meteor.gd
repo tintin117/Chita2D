@@ -84,7 +84,7 @@ class Strike extends Node2D:
 		if not is_instance_valid(caster) or (not launches and caster is Player and (caster.down or caster.peaceful)):
 			return
 		for e in Meteor.caught(global_position, Spell.foes(caster), radius):
-			if e.take_damage(dmg, global_position, false, caster, FirePx.METEOR_IMPACT) and launches:
+			if Spell.hit(self, e, dmg, global_position, false, caster, FirePx.METEOR_IMPACT) and launches:
 				Spell.shove(e, Meteor.launch(e.global_position - global_position, radius))
 
 	## One pixelfx sheet for the whole ult (derived from its fire/meteor), landing on the damage tick at DELAY.
@@ -155,5 +155,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 		strike.repeat = i >= drops
 		strike.position = space.to_local(points[i]) if space else points[i]
 		strike.z_index = 4
-		parent.add_child(strike)
+		Spell.spawn(caster, parent, strike)
 	return cooldown

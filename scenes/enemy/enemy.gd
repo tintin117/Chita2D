@@ -179,7 +179,7 @@ func _drive(delta: float) -> void:
 				if not _hit_player:
 					_charge_hit()
 				if _t <= 0.0 or get_slide_collision_count() > 0:
-					_enter("recover", 0.9)
+					_enter("recover", _charge_recovery())
 			"recover":
 				if _t <= 0.0:
 					_state = "chase"
@@ -212,7 +212,7 @@ func _follow_host(delta: float) -> void:
 			if not _hit_player:
 				_charge_hit()
 			if _t <= 0.0:
-				_enter("recover", 0.9)
+				_enter("recover", _charge_recovery())
 		"recover":
 			if _t <= 0.0:
 				_state = "chase"
@@ -366,7 +366,7 @@ func _strike() -> void:
 					var n := 24 if rage else 14
 					for i in n:   # the offset comes from the windup's direction, so every peer fires the same ring
 						_fire_arrow(_dir.rotated(TAU * i / n), 300.0, 10)
-					_enter("recover", 0.8)
+					_enter("recover", 1.25 if pen_of != 0 else 0.8)
 				"summon":
 					# The local PvE boss summons. Personal Draft bosses alternate charge and ring.
 					for i in 2:
@@ -377,6 +377,10 @@ func _strike() -> void:
 						get_parent().add_child(g)
 						SheetFrames.play_once(get_parent(), g.position, SheetFrames.FX + "AoE/DeathAoE/", 0, 30.0, 0.25)
 					_enter("recover", 1.1)
+
+## A missed yard boss charge leaves time to close distance and punish in melee.
+func _charge_recovery() -> float:
+	return 1.45 if kind == "boss" and pen_of != 0 else 0.9
 
 func _start_charge(next_cd: float) -> void:
 	_hit_player = false
@@ -411,25 +415,21 @@ func _draw() -> void:
 
 ## silent = rapid multi-hit sources (Blade Storm, Arrow Barrage): no flinch knockback or impact effects.
 ## Returns true when the hit landed (on a puppet: when it looks like it did), as Player.take_damage does.
-func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
+func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0, cast_hit := {}) -> bool:
 	if down or hp <= 0 or shut_out(attacker):
 		return false
 	var by := attacker as Player
-	var poison_tick := cause == Draft.POISON_CAUSE
+	var poison_tick := Draft.is_status_damage(cause)
 	var critical := false
 	var authoritative := owns()
-	var confirm_draft_hit := by != null and by.no_respawn and not silent and amount > 0 and cause != "reflect"
-	if authoritative and confirm_draft_hit:
-		amount += by.draft_passive_damage(_draft_rune_status)
-		var multiplier := by.draft_crit_multiplier()
-		critical = multiplier > 1.0
-		amount = maxi(roundi(amount * multiplier * by.draft_outgoing_multiplier()), 1)
-	if by and by.owns() and (authoritative or not confirm_draft_hit) and not poison_tick:
-		by.on_hit_landed(amount)   # ult charge and lifesteal, on the attacker's own peer
+	var draft := by != null and by.draft_active
+	var confirm_draft_hit: bool = draft and not silent and amount > 0 and cast_hit.get("slot", 2) < 2
+	if authoritative:
+		amount += Spell.draft_bonus(cast_hit, self)
 		if confirm_draft_hit:
-			by._draft_record_hit(get_path())
-	elif authoritative and confirm_draft_hit:
-		_net_draft_hit_credit.rpc_id(by.peer_id, by.peer_id, amount, critical)
+			amount = maxi(roundi(amount * by.draft_outgoing_multiplier()), 1)
+	if by != null and not draft and by.owns() and not poison_tick:
+		by.on_hit_landed(amount)
 	if not silent:
 		var custom := Player.has_custom_impact(cause)
 		if custom:
@@ -441,6 +441,12 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if not authoritative:
 		return true   # the host's copy of the same hit is the one that counts; its health comes back with sync_state
 	amount = roundi(amount * RuleSet.current.damage)
+	if confirm_draft_hit:
+		var dealt := mini(hp, amount)
+		if by.owns():
+			by.on_hit_landed(dealt)
+		else:
+			_net_draft_hit_credit.rpc_id(by.peer_id, by.peer_id, dealt, false)
 	_awake = true
 	hp = maxi(hp - amount, 0)
 	var statuses := 0

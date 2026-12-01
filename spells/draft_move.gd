@@ -74,7 +74,7 @@ func cast(caster: Node2D, dir: Vector2, aim_pos: Vector2) -> float:
 				actor.take_damage(maxi(1, roundi(actor.hp * 0.06)), actor.global_position, true, actor, "draft_hp_cost")
 		"cinderheart", "whiteout":
 			actor.start_draft_hold(move_id, duration)
-	caster.get_parent().add_child(fx)
+	Spell.spawn(caster, caster.get_parent(), fx)
 	fx.global_position = fx.anchor
 	return cooldown
 
@@ -108,7 +108,7 @@ class RelicPulse extends Node2D:
 				if offset.length_squared() > radius * radius:
 					continue
 				if damage > 0:
-					foe.take_damage(damage, global_position, false, caster)
+					Spell.hit(self, foe, damage, global_position, true, caster, "draft_relic")
 				elif not (foe is Player and foe.dodging()):
 					var distance := minf(pull, maxf(offset.length() - 18.0, 0.0))
 					Spell.shove(foe, offset.normalized() * sqrt(2.0 * Player.KNOCK_DECEL * distance))
@@ -222,7 +222,7 @@ class Effect extends Node2D:
 					return
 				if pulse < 4 and age >= 0.2 + pulse * 0.85:
 					pulse += 1
-					if victim.take_damage(damage, caster.global_position, false, caster):
+					if Spell.hit(self, victim, damage, caster.global_position, false, caster):
 						stolen += 1
 						caster.draft_tether_power(stolen * 0.06, duration - age, caster)
 						if victim.has_method("draft_tether_power"):
@@ -233,7 +233,7 @@ class Effect extends Node2D:
 		for foe in Spell.foes(caster):
 			if global_position.distance_to(foe.global_position) > radius:
 				continue
-			if not foe.take_damage(damage, global_position, false, caster):
+			if not Spell.hit(self, foe, damage, global_position, false, caster):
 				continue
 			match id:
 				"hush_wave":
@@ -258,7 +258,7 @@ class Effect extends Node2D:
 				var hit_key := foe.get_instance_id() * 2 + pass_index
 				if not blade_hits[i].has(hit_key) and Geometry2D.get_closest_point_to_segment(foe.global_position, start, end).distance_to(foe.global_position) <= radius:
 					blade_hits[i][hit_key] = true
-					foe.take_damage(damage, start, false, caster)
+					Spell.hit(self, foe, damage, start, false, caster)
 		if age >= duration:
 			queue_free()
 
@@ -268,7 +268,7 @@ class Effect extends Node2D:
 		var start := anchor + dir * 28.0
 		for foe in Spell.foes(caster):
 			if Geometry2D.get_closest_point_to_segment(foe.global_position, start, start + dir * distance).distance_to(foe.global_position) <= radius:
-				if foe.take_damage(damage, anchor, false, caster):
+				if Spell.hit(self, foe, damage, anchor, false, caster):
 					Spell.stun(foe, 0.65)
 		var wall := StaticBody2D.new()
 		wall.collision_layer = Player.WALL_MASK
@@ -293,7 +293,7 @@ class Effect extends Node2D:
 				best = dist
 		if nearest:
 			last_hit = nearest.global_position - anchor
-			nearest.take_damage(damage, anchor, false, caster)
+			Spell.hit(self, nearest, damage, anchor, false, caster)
 
 	func bot_avoid(pos: Vector2) -> Vector2:
 		if id in ["cinderheart", "whiteout", "caustic_cloud", "scrap_ring", "hush_wave"]:

@@ -86,7 +86,7 @@ class Strike extends Node2D:
 		for e in LightningBolt.caught(global_position, Spell.foes(caster), hit_radius):   # veiled players are still in foes()
 			if e.has_method("reveal"):
 				e.reveal(REVEAL)
-			if e.take_damage(dmg, global_position, false, caster, IMPACT) and e.has_method("apply_slow"):
+			if Spell.hit(self, e, dmg, global_position, false, caster, IMPACT) and e.has_method("apply_slow"):
 				e.apply_slow(SLOW.x, SLOW.y)
 
 	func _draw() -> void:
@@ -156,5 +156,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	s.hit_radius = hit_radius
 	s.position = spot(caster.global_position, aim_pos, cast_range)
 	s.z_index = 6
-	caster.get_parent().add_child(s)
+	Spell.spawn(caster, caster.get_parent(), s)
 	return cooldown

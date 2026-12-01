@@ -1,7 +1,11 @@
 # Draft Rounds redesign brainstorm
 
 **Date:** 2026-12-01  
-**Status:** Implemented in the Draft Rounds prototype. Balance values are provisional.
+**Status:** Historical redesign notes. The shared-pool implementation supersedes the rules below where they differ.
+
+The current catalog, growth curves, rune thresholds, and relic tuning live in [Draft](../scripts/draft.gd). [DraftPool](../scripts/draft_pool.gd) owns opening and regular shelf layouts and starting stock. [DraftRounds](../scripts/draft_rounds.gd) owns transaction validation, round payouts, and the boss claim window.
+
+Add moves to the catalog and author at most one growth axis per move. Spawn delayed damage effects through `Spell.spawn` and resolve damage through `Spell.hit` so per-cast rune bonuses and F charge use the original cast slot. For new runes, set the tier, families, and modifiers in the catalog. The trial list determines availability. Relics use the same pool, with their combat triggers on the player. Run a match with `-- --draft-metrics` to emit the host's draft and combat summary at match end.
 
 ## Agreed direction
 

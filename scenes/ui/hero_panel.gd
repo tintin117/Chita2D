@@ -54,9 +54,7 @@ func _draw_tooltip() -> void:
 	elif PORTRAIT.has_point(at - PAD):
 		text = "%s\n%d / %d HP" % [player.hero.display_name, player.hp, player.max_hp]
 		if GameMode.is_rounds(Net.mode):
-			text += "\nCrit chance %.0f%%  ·  Crit damage %.0f%%\nEvasion %.0f%%  ·  Move speed bonus %.0f%%" % [
-				player.draft_crit_chance * 100.0, player.draft_crit_damage * 100.0, player.draft_evasion * 100.0,
-				player.draft_movement_bonus() * 100.0]
+			text += "\nMove speed bonus %.0f%%" % (player.draft_movement_bonus() * 100.0)
 		centre = PORTRAIT.get_center().x
 	elif GameMode.is_rounds(Net.mode):
 		var runes := Draft.runes(player.build)
@@ -69,7 +67,6 @@ func _draw_tooltip() -> void:
 				else:
 					text = "%s\n%s" % [Draft.title(id), Draft.describe(id)]
 					if i == Draft.MAX_RUNES:
-						text += "\n" + Draft.relic_rank_text(id, player.draft_relic_rank)
 						if id == Draft.ECHO_SPUR and player.draft_echo_ready():
 							text += "\nReady for RMB"
 				centre = chip.get_center().x
@@ -113,13 +110,9 @@ func skill_detail(column: Variant) -> String:
 			draft_id = Draft.owned_of_kind(player.build, "w")
 			if draft_id.is_empty():
 				draft_id = Draft.BONK
-			text += "\nRank %d · %d damage · %.2fs cooldown" % [Draft.level_of(player.build, draft_id), player.spells[0].damage, player.spells[0].cooldown]
+			text += "\n%d damage · %.2fs cooldown" % [player.spells[0].damage, player.spells[0].cooldown]
 		if slot == 3 and draft_id != "":
-			var ult := player.spell_in(Player.ULT_SLOT)
-			if ult is Meteor:
-				text += "\n" + Draft.meteor_preview(ult, player.hero.ult_cost, ult.cooldown)
-			else:
-				text += "\n%d charge required" % ceili(player.hero.ult_cost)
+			text += "\n%d charge required" % ceili(player.hero.ult_cost)
 		if draft_id != "":
 			text += "\n%s (through Lv %d)" % [Draft.growth_text(draft_id), Draft.GROWTH_CAP]
 	return text

@@ -91,12 +91,12 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 			trail.afterimage = art.get_frame_texture("skill", 0)
 			trail.sprite_offset = caster._sprite.offset * Player.SPRITE_SCALE
 	for e in caught:
-		if e.take_damage(damage, from, false, caster, HeroBasic.ROGUE_RUSH_HIT):   # dodged (dash / i-frames): no freeze
+		if Spell.hit(self, e, damage, from, false, caster, HeroBasic.ROGUE_RUSH_HIT):   # dodged (dash / i-frames): no freeze
 			Spell.freeze(e, FREEZE)
 			trail.caught.append(e.global_position)
 	if caster.owns():   # only the owner moves it; everyone else sees it arrive through the replicated position
 		caster.blink_to(to)
 		if not caught.is_empty():
 			caster.aim_dir = (caught.back().global_position - caster.global_position).normalized()   # turn to face the backs
-	caster.get_parent().add_child(trail)
+	Spell.spawn(caster, caster.get_parent(), trail)
 	return cooldown

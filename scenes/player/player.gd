@@ -85,8 +85,12 @@ var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
 var draft_level := 1
+var draft_active := false
+var draft_cast := {}
+var draft_ult_casts := 0
+var draft_first_ult_seconds := -1.0
+var _draft_encounter_start := 0
 var draft_relic := ""
-var draft_relic_rank := 1
 var draft_crit_chance := 0.0
 var draft_crit_damage := 1.5
 var draft_evasion := 0.0
@@ -384,14 +388,16 @@ func recalc_stats() -> void:
 	var old_max := max_hp
 	var rules := RuleSet.current
 	max_hp = int((hero.max_hp + prog.hp_bonus() + int(_gear("max_hp")) + (draft_level - 1) * 10) * rules.hp)
-	speed = hero.speed * (1.0 + prog.speed_bonus() + _gear("speed")) * rules.speed
+	speed = hero.speed * (1.0 + prog.speed_bonus() + (minf(_gear("speed"), Draft.SPEED_CAP) if draft_active else _gear("speed"))) * rules.speed
 	damage_mult = (1.0 + prog.damage_bonus()) * (1.0 + _gear("damage")) * hero.damage_dealt   # damage_dealt: Glass Cannon
-	cooldown_mult = maxf(1.0 - _gear("cooldown"), 0.5) / rules.attack_rate
+	cooldown_mult = (1.0 if draft_active else maxf(1.0 - _gear("cooldown"), 0.5)) / rules.attack_rate
 	for i in mini(spells.size(), _base_spells.size()):
 		var ranked := i < Progression.SLOTS   # the ult has no skill ranks
 		spells[i].damage = roundi(_base_spells[i][0] * damage_mult * (prog.skill_damage_mult(i) if ranked else 1.0))
 		spells[i].cooldown = _base_spells[i][1] * cooldown_mult * (prog.skill_cooldown_mult(i) if ranked else 1.0)
 		spells[i].cooldown *= draft_slot_cooldown(i)
+		if draft_active and i == 1:
+			spells[i].cooldown = maxf(spells[i].cooldown, 0.5)
 	if not down:
 		hp = clampi(hp + maxi(max_hp - old_max, 0), 0, max_hp)  # gaining max HP heals the gain
 	hp_changed.emit(hp, max_hp)
@@ -405,36 +411,40 @@ func _gear(key: String) -> float:
 
 ## Draft Rounds: rebuilds the fighter from a build (Draft item id -> level). Runs on every peer at each round start,
 ## before the respawn that refills health.
-func apply_build(new_build: Dictionary, character_level := 1, relic_rank := 1) -> void:
+func apply_build(new_build: Dictionary, character_level := 1) -> void:
+	draft_active = true
 	build = new_build
 	_draft_passive = Draft.key(Draft.owned_of_kind(build, "p"))
 	draft_level = character_level
 	draft_relic = Draft.owned_of_kind(build, "r")
-	draft_relic_rank = relic_rank
 	_draft_mods = Draft.mods(build)
-	draft_crit_chance = clampf(Draft.BASE_CRIT_CHANCE + _gear("crit_chance"), 0.0, 0.45)
+	draft_crit_chance = 0.0
 	draft_crit_damage = Draft.BASE_CRIT_DAMAGE + _gear("crit_damage")
-	draft_evasion = clampf(_gear("evasion"), 0.0, 0.30)
+	draft_evasion = 0.0
 	hero = Draft.hero_for(build, character_level)
 	spells = Draft.kit_for(hero, build, draft_level)
 	_base_spells.clear()
 	for s in spells:
 		_base_spells.append([s.damage, s.cooldown])
 	ult_from_drop = false
-	ult_charge = minf(ult_charge, hero.ult_cost) if spells.size() > ULT_SLOT else 0.0
+	ult_charge = 0.0
 	_sync_basic_passive()
 	recalc_stats()
 	clear_weapons()
 	var id := Draft.owned_of_kind(build, "w")
 	if Draft.has_catalogue_weapon(id):
 		var values := Draft.weapon_values(id, int(build[id]), draft_level)
-		weapons[0] = FsWeapon.make_permanent(Draft.key(id), roundi((values.x + _gear("basic")) * damage_mult), values.y)
+		weapons[0] = FsWeapon.make_permanent(Draft.key(id), roundi(values.x * damage_mult), values.y)
 	cooldowns.fill(0.0)
 	dash_charges = MAX_DASH
 	dash_recharge = 0.0
 	_wave_cd = 0.0
 
 func begin_draft_combat() -> void:
+	draft_ult_casts = 0
+	draft_first_ult_seconds = -1.0
+	_draft_encounter_start = Time.get_ticks_msec()
+	_ult_lock = 0.0
 	_draft_relic_used = false
 	_draft_echo_armed = false
 	_draft_sprint_left = 0.0
@@ -462,7 +472,7 @@ func _spawn_draft_echo(origin: Vector2, aim: Vector2, strength: float) -> void:
 	_draft_echo_armed = false
 	var echo := DraftMove.RelicPulse.new()
 	echo.caster = self
-	echo.damage = maxi(roundi(strength * Draft.relic_echo_fraction(draft_relic_rank)), Draft.relic_echo_min_damage(draft_relic_rank))
+	echo.damage = roundi(strength * Draft.relic_echo_fraction())
 	get_parent().add_child(echo)
 	echo.global_position = origin + (aim - origin).limit_length(180.0)
 
@@ -472,7 +482,7 @@ func _trigger_draft_ult_relic(origin := Vector2.INF) -> void:
 	match draft_relic:
 		Draft.RELAY_CORE:
 			_draft_relic_used = true
-			cooldowns[1] *= 1.0 - Draft.relic_refund(draft_relic_rank)
+			cooldowns[1] *= 1.0 - Draft.relic_refund()
 			float_text("RMB READY" if cooldowns[1] <= 0.0 else "RELAY CORE", Color("#ffd58e"))
 		Draft.GRAVITY_SEED:
 			_draft_relic_used = true
@@ -480,8 +490,8 @@ func _trigger_draft_ult_relic(origin := Vector2.INF) -> void:
 			seed.caster = self
 			seed.ink = DraftMove.RelicPulse.GRAVITY_INK
 			seed.delay = 0.45
-			seed.radius = Draft.relic_pull_radius(draft_relic_rank)
-			seed.pull = Draft.relic_pull_distance(draft_relic_rank)
+			seed.radius = Draft.relic_pull_radius()
+			seed.pull = Draft.relic_pull_distance()
 			get_parent().add_child(seed)
 			seed.global_position = origin if origin.is_finite() else global_position
 
@@ -490,15 +500,16 @@ func _draft_control_duration(seconds: float) -> float:
 		return seconds
 	_draft_relic_used = true
 	float_text("BORROWED HOUR", Color("#dceec9"))
-	return seconds * (1.0 - Draft.relic_control_reduction(draft_relic_rank))
+	return seconds * (1.0 - Draft.relic_control_reduction())
 
 func apply_rune_hit(target: Node2D, statuses: Draft.RuneStatus) -> int:
 	return statuses.apply_hit(target, self, build, _draft_mods)
 
 func draft_slot_cooldown(slot: int) -> float:
-	var stat: String = ["basic_cd", "skill_cd", "ult_cd"][slot]
-	var remaining := 1.0 - _gear("cooldown")
-	return maxf(remaining - _gear(stat), 0.5) / maxf(remaining, 0.5)
+	if not draft_active or slot == ULT_SLOT:
+		return 1.0
+	var stat := "basic_cd" if slot == 0 else "skill_cd"
+	return 1.0 - minf(_gear("cooldown") + _gear(stat), Draft.COOLDOWN_CAP)
 
 func draft_passive_damage(target_state: Draft.RuneStatus) -> int:
 	return target_state.mark_hit(self, _draft_passive)
@@ -539,7 +550,7 @@ func _net_end_draft_hold(move: String, at: Vector2, radius: float, damage: int) 
 	if damage <= 0 or down or peaceful:
 		return
 	for foe in Spell.foes(self):
-		if at.distance_to(foe.global_position) <= radius and foe.take_damage(damage, at, false, self):
+		if at.distance_to(foe.global_position) <= radius and Spell.hit(self, foe, damage, at, false, self, "", 0.0, {"slot": ULT_SLOT}):
 			Spell.stun(foe, 0.9)
 
 func draft_tether_power(delta: float, seconds: float, source: Node) -> void:
@@ -572,7 +583,7 @@ func _net_draft_hit_feedback(critical: bool) -> void:
 	float_text("CRIT!" if critical else "EVADE", Color("#ffca62") if critical else Color("#bd9aff"), 20)
 
 func draft_movement_bonus() -> float:
-	return _gear("speed")
+	return minf(_gear("speed") + (Draft.relic_speed() if _draft_sprint_left > 0.0 else 0.0), Draft.SPEED_CAP)
 
 static func credit_draft_hit(tree: SceneTree, peer: int, amount: int, target: NodePath) -> void:
 	for p: Player in tree.get_nodes_in_group("players"):
@@ -807,7 +818,8 @@ func clear_drop_ult() -> void:
 func _speed_mult() -> float:
 	var m := (SPEED_BUFF if buffed("speed") else 1.0) * (_slow_mult if _slow_left > 0.0 else 1.0)
 	if _draft_sprint_left > 0.0:
-		m *= 1.0 + Draft.relic_speed(draft_relic_rank)
+		var bonus := minf(_gear("speed"), Draft.SPEED_CAP)
+		m *= (1.0 + minf(bonus + Draft.relic_speed(), Draft.SPEED_CAP)) / (1.0 + bonus)
 	if crowned:
 		m *= crown_speed
 	if buffed("giant"):
@@ -877,7 +889,7 @@ func _set_crowned(v: bool) -> void:
 
 ## True when the hero has an ult and it is fully charged.
 func ult_ready() -> bool:
-	return spells.size() > ULT_SLOT and ult_charge >= hero.ult_cost
+	return spells.size() > ULT_SLOT and ult_charge >= hero.ult_cost and (not draft_active or _ult_lock <= 0.0)
 
 ## 0..1 for the HUD.
 func ult_fraction() -> float:
@@ -885,7 +897,7 @@ func ult_fraction() -> float:
 
 ## Banks `amount` of damage toward the ult. Owner only (the charge is the owner's state; the cast travels by RPC).
 func charge_ult(amount: float) -> void:
-	if spells.size() <= ULT_SLOT or ult_from_drop or _ult_lock > 0.0 or down or amount <= 0.0:
+	if spells.size() <= ULT_SLOT or ult_from_drop or (_ult_lock > 0.0 and not draft_active) or down or amount <= 0.0:
 		return
 	var was := ult_ready()
 	ult_charge = minf(ult_charge + amount, hero.ult_cost)
@@ -1779,8 +1791,10 @@ func on_hit_landed(amount: int) -> void:
 	if hero == null or down or amount <= 0:
 		return
 	var steal := hero.lifesteal + (ANGEL_STEAL if _angel_left > 0.0 else 0.0)
+	if draft_active:
+		steal = minf(steal, Draft.LIFESTEAL_CAP)
 	if steal > 0.0 and hp < max_hp:
-		heal(maxi(roundi(amount * steal), 1))
+		heal(maxi(roundi(amount * steal), 0 if draft_active else 1))
 		if hero.lifesteal > 0.0 and is_inside_tree():
 			SheetFrames.play_once(self, Vector2(0, -76), HammerThrow.SPARK_PATH, 1, 5.0, 1.2).z_index = 1
 		if online and is_inside_tree():
@@ -2129,8 +2143,19 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		_face_cast(cast_direction)
 	spell.power = cast_power
 	if slot == 1 and echo_armed and draft_relic == Draft.ECHO_SPUR and not _draft_relic_used and pos.is_finite():
-		_spawn_draft_echo(origin if origin.is_finite() else global_position, pos, spell.damage * cast_power)
+		if spell.damage > 0:
+			_spawn_draft_echo(origin if origin.is_finite() else global_position, pos, (spell.damage + _gear("skill")) * cast_power)
+		else:
+			_draft_relic_used = true
+			_draft_echo_armed = false
+	if draft_active:
+		draft_cast = {"slot": slot, "targets": {}, "bonus": int(_gear("basic" if slot == 0 else "skill")) if slot == 0 or (slot == 1 and spell.damage > 0) else 0}
+		if slot == ULT_SLOT:
+			if draft_ult_casts == 0:
+				draft_first_ult_seconds = (Time.get_ticks_msec() - _draft_encounter_start) / 1000.0
+			draft_ult_casts += 1
 	var cd := spell.cast(self, dir, pos)
+	draft_cast = {}
 	if slot == ULT_SLOT and spell is Meteor and spell.repeat_chance_pct > 0:
 		_ult_lock = spell.ult_lock()
 	spell.lock = null
@@ -2283,9 +2308,9 @@ func _run_anim(move: Vector2) -> String:
 ## `cause` names the death in the kill feed when this hit kills ("" = "hit" from a player, "bomb" otherwise; an
 ## Explosion passes its own; "reflect" = Blademail, which also skips every attacker-side effect so it never chains).
 func dash_recharge_time() -> float:
-	return DASH_RECHARGE * (1.0 - float(_draft_mods.get("dash", 0.0)))
+	return DASH_RECHARGE * (1.0 - minf(_gear("dash"), Draft.DASH_CAP)) if draft_active else DASH_RECHARGE
 
-func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
+func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0, cast_hit := {}) -> bool:
 	if down:
 		return false
 	if cause == "draft_hp_cost":
@@ -2298,7 +2323,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		return true
 	if attacker is Player and attacker != self and (pvp_off or truce or (team >= 0 and attacker.team == team and not friendly_fire)):
 		return false
-	var poison_tick := cause == Draft.POISON_CAUSE
+	var poison_tick := Draft.is_status_damage(cause)
 	if poison_tick and attacker is Player:
 		cause = "hit" # keep normal kill credit for the poison source
 	var purify_impact := cause == PURIFY_IMPACT
@@ -2309,7 +2334,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	var reflected := cause == "reflect"
 	var by := attacker as Player
 	var direct_hit := amount > 0 and not silent and not reflected and attacker != self and (by != null or attacker is Enemy)
-	var confirm_draft_hit := direct_hit and by != null and by.no_respawn
+	var confirm_draft_hit: bool = direct_hit and by != null and by.draft_active and cast_hit.get("slot", ULT_SLOT) < ULT_SLOT
 	if not owns():
 		# Our own hit on somebody else's player: show the impact now instead of waiting for their peer's reply.
 		# ponytail: predicted, so it also fires when their i-frames ate the hit; replicate _iframes if that reads wrong.
@@ -2317,7 +2342,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			_punch = 1.0
 			_flash()
 			hit_fx(self, amount, true, false, false, attacker, shared_impact)
-		if by and by != self and by.owns() and not reflected and not confirm_draft_hit and not poison_tick:
+		if by and by != self and by.owns() and not reflected and not by.draft_active and not poison_tick:
 			by.on_hit_landed(amount)
 			_reflect(attacker, amount)
 		return true
@@ -2341,12 +2366,8 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if direct_hit and no_respawn and draft_evasion > 0.0 and randf() < draft_evasion:
 		_draft_hit_feedback(false)
 		return false
-	if confirm_draft_hit:
-		amount += by.draft_passive_damage(draft_rune_status)
-		var crit := by.draft_crit_multiplier()
-		if crit > 1.0:
-			amount = roundi(amount * crit)
-			_draft_hit_feedback(true)
+	if amount > 0:
+		amount += Spell.draft_bonus(cast_hit, self)
 	if direct_hit and by != null and by.no_respawn:
 		amount = maxi(roundi(amount * by.draft_outgoing_multiplier()), 1)
 	if attacker is Player and attacker.buffed("damage") and not reflected and not poison_tick:
@@ -2383,14 +2404,20 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		if amount <= 0:
 			_flash()
 			return true   # the hit landed (a stun or pull still takes), it just did not hurt
-	if by and by != self and not reflected and not poison_tick:
-		if by.owns():
+	var before_hit := hp
+	if draft_active:
+		var dealt := mini(hp, amount)
+		if confirm_draft_hit and dealt > 0:
+			if by.owns():
+				by.on_hit_landed(dealt)
+			else:
+				_net_draft_hit_credit.rpc_id(by.peer_id, by.peer_id, dealt)
+		if direct_hit and (attacker is Enemy or not cast_hit.is_empty()):
+			charge_ult(dealt * ULT_TAKEN)
+	else:
+		if by and by != self and by.owns() and not reflected and not poison_tick:
 			by.on_hit_landed(amount)
-			if confirm_draft_hit:
-				by._draft_record_hit(get_path())
-		elif confirm_draft_hit:
-			_net_draft_hit_credit.rpc_id(by.peer_id, by.peer_id, amount)
-	charge_ult(amount * ULT_TAKEN * (hero.ult_taken_mult if hero else 1.0))
+		charge_ult(amount * ULT_TAKEN * (hero.ult_taken_mult if hero else 1.0))
 	var saved := false
 	if amount >= hp and lives_ready():   # 67 Lives: the killing blow leaves him at 67 instead
 		saved = true
@@ -2413,11 +2440,11 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if hp > 0 and by and by != self and by.hero and by.hero.kindling and not _burning and not reflected and not poison_tick:
 		if not (statuses & Draft.RuneEffect.BURN):
 			add_burn(1, by)   # Cinder and Kindling share one stack application on a hit
-	if amount > 0 and hp > 0 and hp < max_hp * 0.3 and draft_relic == "r:second_wind" and not _draft_relic_used:
+	if amount > 0 and before_hit >= max_hp * 0.3 and hp > 0 and hp < max_hp * 0.3 and draft_relic == "r:second_wind" and not _draft_relic_used:
 		_draft_relic_used = true
-		_draft_shield(roundi(max_hp * Draft.relic_shield_fraction(draft_relic_rank)), 12.0)
-		if draft_relic_rank == Draft.RELIC_GROWTH.size() and dash_charges < MAX_DASH:
-			dash_charges += 1
+		var shield := roundi(max_hp * Draft.relic_shield_fraction())
+		if shield > shield_hp or not buffed("shield"):
+			_draft_shield(shield, 12.0)
 		float_text("SECOND WIND", Draft.color(draft_relic))
 	if amount > 0:
 		break_stalk()

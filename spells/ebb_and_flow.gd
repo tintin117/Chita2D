@@ -46,7 +46,7 @@ class Tide extends Node2D:
 				for i in EbbAndFlow.SPOKES:
 					if EbbAndFlow.on_spoke(off, base + i * step, 0.0, reach):
 						_out.append(e)
-						if e.take_damage(EbbAndFlow.OUT_DMG, global_position, false, caster):
+						if Spell.hit(self, e, EbbAndFlow.OUT_DMG, global_position, false, caster):
 							Spell.shove(e, off.normalized() * EbbAndFlow.OUT_SHOVE)
 						break
 			var t_in := _age - EbbAndFlow.OUT_TIME - EbbAndFlow.HOLD
@@ -56,7 +56,7 @@ class Tide extends Node2D:
 					if EbbAndFlow.on_spoke(off, base + (i + 0.5) * step, front, EbbAndFlow.LENGTH + 20.0):
 						_in.append(e)
 						var inward := -off.normalized()
-						if e.take_damage(EbbAndFlow.IN_DMG, e.global_position - inward * 12.0, false, caster):
+						if Spell.hit(self, e, EbbAndFlow.IN_DMG, e.global_position - inward * 12.0, false, caster):
 							var gap := maxf(off.length() - EbbAndFlow.IN_STOP, 0.0)
 							Spell.shove(e, inward * sqrt(2.0 * Player.KNOCK_DECEL * gap))
 						break
@@ -105,7 +105,7 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	t.base = aim_dir.angle()   # one line always goes where he aims
 	t.position = caster.global_position + Vector2(0, 8)
 	t.z_index = 4
-	caster.get_parent().add_child(t)
+	Spell.spawn(caster, caster.get_parent(), t)
 	if caster.has_method("brace"):
 		caster.brace(total())
 	Sfx.play("splash", caster.global_position, 2.0, 0.7)

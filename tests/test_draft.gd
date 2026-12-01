@@ -21,84 +21,128 @@ func test_every_item_has_a_name_text_and_price() -> void:
 	for k: String in Draft.WEAPONS:
 		assert_true(FsWeapon.DEFS.has(k), k)
 
-func test_buying_levels_up_and_swaps() -> void:
-	var b := Draft.bought({}, Draft.BONK)
-	assert_eq(b, {Draft.BONK: 2}, "everyone starts with rank 1 Bonk")
-	b = Draft.bought(b, Draft.BONK)
-	assert_eq(b[Draft.BONK], 3)
-	assert_eq(Draft.replaces(b, "w:rocket"), Draft.BONK)
-	b = Draft.bought(b, "w:rocket")
-	assert_eq(b, {"w:rocket": 1}, "one weapon: the new one throws the old away, level and all")
-	assert_eq(Draft.level_of({}, Draft.HOOK), 1, "everyone starts with the Hook")
-	assert_false(Draft.can_take({}, Draft.HOOK), "Hook scales with the character instead of repeat purchases")
+const Pool = preload("res://scripts/draft_pool.gd")
+
+func test_moves_are_single_rank_and_swap() -> void:
+	assert_false(Draft.can_take({}, Draft.BONK))
+	assert_false(Draft.can_take({}, Draft.HOOK))
+	assert_eq(Draft.bought({"w:slingshot": 1}, "w:rocket"), {"w:rocket": 1})
 	assert_eq(Draft.replaces({}, "s:ember_field"), Draft.HOOK)
 
-func test_level_and_passive_caps() -> void:
-	assert_false(Draft.can_take({Draft.BONK: 3}, Draft.BONK))
-	var equipped := {"p:vampire": 1}
-	assert_eq(Draft.bought(equipped, "p:stalk"), {"p:stalk": 1}, "a new passive replaces the equipped passive")
-	assert_false(Draft.can_take(equipped, "p:vampire"), "passives have one level")
-
-func test_sanitize_drops_what_a_shop_never_sells() -> void:
+func test_sanitize_caps_existing_legacy_ranks() -> void:
 	var dirty := {"w:hammer": 99, "w:rocket": 1, "x:hp": 2, "x:nope": 1, "p:vampire": "lots", 7: 1}
-	assert_eq(Draft.sanitize(dirty), {Draft.BONK: 3, "x:hp": 2})
+	assert_eq(Draft.sanitize(dirty), {Draft.BONK: 1, "x:hp": 2})
+	assert_eq(Draft.sanitize(dirty, false), {Draft.BONK: 1})
 
-func test_shop_spends_and_pays_interest() -> void:
-	var s := Draft.Shop.new()
-	s.rng.seed = 7
-	s.payday(14)
-	assert_eq(s.gold, 14)
-	assert_eq(s.offers.size(), Draft.OFFERS)
-	var first: String = s.offers[0]
-	var price := Draft.cost(first)
-	assert_eq(s.buy(0), price <= 14)
-	if price <= 14:
-		assert_eq(s.gold, 14 - price)
-		assert_true(s.build.has(first))
-		assert_false(s.buy(0), "sold")
-	s.gold = 100
-	s.payday(10)
-	assert_eq(s.gold, 100 + Draft.INTEREST_MAX + 10)
-	s.gold = 1
-	assert_false(s.reroll(), "too poor to reroll")
+func test_shared_pool_reserves_buys_returns_and_releases_copies() -> void:
+	var pool := Pool.new()
+	pool.setup([1, 2])
+	pool.stock = {"w:rocket": 1, "w:slingshot": 1}
+	pool.deal_shop([1, 2])
+	var one: Draft.Shop = pool.shops[1]
+	var two: Draft.Shop = pool.shops[2]
+	var first := one.offers[0]
+	var second := two.offers[0]
+	assert_true(first != second and first != "" and second != "")
+	assert_eq(pool.counts()[first], [0, 1, 0])
+	assert_true(one.buy(0))
+	assert_eq(one.gold, 0)
+	assert_eq(pool.counts()[first], [0, 0, 1])
+	pool.close_shop(2)
+	assert_eq(pool.counts()[second], [1, 0, 0])
+	pool.deal_shop([1])
+	assert_eq(one.offers[0], second)
+	one.gold = 10
+	assert_true(one.buy(0), "replacement LMBs can be purchased after one is equipped")
+	assert_eq(pool.counts()[first], [1, 0, 0])
+	pool.remove_departed([2])
+	assert_eq(pool.counts()[second], [1, 0, 0])
 
-func test_locked_offers_stay_until_bought() -> void:
-	var s := Draft.Shop.new()
-	s.rng.seed = 3
-	s.roll()
-	var kept: String = s.offers[2]
-	s.toggle_lock(2)
-	s.gold = 100
-	for i in 5:
-		assert_true(s.reroll())
-		assert_eq(s.offers[2], kept)
-		assert_eq(s.offers.count(kept), 1)
-	s.payday(0)
-	assert_eq(s.offers[2], kept, "kept into the next shop")
-	assert_true(s.buy(2))
-	assert_false(kept in s.locked, "buying drops the lock")
-	for i in s.offers.size():
-		s.toggle_lock(i)
-	assert_true(s.can_reroll(), "the sold slot can still be refilled")
-	s.reroll()
-	s.toggle_lock(2)
-	assert_false(s.can_reroll(), "nothing left to reroll")
+func test_shared_roll_ignores_ownership_and_uses_same_rune_stock() -> void:
+	var pool := Pool.new()
+	pool.setup([1, 2])
+	pool.stock = {"n:heart": 3}
+	var one: Draft.Shop = pool.shops[1]
+	var two: Draft.Shop = pool.shops[2]
+	two.build = {"n:heart": 2}
+	pool.deal_shop([2])
+	assert_eq(two.offers[3], "n:heart")
+	assert_false(two.can_buy(3))
+	pool.deal_shop([1])
+	assert_eq(one.offers[3], "", "other shops reserve physical copies")
+	pool.close_shop(2)
+	assert_true(pool.reroll(1, false))
+	assert_eq(one.offers[3], "n:heart")
+	assert_eq(pool.counts()["n:heart"], [0, 1, 2])
 
-func test_bots_shop_within_the_rules() -> void:
-	for run in 20:
-		var s := Draft.Shop.new()
-		s.rng.seed = run
-		for round_no in 5:
-			s.payday(Draft.income(2, false, 2))
-			s.auto_buy()
-			assert_true(s.gold >= 0)
-			assert_eq(Draft.sanitize(s.build), s.build)
-		assert_gt(s.build.size(), 0, "a bot spends its gold")
+func test_one_lock_expires_after_next_shop_and_keeps_its_category() -> void:
+	var pool := Pool.new()
+	pool.setup([1, 2])
+	pool.rng.seed = 3
+	pool.deal_shop([1], true)
+	var shop: Draft.Shop = pool.shops[1]
+	var equipped := shop.offers[1]
+	pool.lock_offer(1, 1)
+	assert_true(pool.reroll(1, true))
+	assert_eq(shop.offers[1], equipped)
+	pool.close_shop(1)
+	pool.deal_shop([1])
+	assert_eq(shop.offers[1], equipped)
+	pool.close_shop(1)
+	assert_eq(pool.counts()[equipped][1], 0)
+	assert_true(shop.locked.is_empty())
 
-func test_income_rewards_kills_winning_and_comebacks() -> void:
-	assert_gt(Draft.income(2, false, 0), Draft.income(0, false, 0))
-	assert_gt(Draft.income(0, true, 0), Draft.income(0, false, 0))
-	assert_gt(Draft.income(0, false, 3), Draft.income(0, false, 0))
+func test_boss_relic_choices_reserve_stock_and_a_claim_returns_old_relic() -> void:
+	var pool := Pool.new()
+	pool.setup([1, 2])
+	var one: Draft.Shop = pool.shops[1]
+	one.build = {"r:second_wind": 1}
+	pool.deal_relics([1, 2])
+	assert_eq(one.rewards.size(), 2)
+	assert_true(one.rewards[0].id != one.rewards[1].id)
+	var claimed: String = one.rewards[0].id
+	assert_true(pool.claim(1, 0))
+	assert_true(one.rewards.is_empty())
+	assert_eq(one.build, {claimed: 1})
+	assert_eq(pool.counts()["r:second_wind"], [1, 0, 0])
+
+func test_cast_flat_bonus_is_shared_by_siblings_but_separate_per_target() -> void:
+	var one := Node.new()
+	var two := Node.new()
+	var cast := {"slot": 1, "bonus": 2, "targets": {}}
+	assert_eq(Spell.draft_bonus(cast, one), 2)
+	assert_eq(Spell.draft_bonus(cast, one), 0)
+	assert_eq(Spell.draft_bonus(cast, two), 2)
+	assert_eq(Spell.draft_bonus({"slot": 2}, two), 0)
+	one.free()
+	two.free()
+
+func test_armor_ward_and_fang_use_actual_hp_damage_for_charge() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var attacker := Player.new()
+	var defender := Player.new()
+	for player in [attacker, defender]:
+		player.hero = Hero.bonker()
+		tree.root.add_child(player)
+	attacker.apply_build({"s:strike_bolt": 1, "u:meteor": 1, "n:ember": 1, "n:edge": 1}, 5)
+	defender.apply_build({"u:meteor": 1, "n:iron": 2}, 5)
+	attacker.begin_draft_combat()
+	defender.begin_draft_combat()
+	attacker.hp = 100
+	defender.hp = defender.max_hp
+	defender._iframes = 0.0
+	var cast := {"slot": 1, "bonus": 2, "targets": {}}
+	assert_true(defender.take_damage(40, Vector2.ZERO, false, attacker, "", 0.0, cast))
+	assert_eq(defender.hp, defender.max_hp - 13)
+	assert_eq(attacker.hp, 101)
+	assert_eq(attacker.ult_charge, 13.0)
+	assert_true(is_equal_approx(defender.ult_charge, 4.55))
+	defender._iframes = 0.0
+	assert_true(defender.take_damage(10, Vector2.ZERO, false, attacker, "", 0.0, {"slot": Player.ULT_SLOT}))
+	assert_eq(attacker.ult_charge, 13.0, "F cannot charge itself")
+	assert_eq(attacker.hp, 101, "F does not lifesteal")
+	attacker.free()
+	defender.free()
 
 func test_camps_and_personal_boss_rounds() -> void:
 	for n in range(1, 36):
@@ -107,9 +151,6 @@ func test_camps_and_personal_boss_rounds() -> void:
 	assert_eq(Draft.cycle_of(11), 2)
 	assert_gt(Draft.creep_hp_mult(20), Draft.creep_hp_mult(10), "bosses get stronger each cycle")
 	assert_gt(Draft.creep_damage_mult(20), Draft.creep_damage_mult(10))
-	for n in [1, 2, 3, 10, 15, 20, 25]:
-		for kind: String in Draft.creep_wave(n):
-			assert_true(Draft.CREEP_GOLD.has(kind), kind)
 
 func test_fight_losses_grow_with_placing_and_cycle() -> void:
 	assert_eq(Draft.fight_loss(1, 4, 3), 0, "the winner keeps everything")
@@ -117,10 +158,6 @@ func test_fight_losses_grow_with_placing_and_cycle() -> void:
 	assert_gt(Draft.fight_loss(4, 4, 1), Draft.fight_loss(2, 4, 1))
 	assert_gt(Draft.fight_loss(2, 4, 2), Draft.fight_loss(2, 4, 1))
 	assert_eq(Draft.fight_loss(2, 2, 1), Draft.fight_loss(8, 8, 1), "last place pays the same in any lobby")
-	assert_eq(Draft.reward_tier(1, 4), 2)
-	assert_eq(Draft.reward_tier(2, 4), 1)
-	assert_eq(Draft.reward_tier(4, 4), 0)
-	assert_eq(Draft.reward_tier(2, 2), 0)
 
 func test_match_hp_eliminates_but_never_everyone() -> void:
 	var before := {1: 40, 2: 12, 3: 5}
@@ -130,34 +167,6 @@ func test_match_hp_eliminates_but_never_everyone() -> void:
 	var all_gone := Draft.settle({2: 3, 3: 5}, {2: 5, 3: 5})
 	assert_gt(all_gone[3], 0, "somebody has to win")
 	assert_eq(Draft.placings({2: 3, 3: 5}, all_gone), {2: 2})
-
-func test_big_rewards() -> void:
-	for run in 30:
-		var s := Draft.Shop.new()
-		s.rng.seed = run
-		s.build = {Draft.BONK: 3, "x:hp": 4, "p:vampire": 1}
-		s.offer_rewards(run % 3)
-		assert_eq(s.rewards.size(), Draft.REWARD_CHOICES)
-		for r: Dictionary in s.rewards:
-			if r.id == "":
-				assert_eq(r.gold, Draft.REWARD_GOLD[run % 3])
-			else:
-				assert_gt(r.levels, 0, r.id)
-		var gold := s.gold
-		var picked: Dictionary = s.rewards[run % 3].duplicate()
-		assert_true(s.take_reward(run % 3))
-		assert_eq(s.rewards.size(), 0, "one pick")
-		assert_false(s.take_reward(0))
-		assert_eq(Draft.sanitize(s.build), s.build)
-		if picked.id == "":
-			assert_eq(s.gold, gold + picked.gold)
-		else:
-			assert_true(s.build.has(picked.id), picked.id)
-	var late := Draft.Shop.new()
-	late.offer_rewards(2)
-	late.auto_reward()
-	assert_eq(late.rewards.size(), 0, "a reward left on the table is picked")
-	assert_gt(late.build.size() + late.gold, 0)
 
 ## Creep rounds: players are no targets and take no damage from each other; creeps are targets for them.
 func test_creep_round_turns_player_damage_off() -> void:
@@ -304,25 +313,20 @@ func test_the_boss_round_only_spawns_the_boss() -> void:
 	assert_eq(Draft.creep_wave(1).size(), Draft.OPENING_WAVE.size())
 
 func test_build_shapes_the_fighter() -> void:
-	var plain := Player.new()
-	plain.hero = Hero.bonker()
-	plain.init_loadout()
 	var p := Player.new()
 	p.hero = Hero.bonker()
 	p.init_loadout()
-	p.apply_build({Draft.BONK: 2, "s:ember_field": 1, "u:meteor": 1, "p:vampire": 1, "x:hp": 2, "x:power": 1})
-	assert_eq(p.max_hp, plain.max_hp + 50)
-	assert_true(p.spells[1] is EmberField)
-	assert_true(p.spells[Player.ULT_SLOT] is Meteor)
-	assert_eq(p.hero.lifesteal, 0.25)
-	assert_true(p.weapons[0] == null, "Bonk upgrades the basic attack directly")
-	assert_eq(p.spells[0].damage, roundi(Draft.BONK_RANKS[1][0] * 1.12))
-	assert_eq(p.hero.attack_range, float(Draft.BONK_RANKS[1][2]))
-	assert_eq(Hero.bonker().lifesteal, 0.0, "the shared Bonker is untouched")
+	p.apply_build({"s:strike_bolt": 1, "u:meteor": 1, "n:heart": 1, "n:ember": 1}, 5)
+	assert_eq(p.max_hp, 170)
+	assert_eq(p.spells[1].damage, 40, "the flat rune bonus is added on the first damaging hit")
+	assert_eq(p.hero.ult_cost, 100.0)
+	assert_eq(p.ult_charge, 0.0)
+	p.apply_build({"s:storm_bolt": 1}, 8)
+	assert_eq(p.spells[1].hit_radius, 110.0)
+	assert_eq(p.spells[1].damage, 22)
 	p.apply_build({})
-	assert_eq(p.max_hp, plain.max_hp, "an empty build is the plain Bonker again")
+	assert_eq(p.max_hp, 110)
 	assert_true(p.spells[1] is Hook and p.spells.size() == 2 and p.weapons[0] == null)
-	plain.free()
 	p.free()
 
 func test_cooldown_sweep_covers_what_is_left() -> void:

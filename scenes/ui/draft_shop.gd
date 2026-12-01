@@ -2,7 +2,6 @@ class_name DraftShop extends Control
 ## The Draft Rounds intermission shop, including reward picks and rune swaps.
 
 const CARD := Vector2(206, 216)
-const UPGRADE := {"w": "Increases damage and shortens attack cooldown."}
 
 var rounds: DraftRounds
 var _heading := ""
@@ -13,6 +12,9 @@ var _clock: Label
 var _lock_buttons: Array[Button] = []
 var _reroll_button: Button
 var _swap_offer := -1
+var _pool_popup: PopupPanel
+var _pool_list: Label
+var _stock_cards := {}
 
 func _ready() -> void:
 	theme = ArenaUi.THEME
@@ -28,6 +30,13 @@ func _ready() -> void:
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
 	panel.add_child(_box)
+	_pool_popup = PopupPanel.new()
+	add_child(_pool_popup)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(440, 440)
+	_pool_popup.add_child(scroll)
+	_pool_list = ArenaUi.label("", 16, ArenaUi.INK)
+	scroll.add_child(_pool_list)
 	visible = false
 
 func open(heading: String, income: int) -> void:
@@ -40,67 +49,85 @@ func open(heading: String, income: int) -> void:
 
 func close() -> void:
 	visible = false
+	if is_instance_valid(_pool_popup):
+		_pool_popup.hide()
+
+func refresh(ready: bool) -> void:
+	_done = ready
+	if ready and rounds._relic_window:
+		close()
+	elif visible:
+		_rebuild(0)
+
+func refresh_pool() -> void:
+	if not visible:
+		return
+	for card: Button in _stock_cards:
+		var id: String = _stock_cards[card][0]
+		card.tooltip_text = _stock_cards[card][1] + "\n" + _stock_text(id)
+	if _pool_popup.visible:
+		_update_pool_list()
+
+func _stock_text(id: String) -> String:
+	var counts: Array = rounds.pool_counts.get(id, [])
+	if counts.is_empty():
+		return ""
+	return "%d available · %d reserved · %d equipped" % counts
+
+func _update_pool_list() -> void:
+	var lines: PackedStringArray = []
+	for id: String in rounds.pool_counts:
+		lines.append("%s · %s" % [Draft.title(id), _stock_text(id)])
+	_pool_list.text = "\n".join(lines)
+
+func _show_pool() -> void:
+	_update_pool_list()
+	_pool_popup.popup_centered()
 
 func _process(_delta: float) -> void:
-	if not visible or not is_instance_valid(_clock):
-		return
-	var left: float = rounds.arena._time_left
-	_clock.text = "Next round in %d" % ceili(left)
-	if left <= 0.0 and not _done:
-		_ready_up()
+	if visible and is_instance_valid(_clock):
+		_clock.text = "Next phase in %d" % ceili(rounds.arena._time_left)
 
 func _ready_up() -> void:
-	_done = true
-	rounds.submit()
-	if visible:   # in a solo match the next round starts only after SHOP_MIN: the panel stays, greyed out
-		_rebuild(0)
+	rounds.request_shop("ready")
 
 func _buy(i: int, swap := "") -> void:
 	var shop := rounds.shop
 	if _done or not shop.can_buy(i):
 		return
-	if swap == "" and Draft.kind(shop.offers[i]) == "n" and Draft.runes(shop.build).size() >= Draft.MAX_RUNES:
+	var id := shop.offers[i]
+	if swap == "" and Draft.kind(id) == "n" and Draft.runes(shop.build).size() >= Draft.MAX_RUNES:
 		_swap_offer = i
 		_rebuild(0)
 		return
-	if shop.buy(i, swap):
-		_swap_offer = -1
-		Sfx.play("coin")
-		rounds.bought()
-		_rebuild(i)
+	_swap_offer = -1
+	rounds.request_shop("buy", i, id, swap)
 
 func _reroll() -> void:
-	if not _done and rounds.shop.reroll():
-		Sfx.play("pickup")
-		_rebuild(0)
-		ArenaUi.defer_focus(_reroll_button)
+	rounds.request_shop("reroll")
 
 func _take(i: int) -> void:
-	if rounds.shop.take_reward(i):
-		Sfx.play("crown")
-		rounds.bought()
-		_rebuild(0)
+	if i >= 0 and i < rounds.shop.rewards.size():
+		rounds.request_shop("claim", i, rounds.shop.rewards[i].id)
 
 func _lock(i: int) -> void:
-	rounds.shop.toggle_lock(i)
-	_rebuild(0)
-	ArenaUi.defer_focus(_lock_buttons[i])
+	rounds.request_shop("lock", i, rounds.shop.offers[i])
 
-## Redraws from the shop's state; `focus` is the control (in order) that keeps the keyboard / gamepad focus.
 func _rebuild(focus: int) -> void:
+	_stock_cards.clear()
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
 	var shop := rounds.shop
 	_box.add_child(ArenaUi.title(_heading, 28, false))
-	var map_notice := ArenaUi.label(rounds.next_arena_notice(), 17, ArenaUi.SUN)
+	var map_notice := ArenaUi.label(rounds.next_round_notice(), 17, ArenaUi.SUN)
 	map_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_box.add_child(map_notice)
 	if not _done and _swap_offer >= 0:
 		_add_rune_swap(shop)
 		_take_focus(0)
 		return
-	if not shop.rewards.is_empty():
+	if rounds._relic_window:
 		_add_rewards()
 		_take_focus(focus)
 		return
@@ -108,7 +135,7 @@ func _rebuild(focus: int) -> void:
 	var top := HBoxContainer.new()
 	var gold := ArenaUi.heading("%d gold" % shop.gold, 28)
 	top.add_child(gold)
-	var text := "   +%d this round.  Save for interest: +%d next time." % [_income, Draft.interest(shop.gold)]
+	var text := "   +%d gold this round" % _income
 	var note := ArenaUi.label(text, 16, ArenaUi.MUTED)
 	note.size_flags_horizontal = SIZE_EXPAND_FILL
 	note.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -116,6 +143,7 @@ func _rebuild(focus: int) -> void:
 	_clock = ArenaUi.label("", 20, ArenaUi.SUN)
 	_clock.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(_clock)
+	top.add_child(ArenaUi.button("Shared pool", _show_pool))
 	_box.add_child(top)
 
 	var cards := HBoxContainer.new()
@@ -133,7 +161,7 @@ func _rebuild(focus: int) -> void:
 		var lock := ArenaUi.button("Locked" if locked else "Lock", _lock.bind(i), locked)
 		lock.custom_minimum_size.x = CARD.x
 		lock.disabled = _done or shop.offers[i] == ""
-		lock.tooltip_text = "Keep this offer through rerolls and later shops"
+		lock.tooltip_text = "Keep this offer through rerolls and the next shop"
 		locks.add_child(lock)
 		_lock_buttons.append(lock)
 
@@ -155,6 +183,10 @@ func _rebuild(focus: int) -> void:
 	go.disabled = _done
 	go.size_flags_horizontal = SIZE_EXPAND_FILL
 	actions.add_child(go)
+	if not _done and Draft.owned_of_kind(shop.build, "w") != "":
+		actions.add_child(ArenaUi.button("Restore Bonk", rounds.request_shop.bind("restore", -1, Draft.BONK)))
+	if not _done and Draft.owned_of_kind(shop.build, "s") != "":
+		actions.add_child(ArenaUi.button("Restore Hook", rounds.request_shop.bind("restore", -1, Draft.HOOK)))
 	_box.add_child(actions)
 
 	_take_focus(focus)
@@ -181,7 +213,7 @@ func _add_rune_swap(shop: Draft.Shop) -> void:
 			continue
 		var preview := Draft.bought(shop.build, incoming, id)
 		var button := ArenaUi.button("%s\n%s" % [Draft.title(id), _combo_text(preview)], _buy.bind(offer, id))
-		button.tooltip_text = Draft.describe(id)
+		button.tooltip_text = Draft.describe(id) + "\n" + _combo_changes(shop.build, preview)
 		row.add_child(button)
 	_box.add_child(ArenaUi.button("Back", func() -> void:
 		_swap_offer = -1
@@ -190,17 +222,36 @@ func _add_rune_swap(shop: Draft.Shop) -> void:
 func _take_focus(focus: int) -> void:
 	var controls := ArenaUi.focusable(_box)
 	if not controls.is_empty():
-		ArenaUi.defer_focus(controls[clampi(focus, 0, controls.size() - 1)])
+		_focus_after_rebuild.call_deferred(controls[clampi(focus, 0, controls.size() - 1)].get_instance_id())
 
-## The big reward after a fight: three cards, take one.
+func _focus_after_rebuild(id: int) -> void:
+	var target := instance_from_id(id) as Control
+	if is_instance_valid(target) and target.is_inside_tree() and target.is_visible_in_tree():
+		target.grab_focus()
+
+func _combo_changes(before: Dictionary, after: Dictionary) -> String:
+	var old := Draft.rune_progress(before)
+	var next := Draft.rune_progress(after)
+	var changes: PackedStringArray = []
+	for family: String in Draft.COMBOS:
+		var a := int(old.get(family, 0))
+		var b := int(next.get(family, 0))
+		var old_threshold := 4 if a >= 4 else (2 if a >= 2 else 0)
+		var next_threshold := 4 if b >= 4 else (2 if b >= 2 else 0)
+		if old_threshold != next_threshold:
+			changes.append("%s bonus lost" % family if next_threshold == 0 else "%s %d/4 · %s" % [
+				family, next_threshold, Draft.COMBOS[family][next_threshold][0]])
+	return "\n".join(changes)
+
+## A cleared boss entitles the player to one free relic.
 func _add_rewards() -> void:
 	var top := HBoxContainer.new()
-	var boss_reward := Draft.is_boss(rounds.round_no)
-	var note := ArenaUi.label("Choose a relic. Ranks grow on rounds 11–15." if boss_reward else "Pick your reward.", 20, ArenaUi.INK)
+	var note := ArenaUi.label("Choose a relic", 20, ArenaUi.INK)
 	note.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(note)
 	_clock = ArenaUi.label("", 20, ArenaUi.SUN)
 	top.add_child(_clock)
+	top.add_child(ArenaUi.button("Shared pool", _show_pool))
 	_box.add_child(top)
 	var cards := GridContainer.new()
 	cards.columns = 3
@@ -209,33 +260,21 @@ func _add_rewards() -> void:
 	_box.add_child(cards)
 	for i in rounds.shop.rewards.size():
 		cards.add_child(_reward_card(i))
+	cards.add_child(ArenaUi.button("Keep relic" if Draft.owned_of_kind(rounds.shop.build, "r") != "" else "Pass", _ready_up))
 
 func _reward_card(i: int) -> Button:
-	var reward: Dictionary = rounds.shop.rewards[i]
+	var id: String = rounds.shop.rewards[i].id
 	var card := ArenaUi.button("", _take.bind(i))
-	card.disabled = _done
+	card.disabled = _done or not Draft.can_take(rounds.shop.build, id)
+	card.custom_minimum_size = Vector2(236, 172)
 	var text := _card_text(card)
-	if Draft.is_boss(rounds.round_no):
-		card.custom_minimum_size = Vector2(236, 172)
-	var id: String = reward.id
-	if id == "":
-		if reward.gold == 0:
-			text.add_child(_line("Keep your relic", 20, ArenaUi.INK))
-			return card
-		text.add_child(_line("Bounty", 14, ArenaUi.GOLD))
-		text.add_child(_line("%d gold" % reward.gold, 28, ArenaUi.GOLD))
-		return card
-	var level := Draft.level_of(rounds.shop.build, id)
-	var change := "Rank %d > %d" % [level, level + reward.levels] if level > 0 else "free, Rank %d" % reward.levels
-	if Draft.kind(id) != "w":
-		change = "free"
-	if Draft.kind(id) == "r":
-		change = "Rank %d/%d" % [Draft.relic_rank_for_round(rounds.round_no + 1), Draft.RELIC_GROWTH.size()]
-	text.add_child(_line("%s   %s" % [_kind_label(id), change], 14, Draft.color(id)))
-	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
-	_add_skill_preview(text, id)
-	_describe(card, text, id, reward.levels)
+	_line_on_card(text, "Equipped" if card.disabled else "Relic", id)
+	_describe(card, text, id)
 	return card
+
+func _line_on_card(text: VBoxContainer, label: String, id: String) -> void:
+	text.add_child(_line(label, 14, Draft.color(id)))
+	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
 
 func _card(i: int) -> Button:
 	var shop := rounds.shop
@@ -244,18 +283,16 @@ func _card(i: int) -> Button:
 	card.disabled = _done or not shop.can_buy(i)
 	var text := _card_text(card)
 	if id == "":
-		var sold := ArenaUi.heading("SOLD", 24)
+		var sold := ArenaUi.heading("EMPTY", 24)
 		sold.size_flags_vertical = SIZE_EXPAND_FILL
 		sold.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sold.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		text.add_child(sold)
 		return card
-	var level := Draft.level_of(shop.build, id)
-	var change := ""
-	if level > 0:
-		change = "   Copy %d > %d" % [level, level + 1] if Draft.kind(id) == "n" else "   Rank %d > %d" % [level, level + 1]
-	text.add_child(_line(_kind_label(id) + change, 14, Draft.color(id)))
-	text.add_child(_line(Draft.title(id), 20, ArenaUi.INK))
+	var label := _kind_label(id)
+	if not Draft.can_take(shop.build, id):
+		label += " · Equipped limit"
+	_line_on_card(text, label, id)
 	_add_skill_preview(text, id)
 	_describe(card, text, id)
 	text.add_child(_line("%d gold" % Draft.cost(id), 18, ArenaUi.GOLD if shop.gold >= Draft.cost(id) else ArenaUi.DANGER))
@@ -289,34 +326,27 @@ func _card_text(card: Button) -> VBoxContainer:
 	card.add_child(text)
 	return text
 
-func _describe(card: Button, text: VBoxContainer, id: String, ranks := 1) -> void:
+func _describe(card: Button, text: VBoxContainer, id: String) -> void:
 	var about := Draft.describe(id)
-	if Draft.level_of(rounds.shop.build, id) > 0:
-		about = UPGRADE.get(Draft.kind(id), about)
 	var shop := rounds.shop
-	if id == Draft.BONK:
-		about = Draft.bonk_rank_description(Draft.level_of(shop.build, id) + ranks)
 	var old := Draft.replaces(shop.build, id)
-	if Draft.kind(id) == "n":
-		about += "\n" + ("Choose a rune to replace." if old != "" else _combo_text(Draft.bought(shop.build, id)))
+	if Draft.kind(id) == "n" and Draft.can_take(shop.build, id):
+		if old != "":
+			about += "\nChoose a rune to replace."
+		else:
+			var next := Draft.bought(shop.build, id)
+			var changes := _combo_changes(shop.build, next)
+			about += "\n" + (_combo_text(next) if changes.is_empty() else changes)
 		old = ""
-	elif Draft.kind(id) == "r":
-		var rank := Draft.relic_rank_for_round(rounds.round_no + 1)
-		about += "\n" + Draft.relic_rank_text(id, rank)
-		if rank < Draft.RELIC_GROWTH.size():
-			about += "\n" + Draft.relic_rank_text(id, Draft.RELIC_GROWTH.size())
-	elif Draft.kind(id) in ["w", "s", "u"]:
-		about += "\nAutomatic growth through Lv %d. Double gains at Lv 4 and 8." % Draft.GROWTH_CAP
 	if old != "":
-		about = "Swaps out %s.  %s" % [Draft.title(old), about]
-	var rank := Draft.relic_rank_for_round(rounds.round_no + 1)
-	var summary := Draft.relic_card_text(id, rank) if Draft.kind(id) == "r" else about
-	var body := _line(summary, 14, ArenaUi.MUTED)
+		about = "Swaps out %s. %s" % [Draft.title(old), about]
+	var body := _line(about, 14, ArenaUi.MUTED)
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	body.clip_text = true
 	body.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	text.add_child(body)
-	card.tooltip_text = about   # the long skill texts are cut on the card
+	_stock_cards[card] = [id, about]
+	card.tooltip_text = about + "\n" + _stock_text(id)
 
 func _line(content: String, px: int, color: Color) -> Label:
 	var node := ArenaUi.label(content, px, color)

@@ -180,7 +180,7 @@ func _on_body_entered(body: Node) -> void:
 			for e in Spell.foes(source):
 				if e != body and e.global_position.distance_to(global_position) <= FelTrail.BLAST_RADIUS + 14.0:
 					Player.basic_hit = basic
-					e.take_damage(FelTrail.BLAST_DMG, global_position, false, source)
+					Spell.hit(self, e, FelTrail.BLAST_DMG, global_position, false, source)
 					Player.basic_hit = false
 			SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 34.0, FelTrail.BLAST_RADIUS / 110.0).modulate = color
 		if landed and toward != Vector2.ZERO:
@@ -201,7 +201,7 @@ func _on_body_entered(body: Node) -> void:
 
 func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
 	var by: Node = source if is_instance_valid(source) else null   # a creep can die while its arrow flies
-	return body.take_damage(amount, from, silent and from_player, by, "" if from_player else "creep")
+	return Spell.hit(self, body, amount, from, silent and from_player, by, "" if from_player else "creep")
 
 func _finish_impact(_landed: bool) -> void:
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 40.0, impact_scale).modulate = color.lightened(0.25)
@@ -219,6 +219,6 @@ func _burst() -> void:
 		for e in Spell.foes(source):
 			if e.global_position.distance_to(global_position) <= splash + 14.0:
 				Player.basic_hit = basic
-				e.take_damage(damage, global_position, silent, source, FirePx.ORB_IMPACT)   # a lick of flame, not the shared flash
+				Spell.hit(self, e, damage, global_position, silent, source, FirePx.ORB_IMPACT)   # a lick of flame, not the shared flash
 				Player.basic_hit = false
 	queue_free()

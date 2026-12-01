@@ -86,7 +86,7 @@ class Storm extends Node2D:
 			var e := Thunderstorm.pick(global_position, Spell.foes(caster))
 			if e:
 				var n: int = _struck.get(e, 0)
-				e.take_damage(Thunderstorm.strike_damage(dmg, n), e.global_position, true, caster, IMPACT)
+				Spell.hit(self, e, Thunderstorm.strike_damage(dmg, n), e.global_position, true, caster, IMPACT)
 				_struck[e] = n + 1
 				_bolts.append({"at": e.global_position, "age": _age, "seed": randi()})
 				LightningBolt.victim_impact(e)   # the strike is silent (no stagger), so it has no confirmed-hit art: the knot plays here
@@ -209,7 +209,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	s.caster = caster
 	s.dmg = damage
 	s.global_position = caster.global_position
-	caster.get_parent().add_child(s)
+	Spell.spawn(caster, caster.get_parent(), s)
 	if caster.has_method("float_text"):
 		caster.float_text("THUNDERSTORM", ChainLightning.BOLT, 22)
 	return cooldown

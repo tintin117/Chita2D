@@ -76,7 +76,7 @@ func permanent() -> bool:
 	return is_inf(until)
 
 func seconds_left() -> float:
-	return maxf(until - Time.get_ticks_msec() / 1000.0, 0.0)
+	return clampf(until - Time.get_ticks_msec() / 1000.0, 0.0, time)
 
 func aim(caster: Node2D, dir: Vector2) -> Vector2:
 	if _melee:
@@ -94,7 +94,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 			p.radius = 10.0
 			p.life = 0.5
 			p.color = Color(0.55, 0.88, 1.0)
-			scene.add_child(p)
+			Spell.spawn(caster, scene, p)
 		"gatling":
 			var rng: RandomNumberGenerator = caster.get("rng")
 			var dir := aim_dir.rotated(rng.randf_range(-0.09, 0.09))
@@ -104,30 +104,30 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 		"firecracker":
 			var t := _lob_target(caster, aim_pos, 320.0)
 			_lob(scene, from, t, 0.5, Color(1.0, 0.55, 0.3))
-			scene.add_child(Explosion.new().setup(t, 85.0, damage, 0.5, caster))
+			Spell.spawn(caster, scene, Explosion.new().setup(t, 85.0, damage, 0.5, caster))
 		"bomb_launcher":
 			var t := _lob_target(caster, aim_pos, 480.0)
 			_lob(scene, from, t, 0.75, Color(0.2, 0.2, 0.25))
-			scene.add_child(Explosion.new().setup(t, 120.0, damage, 0.75, caster))
+			Spell.spawn(caster, scene, Explosion.new().setup(t, 120.0, damage, 0.75, caster))
 		"boomerang":
 			var b := Boomerang.new().setup(from + aim_dir * 24.0, aim_dir * 760.0, damage, true, caster)
 			b.home = caster
 			b.pierce = 99
 			b.radius = 16.0
-			scene.add_child(b)
+			Spell.spawn(caster, scene, b)
 		"rocket":
 			var r := Rocket.new().setup(from + aim_dir * 30.0, aim_dir * 900.0, damage, true, caster)
 			r.radius = 12.0
 			r.life = 1.0
 			r.silent = true
-			scene.add_child(r)
+			Spell.spawn(caster, scene, r)
 		"meteor":
 			var rng: RandomNumberGenerator = caster.get("rng")
 			var centre := _lob_target(caster, aim_pos, 450.0)
 			for i in 8:
 				var spot := centre if i == 0 else centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(40.0, 280.0)
 				var wait := 0.6 + i * 0.17
-				scene.add_child(Explosion.new().setup(spot, 85.0, damage, wait, caster))
+				Spell.spawn(caster, scene, Explosion.new().setup(spot, 85.0, damage, wait, caster))
 	return cooldown
 
 func _bolt(scene: Node, caster: Node2D, dir: Vector2, speed: float, life: float, radius: float, color: Color) -> void:
@@ -135,7 +135,7 @@ func _bolt(scene: Node, caster: Node2D, dir: Vector2, speed: float, life: float,
 	p.radius = radius
 	p.life = life
 	p.color = color
-	scene.add_child(p)
+	Spell.spawn(caster, scene, p)
 
 ## Where a lobbed shot lands: the aim point, no farther than `reach` from the caster.
 static func _lob_target(caster: Node2D, aim_pos: Vector2, reach: float) -> Vector2:
@@ -237,6 +237,7 @@ class Rocket extends Projectile:
 			return
 		_done = true
 		var boom := Explosion.new().setup(global_position, 150.0, damage, 0.03, source)
+		Spell.inherit_draft_cast(boom, source, self)
 		get_parent().add_child.call_deferred(boom)
 		queue_free()
 

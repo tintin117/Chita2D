@@ -48,7 +48,7 @@ class Orb extends Node2D:
 			if e in _hits or e.global_position.distance_to(global_position) > RADIUS + 14.0:
 				continue
 			_hits.append(e)
-			e.take_damage(dmg, global_position - dir * 10.0, false, caster)
+			Spell.hit(self, e, dmg, global_position - dir * 10.0, false, caster)
 		if _flown >= dist - 0.5:
 			_bang()
 		queue_redraw()
@@ -63,7 +63,7 @@ class Orb extends Node2D:
 			cam.shake(0.3)
 		for e in Spell.foes(caster):
 			if e.global_position.distance_to(global_position) <= WildOrb.BANG_RADIUS + 14.0:
-				e.take_damage(WildOrb.BANG_DMG, global_position, false, caster)
+				Spell.hit(self, e, WildOrb.BANG_DMG, global_position, false, caster)
 
 	func _draw() -> void:
 		if _banged >= 0.0:   # the shock ring of the bang
@@ -95,7 +95,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	o.dist = clampf(caster.global_position.distance_to(aim_pos), MIN, RANGE)
 	o.position = caster.global_position + Vector2(0, -4)
 	o.z_index = 6
-	caster.get_parent().add_child(o)
+	Spell.spawn(caster, caster.get_parent(), o)
 	if caster.has_method("vanish"):
 		caster.vanish(o.dist / SPEED + APPEAR_DELAY + 0.2)   # the orb ends it on landing (end_vanish); this is a safety cap
 	return cooldown

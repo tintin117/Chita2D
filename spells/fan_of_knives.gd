@@ -32,5 +32,5 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 		p.color = COLOR
 		p.trail = 50.0
 		p.slow = SLOW
-		caster.get_tree().current_scene.add_child(p)
+		Spell.spawn(caster, caster.get_tree().current_scene, p)
 	return cooldown

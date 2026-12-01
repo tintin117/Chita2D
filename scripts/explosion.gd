@@ -49,8 +49,8 @@ func _boom() -> void:
 		if n != source and n.global_position.distance_to(global_position) <= radius + 14.0 and not ("down" in n and n.down):
 			var p := n as Player
 			if p == null:
-				n.take_damage(damage, global_position, false, source)
-			elif p.take_damage(damage, global_position, false, source, cause) and shove > 0.0 and p.owns():
+				Spell.hit(self, n, damage, global_position, false, source)
+			elif Spell.hit(self, p, damage, global_position, false, source, cause) and shove > 0.0 and p.owns():
 				var off := p.global_position - global_position
 				var k := clampf(off.length() / radius, 0.0, 1.0)
 				p.knock += (off.normalized() if off.length() > 1.0 else Vector2.RIGHT) * shove * lerpf(1.0, 0.55, k)

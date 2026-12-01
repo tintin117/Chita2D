@@ -33,7 +33,7 @@ class Ring extends Node2D:
 		if _age >= _next:
 			_next += TICK
 			for e in Spell.foes(caster):
-				if BladeRing.in_ring(global_position, e.global_position) and e.take_damage(dmg, e.global_position, true, caster):
+				if BladeRing.in_ring(global_position, e.global_position) and Spell.hit(self, e, dmg, e.global_position, true, caster):
 					if e.has_method("apply_slow"):
 						e.apply_slow(SLOW.x, SLOW.y)
 		queue_redraw()
@@ -72,5 +72,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var r := Ring.new()
 	r.caster = caster
 	r.dmg = damage
-	caster.get_parent().add_child(r)
+	Spell.spawn(caster, caster.get_parent(), r)
 	return cooldown

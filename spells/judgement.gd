@@ -108,7 +108,7 @@ class Slam extends Node2D:
 			return
 		Sfx.play("slam", global_position, 0.0, 0.8)
 		for e in Judgement.caught(global_position, Spell.foes(caster)):
-			if not e.take_damage(dmg, global_position, false, caster, KnightFx.SLAM):
+			if not Spell.hit(self, e, dmg, global_position, false, caster, KnightFx.SLAM):
 				continue   # dodged (dash / phase): no stun, no shove
 			Spell.stun(e, STUN)
 			var out: Vector2 = e.global_position - global_position
@@ -176,7 +176,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var s := Slam.new()
 	s.caster = caster
 	s.dmg = damage
-	caster.get_parent().add_child(s)
+	Spell.spawn(caster, caster.get_parent(), s)
 	s.global_position = to
 	if caster is Player and caster.hero and caster.hero.id == "knight":
 		caster._judgement_art = s

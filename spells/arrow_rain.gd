@@ -56,7 +56,7 @@ class Storm extends Node2D:
 		if not is_instance_valid(caster) or caster.down:
 			return
 		for e in ArrowRain.caught(global_position, Spell.foes(caster)):
-			if e.take_damage(dmg, global_position, true, caster) and e.has_method("apply_slow"):
+			if Spell.hit(self, e, dmg, global_position, true, caster) and e.has_method("apply_slow"):
 				e.apply_slow(SLOW, VOLLEY + 0.15)
 
 	func _draw() -> void:
@@ -92,5 +92,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	s.duration = duration
 	s.position = spot(caster.global_position, aim_pos)
 	s.z_index = 4
-	caster.get_parent().add_child(s)
+	Spell.spawn(caster, caster.get_parent(), s)
 	return cooldown

@@ -55,7 +55,7 @@ class Zone extends Node2D:
 				if e.has_method("apply_slow") and (e.owns() if e.has_method("owns") else false):
 					e.apply_slow(SLOW, 0.25)
 				if tick:
-					e.take_damage(tick_damage, global_position, true, caster, FirePx.FIELD_IMPACT)
+					Spell.hit(self, e, tick_damage, global_position, true, caster, FirePx.FIELD_IMPACT)
 		if _age >= DELAY + LINGER:
 			queue_free()
 		var d := int(_age * FirePx.STEP)
@@ -78,7 +78,7 @@ class Zone extends Node2D:
 		if cam:
 			cam.shake(0.25, global_position)
 		for e in inside():
-			if e.take_damage(dmg, global_position, false, caster, FirePx.ORB_IMPACT) and e.has_method("apply_slow"):
+			if Spell.hit(self, e, dmg, global_position, false, caster, FirePx.ORB_IMPACT) and e.has_method("apply_slow"):
 				e.apply_slow(BURST_SLOW[0], BURST_SLOW[1])   # every peer may call it; only the victim's own peer moves it
 
 	## Looks (visual only; reference: Path of Exile 2's ignited ground): one pixelfx sheet for the whole field, in step
@@ -114,5 +114,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	z.tint = tint
 	z.position = caster.global_position + (aim_pos - caster.global_position).limit_length(cast_range)
 	z.z_index = -1
-	caster.get_tree().current_scene.add_child(z)
+	Spell.spawn(caster, caster.get_tree().current_scene, z)
 	return cooldown

@@ -65,7 +65,7 @@ class Crack extends Node2D:
 			var to_line := -side_axis * signf(side) if absf(side) > 1.0 else Vector2.ZERO
 			var mhp: int = e.max_hp if "max_hp" in e else 100
 			var dmg := maxi(roundi(mhp * FaultLine.MAX_HP_SHARE), FaultLine.MIN_DMG)
-			if e.take_damage(dmg, e.global_position - to_line * 12.0, false, caster):
+			if Spell.hit(self, e, dmg, e.global_position - to_line * 12.0, false, caster):
 				if to_line != Vector2.ZERO:
 					Spell.shove(e, to_line * sqrt(2.0 * Player.KNOCK_DECEL * absf(side)))
 				if e.has_method("apply_slow"):
@@ -129,7 +129,7 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	c.dir = aim_dir.normalized() if aim_dir != Vector2.ZERO else Vector2.RIGHT
 	c.position = caster.global_position + Vector2(0, 10)
 	c.z_index = 2
-	caster.get_parent().add_child(c)
+	Spell.spawn(caster, caster.get_parent(), c)
 	if caster.has_method("root"):
 		caster.root(grow_time())   # he plants his feet while the crack runs
 	return cooldown

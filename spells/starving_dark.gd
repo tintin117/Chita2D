@@ -42,7 +42,7 @@ class Dark extends Node2D:
 				if e.has_method("apply_slow"):
 					e.apply_slow(SLOW, REFRESH)
 				if bite:
-					e.take_damage(DMG, global_position, true, caster)
+					Spell.hit(self, e, DMG, global_position, true, caster)
 		queue_redraw()
 
 	func bot_avoid(pos: Vector2) -> Vector2:
@@ -78,5 +78,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var d := Dark.new()
 	d.caster = caster
 	d.position = spot(caster.global_position, aim_pos)
-	caster.get_parent().add_child(d)
+	Spell.spawn(caster, caster.get_parent(), d)
 	return cooldown

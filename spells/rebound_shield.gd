@@ -100,7 +100,7 @@ class Disc extends Node2D:
 	func _strike(e: Node2D) -> void:
 		_hits.append(e)
 		var k: float = ReboundShield.FALLOFF[mini(_hits.size() - 1, ReboundShield.FALLOFF.size() - 1)]
-		var landed: bool = e.take_damage(maxi(roundi(dmg * k), 1), global_position - dir * 10.0, false, caster, KnightFx.SHIELD)
+		var landed: bool = Spell.hit(self, e, maxi(roundi(dmg * k), 1), global_position - dir * 10.0, false, caster, KnightFx.SHIELD)
 		if landed and _hits.size() == 1 and e.has_method("apply_slow"):
 			e.apply_slow(ReboundShield.SLOW[0], ReboundShield.SLOW[1])
 		Sfx.play("hit", global_position, -4.0, 1.4 + 0.15 * _hits.size())   # a rising "ting" per bounce
@@ -158,6 +158,6 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	disc.dmg = damage
 	disc.target = lock if is_instance_valid(lock) else null
 	disc.release_at = KnightFx.shield_point(caster, true)
-	caster.get_parent().add_child(disc)
+	Spell.spawn(caster, caster.get_parent(), disc)
 	disc.global_position = caster.global_position + Vector2(0, -6) + d * 26.0
 	return cooldown

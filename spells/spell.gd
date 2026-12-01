@@ -53,6 +53,39 @@ var power := 1.0  ## 0..1 charge of a hold-and-release cast (1 for every other s
 
 var lock: Node2D  ## the foe this one cast is locked onto (see target()); set by the Player around cast(), null otherwise
 
+## Delayed effects and sibling projectiles share the same context for the lifetime of one cast.
+static func inherit_draft_cast(effect: Node, caster: Node, source: Node = null) -> void:
+	var context: Dictionary = source.get_meta(&"draft_cast", {}) if source != null else {}
+	if context.is_empty() and caster is Player:
+		context = caster.draft_cast
+	if not context.is_empty():
+		effect.set_meta(&"draft_cast", context)
+
+static func spawn(caster: Node, parent: Node, effect: Node) -> void:
+	inherit_draft_cast(effect, caster)
+	parent.add_child(effect)
+
+static func hit(effect: Object, target: Node, amount: int, at: Vector2, silent: bool, caster: Node,
+		cause := "", impact := 0.0, context := {}) -> bool:
+	if context.is_empty():
+		context = effect.get_meta(&"draft_cast", {})
+		if context.is_empty() and effect is Spell and caster is Player:
+			context = caster.draft_cast
+	if target is Player or target is Enemy:
+		return target.take_damage(amount, at, silent, caster, cause, impact, context)
+	return target.take_damage(amount, at, silent, caster, cause, impact)
+
+## Called by the authority after avoidance. Each target can consume the cast's flat bonus once.
+static func draft_bonus(context: Dictionary, target: Node) -> int:
+	if context.get("bonus", 0) == 0:
+		return 0
+	var id := target.get_instance_id()
+	var hits: Dictionary = context.targets
+	if hits.has(id):
+		return 0
+	hits[id] = true
+	return context.bonus
+
 ## Lock-on: the foe a cast aimed at `aim_pos` / `dir` should go for, or null for a free-aimed cast. Asked once by the
 ## caster's owner; the answer travels with the cast and reaches cast() as `lock` on every peer.
 func target(_caster: Node2D, _aim_pos: Vector2, _dir: Vector2) -> Node2D:
