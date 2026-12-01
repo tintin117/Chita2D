@@ -1,6 +1,6 @@
 class_name DropArrows extends Control
 ## HUD overlay: a screen-edge arrow for every arena drop outside the view (nearest and highest tier first, capped),
-## plus a small pointer around the local player toward the nearest Rare+ drop. Reads the "pvp_pickups" group and
+## plus a pointer around the local player toward the nearest Rare+ drop or Draft item. Reads the "pvp_pickups" group and
 ## the viewport's canvas transform, so it follows whatever camera the viewport has (online, solo bots or a split viewport).
 
 const MAX_ARROWS := 5
@@ -15,6 +15,7 @@ var _t := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -45,26 +46,27 @@ func _draw() -> void:
 	var xf := get_viewport().get_canvas_transform()
 	var origin: Vector2 = player.global_position if is_instance_valid(player) else (xf.affine_inverse() * (view / 2.0))
 	var off: Array = []
-	var nearest_rare := {}
+	var nearest := {}
 	for n in get_tree().get_nodes_in_group("pvp_pickups"):
 		var pk := n as PvpPickup
-		if pk == null:
+		if pk == null or pk.is_queued_for_deletion():
 			continue
 		var tier := PvpPickup.tier_of(pk.kind)
 		var dist := origin.distance_to(pk.global_position)
 		var edge := clamp_to_edge(xf * pk.global_position, view, EDGE)
-		if tier >= PvpPickup.Tier.RARE and dist > NEAR_POINTER_MIN and (nearest_rare.is_empty() or dist < nearest_rare.dist):
-			nearest_rare = {"dist": dist, "pk": pk}
+		var has_pointer := tier >= PvpPickup.Tier.RARE or PvpPickup.DRAFT_ITEMS.has(pk.kind)
+		if has_pointer and dist > NEAR_POINTER_MIN and (nearest.is_empty() or dist < nearest.dist):
+			nearest = {"dist": dist, "pk": pk}
 		if not edge.inside:
-			off.append({"dist": dist, "tier": tier, "kind": pk.kind, "edge": edge})
+			off.append({"dist": dist, "tier": tier, "kind": pk.kind, "edge": edge, "icon": pk.item_icon})
 	for e: Dictionary in rank(off, MAX_ARROWS):
 		_draw_arrow(e)
-	if not nearest_rare.is_empty() and is_instance_valid(player):
-		_draw_pointer(xf * player.global_position, (nearest_rare.pk.global_position - player.global_position).normalized(), nearest_rare.pk.kind)
+	if not nearest.is_empty() and is_instance_valid(player):
+		_draw_pointer(xf * player.global_position, (nearest.pk.global_position - player.global_position).normalized(), nearest.pk.kind)
 
 func _draw_arrow(e: Dictionary) -> void:
 	var tier: int = e.tier
-	var col: Color = PvpPickup.TIER_COLORS[tier]
+	var col := _arrow_color(e.kind, tier)
 	var dir: Vector2 = e.edge.dir
 	var pos: Vector2 = e.edge.pos
 	if absf(pos.x - size.x / 2.0) < 190.0:
@@ -81,17 +83,24 @@ func _draw_arrow(e: Dictionary) -> void:
 		draw_colored_polygon(pts, Color(col, 0.75 + 0.25 * pulse))
 		draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.85), 2.0)
 	var font := ArenaUi.BODY
-	var txt := "%s %dm" % [PvpPickup.ICONS[e.kind], int(float(e.dist) / METRE)]
+	var txt := "%s %dm" % [PvpPickup.ICONS[PvpPickup.effect_of(e.kind)], int(float(e.dist) / METRE)]
 	var tpos := pos - dir * (s * 1.6 + 6.0 + tier * s * 0.75)
 	tpos.x = clampf(tpos.x - 40.0, 4.0, size.x - 84.0)
 	tpos.y = clampf(tpos.y + 6.0, 18.0, size.y - 6.0)
+	var icon: Texture2D = e.icon
+	if icon:
+		draw_texture_rect(icon, Rect2(tpos + Vector2(6, -20), Vector2(26, 26)), false)
+		txt = "      %dm" % int(float(e.dist) / METRE)
 	draw_string_outline(font, tpos, txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 16, 5, Color.BLACK)
 	draw_string(font, tpos, txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 16, col)
 
-## Small chevron on a ring around the player toward the nearest Rare+ drop.
+func _arrow_color(kind: String, tier: int) -> Color:
+	return PvpPickup.COLORS[PvpPickup.effect_of(kind)] if PvpPickup.DRAFT_ITEMS.has(kind) else PvpPickup.TIER_COLORS[tier]
+
+## Small chevron on a ring around the player toward the nearest significant drop.
 func _draw_pointer(at: Vector2, dir: Vector2, k: String) -> void:
 	var tier := PvpPickup.tier_of(k)
-	var col: Color = PvpPickup.TIER_COLORS[tier]
+	var col := _arrow_color(k, tier)
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	var r := 70.0 + pulse * 4.0
 	var side := dir.orthogonal()

@@ -65,6 +65,12 @@ class Board extends Control:
 		var buffs: PackedStringArray = []
 		if arena._rounds and arena._rounds.alive(Net.local_id()):
 			buffs.append("%d gold" % arena._rounds.shop.gold)
+			if not me.down and me.draft_rune_status.poison_ticks > 0:
+				buffs.append("Poison %ds" % me.draft_rune_status.poison_ticks)
+			if not me.down and me.draft_rune_status.chill_left > 0.0:
+				buffs.append("Chilled %ds" % ceili(me.draft_rune_status.chill_left))
+			if not me.down and me.burn > 0:
+				buffs.append("Burn ×%d" % me.burn)
 		for kind in Player.TIMED_BUFFS:
 			if me.buffed(kind):
 				var label: String = PvpPickup.LABELS[kind]

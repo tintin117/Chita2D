@@ -7,11 +7,13 @@ const RANGE := 460.0
 const RADIUS := 26.0
 const STUN := 0.7
 const STOP := 70.0   ## the victim ends up about this far in front of you
+var cast_range := RANGE
 
 class Chain extends Node2D:
 	var caster: Node2D
 	var dir := Vector2.RIGHT
 	var dmg := 6
+	var cast_range := RANGE
 	var _len := 0.0
 
 	func _physics_process(delta: float) -> void:
@@ -19,8 +21,8 @@ class Chain extends Node2D:
 			queue_free()
 			return
 		position = caster.global_position + Vector2(0, 8)
-		var step := SPEED * delta
-		if _len >= RANGE or Spell.solid_ahead(caster, position + dir * _len, dir, step):
+		var step := minf(SPEED * delta, cast_range - _len)
+		if step <= 0.0 or Spell.solid_ahead(caster, position + dir * _len, dir, step):
 			queue_free()
 			return
 		_len += step
@@ -51,13 +53,14 @@ func _init() -> void:
 	cast_pitch = 1.0   # a chain, not a dash
 
 func aim(caster: Node2D, dir: Vector2) -> Vector2:
-	return Spell.assist_dir(caster, dir, 0.3, RANGE, 0.0 if caster.get("ai") else SPEED)
+	return Spell.assist_dir(caster, dir, 0.3, cast_range, 0.0 if caster.get("ai") else SPEED)
 
 func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var c := Chain.new()
 	c.caster = caster
 	c.dir = aim_dir.normalized()
 	c.dmg = damage
+	c.cast_range = cast_range
 	c.z_index = 5
 	c.position = caster.global_position + Vector2(0, 8)
 	caster.get_tree().current_scene.add_child(c)

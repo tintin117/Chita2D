@@ -39,6 +39,7 @@ var _running := false
 var _over := false
 var _winner := 0
 var _banner: Label
+var _banner_fade: Tween
 var _board: MatchHud.Board
 var _feed: MatchHud.KillFeed
 var _match_menu: MatchOverlay
@@ -195,11 +196,13 @@ func _ready() -> void:
 		_raid = ExtractionDay.new() if daytime else Extraction.new()
 		_raid.name = "Day" if daytime else "Night"   # fixed: RPC paths must match on every peer
 		_raid.arena = self
-	_map = WorldMap.new() if _raid else Arenas.create(Net.arena)   # the lobby's pick (docs/iso_level_editing.md)
+	_map = WorldMap.new() if _raid or rounds else Arenas.create(Net.arena)
 	_map.name = "Arena"   # fixed names: RPC and replication paths must match on every peer
 	add_child(_map)
 	if _raid:
 		_raid.build(_map)   # its own maps and teams: the lobby's arena and team mode do not apply
+	elif rounds:
+		_map.generate_draft_arena(Arenas.DRAFT[0])
 	else:
 		_map.generate_arena()
 	_tdm = Net.is_team_mode() and _raid == null
@@ -339,7 +342,7 @@ func _on_go() -> void:
 			_raid.start()
 	elif _rounds:
 		if multiplayer.is_server():
-			_rounds.start_next()
+			_rounds.begin()
 	elif _cm:
 		_say("FIGHT!   the crown drops in %d s" % int(_cfg.crown_delay), 1.6)
 		if multiplayer.is_server():
@@ -512,7 +515,7 @@ func _process(delta: float) -> void:
 				var carrier: Player = _players[id]
 				if carrier.has_bomb and carrier.bomb_left <= 0.0:
 					_net_bomb_boom.rpc(id)
-			if _drops_open:
+			if _drops_open and (_rounds == null or _rounds.phase == DraftRounds.Phase.FIGHT):
 				_pickup_timer -= delta
 				if _pickup_timer <= 0.0:
 					_pickup_timer = _cfg.pickup_every
@@ -552,6 +555,10 @@ func _host_drop() -> void:
 	var taken: Array[Vector2] = []
 	for pk: PvpPickup in _pickups.values():
 		taken.append(pk.position)
+	if _rounds:
+		var item: String = PvpPickup.DRAFT_ITEMS.keys().pick_random()
+		_net_spawn_pickup.rpc(_next_pickup, item, pick_pickup_pos(_map, taken, _cfg.spawn_clear, _cfg.apart))
+		return
 	var kind: String
 	var pos: Vector2
 	var cu := catchup(_living_kills())
@@ -652,6 +659,10 @@ func _net_spawn_pickup(id: int, kind: String, pos: Vector2) -> void:
 	_map.add_child(pk)
 	_pickups[id] = pk
 	_next_pickup = maxi(_next_pickup, id + 1)
+	if PvpPickup.DRAFT_ITEMS.has(kind):
+		_say("ITEM DROP!  %s" % PvpPickup.DRAFT_ITEMS[kind].name, 2.2)
+		Sfx.play("respawn", Vector2.INF, -6.0)
+		return
 	if PvpPickup.tier_of(kind) == PvpPickup.Tier.EPIC:
 		_say("EPIC DROP!  %s" % PvpPickup.LABELS[kind], 2.2)
 	else:
@@ -681,6 +692,8 @@ func _claim(id: int, taker: int) -> void:
 	if outcome == "mystery":
 		outcome = PvpPickup.mystery_outcome(randf(), _fs)   # the host rolls it so every peer sees the same result
 	var p: Player = _players.get(taker)
+	if _rounds and (_rounds.phase != DraftRounds.Phase.FIGHT or p == null or p.down or not _rounds.alive(taker)):
+		return
 	if outcome == "bomb" and (p == null or p.has_bomb):
 		outcome = "damage"   # one potato per player
 	_net_take.rpc(id, taker, outcome)
@@ -869,9 +882,12 @@ func _continue_from_results() -> void:
 		Net.back_to_lobby()
 
 func _say(text: String, seconds: float) -> void:
+	if _banner_fade:
+		_banner_fade.kill()
 	_banner.text = text
 	_banner.modulate.a = 1.0
-	create_tween().tween_property(_banner, "modulate:a", 0.0, 0.5).set_delay(seconds)
+	_banner_fade = create_tween()
+	_banner_fade.tween_property(_banner, "modulate:a", 0.0, 0.5).set_delay(seconds)
 
 ## Bottom-right radar of the whole plateau: cover, pickups, living enemies (red) and you (white ring).
 class Radar extends Control:
@@ -885,6 +901,10 @@ class Radar extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(_delta: float) -> void:
+		if arena._rounds:
+			var half: Vector2 = arena._map.draft_half
+			_scale = WIDTH / (half.x * 2.0 * WorldMap.TILE)
+			size = Vector2(WIDTH, half.y * 2.0 * WorldMap.TILE * _scale)
 		position = get_viewport_rect().size - size - Vector2(MARGIN, MARGIN)
 		visible = not (arena._rounds and arena._rounds.in_yards())   # Draft creep yards are off the arena
 		queue_redraw()
@@ -909,7 +929,8 @@ class Radar extends Control:
 			draw_circle(_to_radar(c), 2.5, Color(0.55, 0.55, 0.5))
 		for pk: PvpPickup in arena._pickups.values():
 			var p := _to_radar(pk.position)
-			var col: Color = PvpPickup.COLORS[pk.kind]
+			var effect := PvpPickup.effect_of(pk.kind)
+			var col: Color = PvpPickup.COLORS[effect]
 			var tier := PvpPickup.tier_of(pk.kind)
 			var r := 5.0 + tier * 2.5   # bigger = rarer; epics also get a gold ring
 			var pts := PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)])

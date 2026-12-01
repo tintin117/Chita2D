@@ -8,6 +8,13 @@ class_name PvpPickup extends Area2D
 signal touched(id: int, peer: int)
 
 const KINDS := ["heal", "speed", "shield", "ult", "reset", "warcry"]   ## the Classic / Crown table
+const DRAFT_ITEMS := {
+	"guard_bracer": {"name": "Guard Bracer", "bonus": "25 shield", "effect": "shield", "icon": 0},
+	"trail_boot": {"name": "Trail Boot", "bonus": "Faster for 8s", "effect": "speed", "icon": 1},
+	"heart_pendant": {"name": "Heart Pendant", "bonus": "Heal 30% HP", "effect": "heal", "icon": 2},
+	"blue_hourglass": {"name": "Blue Hourglass", "bonus": "Refresh cooldowns", "effect": "reset", "icon": 3},
+}
+const DRAFT_ITEM_ART := "res://assets/ui/draft_items.png"
 const WEIGHTS := {"heal": 3.0, "speed": 4.0, "shield": 5.0, "ult": 5.0, "reset": 3.0, "warcry": 1.0}   ## how often the host spawns each kind (epics ~5%)
 const SHIELD_HP := 25          ## shield drop: damage absorbed
 const ULT_SPARK := 0.5         ## ult drop: share of the ult cost granted
@@ -91,6 +98,9 @@ const FALL_HEIGHT := 600.0
 static func tier_of(k: String) -> int:
 	return KIND_TIER.get(k, Tier.COMMON)
 
+static func effect_of(k: String) -> String:
+	return DRAFT_ITEMS.get(k, {}).get("effect", k)
+
 static func tier_color(k: String) -> Color:
 	return TIER_COLORS[tier_of(k)]
 
@@ -154,12 +164,23 @@ var _landed := false
 var _tier := Tier.COMMON
 var _look: Dictionary
 var _claim_wait := 0.0
+var item_icon: AtlasTexture
 
 func _ready() -> void:
 	z_index = 5  # beam and icon stay readable over trees
 	add_to_group("pvp_pickups")
 	_tier = tier_of(kind)
 	_look = TIER_LOOK[_tier]
+	if DRAFT_ITEMS.has(kind):
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if ResourceLoader.exists(DRAFT_ITEM_ART, "Texture2D"):
+			var atlas := load(DRAFT_ITEM_ART) as Texture2D
+			var cell := atlas.get_size() / 2.0
+			var index: int = DRAFT_ITEMS[kind].icon
+			item_icon = AtlasTexture.new()
+			item_icon.atlas = atlas
+			item_icon.region = Rect2(Vector2(index % 2, index / 2) * cell, cell)
+			item_icon.filter_clip = true
 	life_left = life
 	collision_layer = 0
 	collision_mask = 2
@@ -263,7 +284,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c: Color = TIER_COLORS[_tier]
-	var kc: Color = COLORS[kind]
+	var item: Dictionary = DRAFT_ITEMS.get(kind, {})
+	var effect := effect_of(kind)
+	var kc: Color = COLORS[effect]
 	var pulse := 0.5 + 0.5 * sin(_t)
 	var fall := clampf(1.0 - _age / FALL_TIME, 0.0, 1.0)
 	var look_r: float = _look.radius
@@ -321,10 +344,16 @@ func _draw() -> void:
 		draw_colored_polygon(inner, kc)
 		draw_polyline(inner + PackedVector2Array([inner[0]]), c, 2.5)
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(-20, y + 6), ICONS[kind], HORIZONTAL_ALIGNMENT_CENTER, 40, 18, Color.BLACK)
+	if item_icon:
+		draw_texture_rect(item_icon, Rect2(ctr - Vector2(23, 23), Vector2(46, 46)), false)
+	else:
+		draw_string(font, Vector2(-20, y + 6), ICONS[effect], HORIZONTAL_ALIGNMENT_CENTER, 40, 18, Color.BLACK)
 	var label_size := 16 + _tier * 2
-	draw_string_outline(font, Vector2(-80, y - look_r - 12), LABELS[kind], HORIZONTAL_ALIGNMENT_CENTER, 160, label_size, 4, Color.BLACK)
-	draw_string(font, Vector2(-80, y - look_r - 12), LABELS[kind], HORIZONTAL_ALIGNMENT_CENTER, 160, label_size, Color.WHITE)
+	var label: String = item.get("name", LABELS[effect])
+	if not item.is_empty():
+		label += " · " + str(item.bonus)
+	draw_string_outline(font, Vector2(-150, y - look_r - 12), label, HORIZONTAL_ALIGNMENT_CENTER, 300, label_size, 4, Color.BLACK)
+	draw_string(font, Vector2(-150, y - look_r - 12), label, HORIZONTAL_ALIGNMENT_CENTER, 300, label_size, Color.WHITE)
 
 ## Regular n-gon (diamond for 4); `star` alternates the radius for a spiky epic badge.
 func _poly(ctr: Vector2, r: float, n: int, star: bool) -> PackedVector2Array:

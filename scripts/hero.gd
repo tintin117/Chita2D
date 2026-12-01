@@ -284,6 +284,10 @@ static func bonker() -> Hero:
 ## The hero a signature skill or ult belongs to (its text, cooldown, ult cost and icon), or null. Skills borrowed by the
 ## Bonker (drops, Draft Rounds) read them from here.
 static func owner_of(skill_id: String) -> Hero:
+	if skill_id in ["strike_bolt", "storm_bolt"]:
+		skill_id = "lightning_bolt"
+	elif EmberField.VARIANTS.has(skill_id):
+		skill_id = "ember_field"
 	var heroes: Array[Hero] = all().duplicate()
 	heroes.append_array([secret(), six_seven(), bonker()])
 	for h in heroes:
@@ -368,12 +372,15 @@ func make_basic() -> Spell:
 	return s
 
 static func make_skill(skill_id: String) -> Spell:
+	if DraftMove.DEFS.has(skill_id):
+		return DraftMove.new(skill_id)
 	match skill_id:
 		"shield_charge": return ShieldCharge.new()
 		"shadow_step": return ShadowStep.new()   # the old Rogue RMB (blink behind + stun); kept for A/B, no hero uses it now
 		"shadow_rush": return ShadowRush.new()
 		"judgement": return Judgement.new()
 		"meteor": return Meteor.new()
+		"meteor_storm": return Meteor.new(true)
 		"purification": return Purification.new()
 		"guardian_angel": return GuardianAngel.new()
 		"riposte": return Riposte.new()
@@ -386,6 +393,8 @@ static func make_skill(skill_id: String) -> Spell:
 		"stifling_dagger": return StiflingDagger.new()
 		"blade_wall": return BladeWall.new()
 		"lightning_bolt": return LightningBolt.new()
+		"strike_bolt", "storm_bolt": return LightningBolt.new(skill_id)
+		"cinder_burst", "wildfire": return EmberField.new(skill_id)
 		"shackleshot": return Shackleshot.new()   # Ranger ult before Focus Fire; kept for A/B
 		"dagger_throw": return DaggerThrow.new()
 		"fan_of_knives": return FanOfKnives.new()

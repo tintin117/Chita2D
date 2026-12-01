@@ -22,6 +22,15 @@ const LIST := [
 		"blurb": "Fight across ruined stone terraces or circle through the pines."},
 ]
 
+const DRAFT := [
+	{"name": "Twin Stones", "half": Vector2(12, 8.5), "cover": [Vector2(-210, 0), Vector2(210, 0)]},
+	{"name": "Cross Court", "half": Vector2(11, 9), "cover": [Vector2(-165, -110), Vector2(165, -110), Vector2(-165, 110), Vector2(165, 110)]},
+	{"name": "Long Clearing", "half": Vector2(13, 7.5), "cover": [Vector2(-320, -120), Vector2(320, 120), Vector2(-105, 130), Vector2(105, -130)]},
+]
+
+static func draft_name(index: int) -> String:
+	return DRAFT[index].name
+
 static func info(index: int) -> Dictionary:
 	return LIST[clampi(index, 0, LIST.size() - 1)]
 

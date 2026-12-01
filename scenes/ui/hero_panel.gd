@@ -41,7 +41,7 @@ func column_at(at: Vector2) -> int:
 			return c
 	return -1
 
-## Hovering a skill tile (or the portrait) opens its details above the panel, centred on it and kept on screen (Godot's
+## Hovering a skill tile, build chip or portrait opens its details above the panel, centred on it and kept on screen (Godot's
 ## own tooltip opens at the cursor and runs off the bottom of the screen).
 func _draw_tooltip() -> void:
 	var at := get_local_mouse_position()
@@ -53,15 +53,35 @@ func _draw_tooltip() -> void:
 		centre = column_rect(c).get_center().x
 	elif PORTRAIT.has_point(at - PAD):
 		text = "%s\n%d / %d HP" % [player.hero.display_name, player.hp, player.max_hp]
+		if GameMode.is_rounds(Net.mode):
+			text += "\nCrit chance %.0f%%  ·  Crit damage %.0f%%\nEvasion %.0f%%  ·  Move speed bonus %.0f%%" % [
+				player.draft_crit_chance * 100.0, player.draft_crit_damage * 100.0, player.draft_evasion * 100.0,
+				player.draft_movement_bonus() * 100.0]
 		centre = PORTRAIT.get_center().x
-	else:
+	elif GameMode.is_rounds(Net.mode):
+		var runes := Draft.runes(player.build)
+		for i in Draft.MAX_RUNES + 1:
+			var chip := _build_chip_rect(i)
+			if chip.has_point(at - PAD) and (i < runes.size() or i == Draft.MAX_RUNES):
+				var id: String = player.draft_relic if i == Draft.MAX_RUNES else runes[i]
+				if id == "":
+					text = "Relic\nDefeat your personal boss on round 10, 20, and every tenth round."
+				else:
+					text = "%s\n%s" % [Draft.title(id), Draft.describe(id)]
+					if i == Draft.MAX_RUNES:
+						text += "\n" + Draft.relic_rank_text(id, player.draft_relic_rank)
+						if id == Draft.ECHO_SPUR and player.draft_echo_ready():
+							text += "\nReady for RMB"
+				centre = chip.get_center().x
+				break
+	if text == "":
 		return
 	var f := ArenaUi.BODY
 	var width := TIP_WIDTH - 40.0
 	var body := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, 16)
 	var x := clampf(PAD.x + centre - TIP_WIDTH / 2.0, 8.0 - position.x, get_viewport_rect().size.x - position.x - TIP_WIDTH - 8.0)
 	var height := maxf(body.y + 32.0, 64.0)   # the ornate frame needs 64
-	var lift := CHIP + 10.0 if not player.build.is_empty() else 6.0
+	var lift := CHIP + 47.0 if GameMode.is_rounds(Net.mode) else 6.0
 	var box := Rect2(roundf(x), -height - lift, TIP_WIDTH, height)
 	ArenaUi.panel(self, box)
 	draw_multiline_string(f, box.position + Vector2(20, 16 + f.get_ascent(16)), text, HORIZONTAL_ALIGNMENT_LEFT, width, 16, -1, ArenaUi.INK)
@@ -69,16 +89,39 @@ func _draw_tooltip() -> void:
 ## Key, name and text of a column from columns(); a held weapon replaces the skill it covers.
 func skill_detail(column: Variant) -> String:
 	var slot: int = 2 if column is String else (3 if column == Player.ULT_SLOT else column)
+	if slot == 2 and GameMode.is_rounds(Net.mode):
+		var passive := Draft.owned_of_kind(player.build, "p")
+		if passive == "":
+			return "Passive\nPick a passive from the Draft shop."
+		return "Passive / %s\n%s" % [Draft.title(passive), Draft.describe(passive)]
 	var key := ArenaUi.skill_key(slot, 0 if player.online else player.player_index)
 	if slot < 2 and player.weapon_active(slot):
 		var w: FsWeapon = player.weapons[slot]
 		if w.permanent():
-			return "%s  /  %s\nYour weapon: %d damage." % [key, w.display_name, w.damage]
+			var weapon_id := Draft.owned_of_kind(player.build, "w")
+			var detail := "%s  /  %s\n%d damage · %.2fs cooldown" % [key, w.display_name, w.damage,
+				w.cooldown * player.cooldown_mult * player.draft_slot_cooldown(0)]
+			return detail + "\n" + Draft.growth_text(weapon_id) if Draft.has_catalogue_weapon(weapon_id) else detail
 		return "%s  /  %s\nHeld weapon: %d uses left, %d s." % [key, w.display_name, w.uses, ceili(w.seconds_left())]
 	var info := ArenaUi.skill_info(player.hero, slot)
 	var text := "%s  /  %s\n%s" % [key, info[0], info[1]]
 	if slot == 1 and player.spells.size() > 1:
 		text = "%s  /  %s\n%s\nCooldown: %.1f s" % [key, player.spells[1].display_name, info[1], player.spells[1].cooldown]
+	if GameMode.is_rounds(Net.mode):
+		var draft_id := "s:" + player.hero.rmb_skill if slot == 1 else Draft.owned_of_kind(player.build, "u") if slot == 3 else ""
+		if slot == 0:
+			draft_id = Draft.owned_of_kind(player.build, "w")
+			if draft_id.is_empty():
+				draft_id = Draft.BONK
+			text += "\nRank %d · %d damage · %.2fs cooldown" % [Draft.level_of(player.build, draft_id), player.spells[0].damage, player.spells[0].cooldown]
+		if slot == 3 and draft_id != "":
+			var ult := player.spell_in(Player.ULT_SLOT)
+			if ult is Meteor:
+				text += "\n" + Draft.meteor_preview(ult, player.hero.ult_cost, ult.cooldown)
+			else:
+				text += "\n%d charge required" % ceili(player.hero.ult_cost)
+		if draft_id != "":
+			text += "\n%s (through Lv %d)" % [Draft.growth_text(draft_id), Draft.GROWTH_CAP]
 	return text
 
 ## A skill tile's box, in content coordinates (PAD inside the panel). Tiles sit on a shared baseline.
@@ -154,19 +197,52 @@ func _draw_progression() -> void:
 	if player.prog.skill_points > 0:
 		_text(Vector2(64, -12), "Skill points: %d  [Tab]" % player.prog.skill_points, 14, ArenaUi.MOSS)
 
-## Draft Rounds: everything bought, as small chips above the bar (initials, with the level in gold).
+## Draft Rounds: rune and relic equipment sit above the combat kit.
 func _draw_build() -> void:
-	var x := 0.0
-	for id: String in player.build:
-		var r := Rect2(x, -CHIP - PAD.y - 2.0, CHIP, CHIP)
-		var color := Draft.color(id)
+	if not GameMode.is_rounds(Net.mode):
+		return
+	var ids := Draft.runes(player.build)
+	var progress := Draft.rune_progress(player.build)
+	for i in Draft.MAX_RUNES + 1:
+		var relic := i == Draft.MAX_RUNES
+		var id: String = player.draft_relic if relic else (ids[i] if i < ids.size() else "")
+		var r := _build_chip_rect(i)
+		var color := Draft.color(id) if id != "" else (ULT_COLOR if relic else ArenaUi.EDGE)
 		draw_rect(r, Color(ArenaUi.NIGHT, 0.9))
-		draw_rect(r.grow(-2), Color(color, 0.25))
-		_text(r.position + Vector2(0, 15), Draft.short_name(id), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, CHIP)
-		draw_rect(r, color, false, 1.0)
-		for k in int(player.build[id]):
-			draw_rect(Rect2(r.position + Vector2(3 + k * 7.0, CHIP - 5.0), Vector2(5, 3)), GOLD)
-		x += CHIP + 2.0
+		var families := Draft.rune_families(id) if id != "" and not relic else PackedStringArray()
+		var active := relic
+		if id == Draft.ECHO_SPUR:
+			active = player.draft_echo_ready()
+			if active:
+				color = DraftMove.RelicPulse.ECHO_INK
+		for family in families:
+			active = active or int(progress.get(family, 0)) >= 2
+		var symbol := "R" if relic else "-"
+		if id != "":
+			symbol = Draft.short_name(id) if relic else Draft.rune_mark(id)
+		draw_rect(r.grow(-2), Color(color, 0.34 if active else 0.15))
+		_text(r.position + Vector2(0, 16), symbol, 12, color, HORIZONTAL_ALIGNMENT_CENTER, CHIP)
+		if families.size() == 2:
+			var secondary: Color = Draft.FAMILY_COLORS[families[1]]
+			draw_rect(Rect2(r.position + Vector2(3, CHIP - 5), Vector2(CHIP - 6, 2)), secondary)
+		draw_rect(r, color, false, 2.0 if active and id != "" else 1.0)
+	_text(_build_chip_rect(Draft.MAX_RUNES).position + Vector2(CHIP + 10, 16), "Lv %d" % player.draft_level, 15, GOLD)
+	var x := 0.0
+	var y := -CHIP - PAD.y - 7.0
+	for family: String in Draft.COMBOS:
+		var count: int = progress.get(family, 0)
+		if count > 0:
+			var text := "%s %d/4" % [family, count]
+			var tint: Color = Draft.FAMILY_COLORS[family]
+			var width := ArenaUi.BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10.0
+			if x > 0.0 and x + width > 310.0:
+				x = 0.0
+				y -= 16.0
+			_text(Vector2(x, y), text, 14, tint if count >= 2 else tint.darkened(0.22))
+			x += width
+
+func _build_chip_rect(index: int) -> Rect2:
+	return Rect2(index * (CHIP + 2.0) + (6.0 if index == Draft.MAX_RUNES else 0.0), -CHIP - PAD.y - 2.0, CHIP, CHIP)
 
 func _draw_hp() -> void:
 	var bar := Rect2(KIT_X, HP_Y, size.x - PAD.x * 2.0 - KIT_X, HP_H)
@@ -192,7 +268,7 @@ func _draw_dash() -> void:
 		draw_rect(r, ArenaUi.NIGHT)
 		var fill := 1.0 if i < player.dash_charges else 0.0
 		if i == player.dash_charges:
-			fill = clampf(1.0 - player.dash_recharge / Player.DASH_RECHARGE, 0.0, 1.0)
+			fill = clampf(1.0 - player.dash_recharge / player.dash_recharge_time(), 0.0, 1.0)
 		draw_rect(Rect2(r.position, Vector2(seg * fill, DASH_H)), Color("#8ecad1") if i < player.dash_charges else Color("#4a6a80"))
 
 ## The kit as the player knows it: LMB, RMB, PASSIVE (no button), ULT. Column -> what it shows.
@@ -204,7 +280,7 @@ func columns() -> Array:
 		out.append(Player.ULT_SLOT)
 	return out
 
-## The Bonker (Friendslop, Draft Rounds): the passive and ult columns are always there, empty until something fills them.
+## Bonker shows empty passive and ult slots until equipped.
 func _drop_kit() -> bool:
 	return player.hero != null and player.hero.id == "bonker"
 
@@ -261,7 +337,19 @@ func _draw_skills() -> void:
 		if player.weapon_active(i):
 			_draw_weapon(i, r)
 		elif spell:
-			draw_texture_rect(ArenaUi.skill_icon(player.hero, i), r.grow(-4), false)
+			var tint := Color.WHITE
+			if i == 1 and player.hero.rmb_skill == "strike_bolt":
+				tint = Color("#ffe3a3")
+			elif i == 1 and player.hero.rmb_skill == "storm_bolt":
+				tint = Color("#8de5ff")
+			elif i == 1 and spell is EmberField:
+				tint = spell.tint
+			if spell is DraftMove:
+				_draw_draft_skill_mark(r, "s:" + spell.move_id, spell.tint)
+			elif i == 0 and player.build.has(Draft.ROUNDHOUSE):
+				_draw_draft_skill_mark(r, Draft.ROUNDHOUSE, Draft.color(Draft.ROUNDHOUSE))
+			else:
+				draw_texture_rect(ArenaUi.skill_icon(player.hero, i), r.grow(-4), false, tint)
 		_draw_cooldown(r, player.cooldowns[i], player.cooldown_max[i])
 		draw_rect(r, ArenaUi.EDGE, false, 2.0)
 		if spell and not player.online:
@@ -283,30 +371,50 @@ func _draw_ult(r: Rect2) -> void:
 		_draw_empty(r, ULT_COLOR)
 		return
 	var frac := player.ult_fraction()
-	var full := player.ult_ready()
+	var spell := player.spells[Player.ULT_SLOT]
+	var storm: bool = spell is Meteor and spell.drops > 1
+	var cooldown := player.cooldowns[Player.ULT_SLOT] if storm else 0.0
+	var full := player.ult_ready() and cooldown <= 0.0
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 	var fill := roundf(r.size.y * frac)
 	draw_rect(Rect2(r.position + Vector2(0, r.size.y - fill), Vector2(r.size.x, fill)), Color(ULT_COLOR, 0.85 if full else 0.45))
 	var icon := ArenaUi.ult_icon(player.hero)
-	if icon:
+	if spell is DraftMove:
+		_draw_draft_skill_mark(r, "u:" + spell.move_id, spell.tint)
+	elif storm:
+		_draw_draft_skill_mark(r, Draft.METEOR_STORM, Meteor.FIRE.lightened(0.3))
+	elif icon:
 		draw_texture_rect(icon, r.grow(-4), false, Color.WHITE if full else Color(0.55, 0.55, 0.6))
-	var label := ("" if icon else "ULT") if full else "%d%%" % int(frac * 100.0)
+	var label := ("" if icon or spell is DraftMove or storm else "ULT") if full else "%d%%" % int(frac * 100.0)
+	if cooldown > 0.0:
+		_draw_cooldown(r, cooldown, player.cooldown_max[Player.ULT_SLOT])
+		label = "%.1fs" % cooldown
 	_text(r.position + Vector2(0, r.size.y - 5.0), label, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if full:
 		draw_rect(r.grow(1), Color(GOLD, 0.6 + 0.4 * pulse), false, 3.0)
 	else:
 		draw_rect(r, Color(ULT_COLOR, 0.5), false, 2.0)
 
+func _draw_draft_skill_mark(r: Rect2, id: String, color: Color) -> void:
+	draw_rect(r.grow(-4), Color(color, 0.13))
+	_text(r.position + Vector2(0, r.size.y * 0.5 + 3.0), Draft.short_name(id), 15, color, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+
 ## The passive tile uses dedicated art or initials, and lights up when its active state can be shown.
 func _draw_passive(r: Rect2) -> void:
 	var h := player.hero
+	var draft := GameMode.is_rounds(Net.mode)
 	if h.passive_name == "":
+		if draft:
+			draw_rect(r, Color(PASSIVE_COLOR, 0.08))
+			draw_rect(r, Color(PASSIVE_COLOR, 0.5), false, 1.0)
+			_text(r.position + Vector2(0, r.size.y / 2.0 + 5.0), "P", 14, PASSIVE_COLOR, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			return
 		_draw_empty(r, PASSIVE_COLOR)
 		return
 	var lit := (h.steady_aim and player.charge_show > 0.0 and player.draw_rate() > 1.0) or player.passive_lit()   # Stalk faded, a wave ready, Fiendform...
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
 	draw_rect(r, Color(PASSIVE_COLOR, 0.35 + 0.35 * pulse) if lit else Color(PASSIVE_COLOR, 0.12))
-	var icon := ArenaUi.passive_icon(h)
+	var icon: Texture2D = null if draft else ArenaUi.passive_icon(h)
 	var baseline := r.position + Vector2(0, r.size.y / 2.0 + 7.0)
 	if icon:
 		draw_texture_rect(icon, r.grow(-3), false)

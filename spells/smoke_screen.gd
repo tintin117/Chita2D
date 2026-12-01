@@ -12,6 +12,7 @@ const MAX_RANGE := 500.0
 const RADIUS := 200.0
 const DURATION := 4.5
 const REFRESH := 0.15   ## statuses granted per frame last this long: they drop almost at once after stepping out
+var duration := DURATION
 
 static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
 	return from + (aim_pos - from).limit_length(MAX_RANGE)
@@ -26,6 +27,7 @@ class Cloud extends Node2D:
 	const SOOT_FRAMES := 56
 	const SOOT_FPS := 12.0
 	var caster: Node2D
+	var duration := DURATION
 	var _age := 0.0
 
 	func _ready() -> void:
@@ -35,7 +37,7 @@ class Cloud extends Node2D:
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
-		if _age >= SmokeScreen.DURATION:
+		if _age >= duration:
 			queue_free()
 			return
 		if is_instance_valid(caster) and not caster.down:
@@ -47,7 +49,7 @@ class Cloud extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		var frame := mini(int(_age * SOOT_FPS), SOOT_FRAMES - 1)
+		var frame := mini(int(_age * (DURATION / duration) * SOOT_FPS), SOOT_FRAMES - 1)
 		var column := frame % SOOT_COLUMNS
 		@warning_ignore("integer_division")
 		var row := frame / SOOT_COLUMNS
@@ -71,11 +73,12 @@ func _init() -> void:
 	cast_pitch = 0.6
 
 func ult_lock() -> float:
-	return DURATION + 0.5
+	return duration + 0.5
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var c := Cloud.new()
 	c.caster = caster
+	c.duration = duration
 	c.position = spot(caster.global_position, aim_pos)
 	caster.get_parent().add_child(c)
 	return cooldown

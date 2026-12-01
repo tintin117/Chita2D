@@ -11,7 +11,10 @@ func test_every_item_has_a_name_text_and_price() -> void:
 	for id: String in ids:
 		assert_true(Draft.title(id) != "", id)
 		assert_true(Draft.describe(id) != "", id)
-		assert_gt(Draft.cost(id), 0, id)
+		if Draft.kind(id) == "r":
+			assert_eq(Draft.cost(id), 0, id)
+		else:
+			assert_gt(Draft.cost(id), 0, id)
 		assert_gt(Draft.max_level(id), 0, id)
 	for k: String in Draft.SKILLS:
 		assert_true(Hero.owner_of(k) != null, k + " belongs to a hero (its text and icon come from there)")
@@ -19,26 +22,26 @@ func test_every_item_has_a_name_text_and_price() -> void:
 		assert_true(FsWeapon.DEFS.has(k), k)
 
 func test_buying_levels_up_and_swaps() -> void:
-	var b := Draft.bought({}, "w:hammer")
-	assert_eq(b, {"w:hammer": 1})
-	b = Draft.bought(b, "w:hammer")
-	assert_eq(b["w:hammer"], 2)
-	assert_eq(Draft.replaces(b, "w:rocket"), "w:hammer")
+	var b := Draft.bought({}, Draft.BONK)
+	assert_eq(b, {Draft.BONK: 2}, "everyone starts with rank 1 Bonk")
+	b = Draft.bought(b, Draft.BONK)
+	assert_eq(b[Draft.BONK], 3)
+	assert_eq(Draft.replaces(b, "w:rocket"), Draft.BONK)
 	b = Draft.bought(b, "w:rocket")
 	assert_eq(b, {"w:rocket": 1}, "one weapon: the new one throws the old away, level and all")
 	assert_eq(Draft.level_of({}, Draft.HOOK), 1, "everyone starts with the Hook")
-	assert_eq(Draft.bought({}, Draft.HOOK), {Draft.HOOK: 2}, "so buying it levels it")
+	assert_false(Draft.can_take({}, Draft.HOOK), "Hook scales with the character instead of repeat purchases")
 	assert_eq(Draft.replaces({}, "s:ember_field"), Draft.HOOK)
 
 func test_level_and_passive_caps() -> void:
-	assert_false(Draft.can_take({"w:hammer": 3}, "w:hammer"))
-	var full := {"p:vampire": 1, "p:glass": 1, "p:tide": 1}
-	assert_false(Draft.can_take(full, "p:stalk"), "three passives at most")
-	assert_false(Draft.can_take(full, "p:vampire"), "passives have one level")
+	assert_false(Draft.can_take({Draft.BONK: 3}, Draft.BONK))
+	var equipped := {"p:vampire": 1}
+	assert_eq(Draft.bought(equipped, "p:stalk"), {"p:stalk": 1}, "a new passive replaces the equipped passive")
+	assert_false(Draft.can_take(equipped, "p:vampire"), "passives have one level")
 
 func test_sanitize_drops_what_a_shop_never_sells() -> void:
 	var dirty := {"w:hammer": 99, "w:rocket": 1, "x:hp": 2, "x:nope": 1, "p:vampire": "lots", 7: 1}
-	assert_eq(Draft.sanitize(dirty), {"w:hammer": 3, "x:hp": 2})
+	assert_eq(Draft.sanitize(dirty), {Draft.BONK: 3, "x:hp": 2})
 
 func test_shop_spends_and_pays_interest() -> void:
 	var s := Draft.Shop.new()
@@ -97,15 +100,14 @@ func test_income_rewards_kills_winning_and_comebacks() -> void:
 	assert_gt(Draft.income(0, true, 0), Draft.income(0, false, 0))
 	assert_gt(Draft.income(0, false, 3), Draft.income(0, false, 0))
 
-func test_a_cycle_is_four_creep_rounds_and_a_fight() -> void:
-	for n in range(1, 11):
-		assert_eq(Draft.is_fight(n), n % 5 == 0, "round %d" % n)
-	assert_eq(Draft.cycle_of(5), 1)
-	assert_eq(Draft.cycle_of(6), 2)
-	assert_eq(Draft.step_of(6), 1)
-	assert_gt(Draft.creep_hp_mult(6), Draft.creep_hp_mult(1), "creeps get stronger each cycle")
-	assert_gt(Draft.creep_damage_mult(6), Draft.creep_damage_mult(1))
-	for n in range(1, 5):
+func test_camps_and_personal_boss_rounds() -> void:
+	for n in range(1, 36):
+		assert_eq(Draft.is_fight(n), n not in [1, 2, 3, 10, 15, 20, 25, 30, 35], "round %d" % n)
+	assert_eq(Draft.cycle_of(10), 1)
+	assert_eq(Draft.cycle_of(11), 2)
+	assert_gt(Draft.creep_hp_mult(20), Draft.creep_hp_mult(10), "bosses get stronger each cycle")
+	assert_gt(Draft.creep_damage_mult(20), Draft.creep_damage_mult(10))
+	for n in [1, 2, 3, 10, 15, 20, 25]:
 		for kind: String in Draft.creep_wave(n):
 			assert_true(Draft.CREEP_GOLD.has(kind), kind)
 
@@ -133,7 +135,7 @@ func test_big_rewards() -> void:
 	for run in 30:
 		var s := Draft.Shop.new()
 		s.rng.seed = run
-		s.build = {"w:hammer": 3, "x:hp": 4, "p:vampire": 1}
+		s.build = {Draft.BONK: 3, "x:hp": 4, "p:vampire": 1}
 		s.offer_rewards(run % 3)
 		assert_eq(s.rewards.size(), Draft.REWARD_CHOICES)
 		for r: Dictionary in s.rewards:
@@ -296,10 +298,10 @@ func test_an_archer_keeps_its_distance() -> void:
 	assert_true(e.threatening(), "shoots from range")
 	e.free()
 
-func test_creep_waves_grow_each_cycle() -> void:
-	assert_eq(Draft.creep_wave(6).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_PER_CYCLE)
-	assert_eq(Draft.creep_wave(101).size(), Draft.creep_wave(1).size() + Draft.CREEP_EXTRA_MAX)
-	assert_eq(Draft.creep_wave(1).size(), Draft.CREEP_WAVES[0].size(), "the table is not grown in place")
+func test_the_boss_round_only_spawns_the_boss() -> void:
+	assert_eq(Draft.creep_wave(10), ["boss"])
+	assert_eq(Draft.creep_wave(20), ["boss"])
+	assert_eq(Draft.creep_wave(1).size(), Draft.OPENING_WAVE.size())
 
 func test_build_shapes_the_fighter() -> void:
 	var plain := Player.new()
@@ -308,13 +310,14 @@ func test_build_shapes_the_fighter() -> void:
 	var p := Player.new()
 	p.hero = Hero.bonker()
 	p.init_loadout()
-	p.apply_build({"w:hammer": 2, "s:ember_field": 1, "u:meteor": 1, "p:vampire": 1, "x:hp": 2, "x:power": 1})
+	p.apply_build({Draft.BONK: 2, "s:ember_field": 1, "u:meteor": 1, "p:vampire": 1, "x:hp": 2, "x:power": 1})
 	assert_eq(p.max_hp, plain.max_hp + 50)
 	assert_true(p.spells[1] is EmberField)
 	assert_true(p.spells[Player.ULT_SLOT] is Meteor)
 	assert_eq(p.hero.lifesteal, 0.25)
-	assert_true(p.weapons[0] != null and p.weapons[0].permanent() and p.weapon_active(0))
-	assert_eq(p.weapons[0].damage, roundi(Draft.WEAPONS["hammer"][0] * Draft.LEVEL_DAMAGE[1] * 1.12))
+	assert_true(p.weapons[0] == null, "Bonk upgrades the basic attack directly")
+	assert_eq(p.spells[0].damage, roundi(Draft.BONK_RANKS[1][0] * 1.12))
+	assert_eq(p.hero.attack_range, float(Draft.BONK_RANKS[1][2]))
 	assert_eq(Hero.bonker().lifesteal, 0.0, "the shared Bonker is untouched")
 	p.apply_build({})
 	assert_eq(p.max_hp, plain.max_hp, "an empty build is the plain Bonker again")

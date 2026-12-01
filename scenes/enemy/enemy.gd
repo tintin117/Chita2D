@@ -45,6 +45,8 @@ var _burn_by: Node = null
 var _burn_tick := 0.0
 var _burn_decay := 0.0
 var _burning := false
+var _draft_rune_status := Draft.RuneStatus.new()
+var _draft_tether := Draft.TetherPower.new()
 var _stun_left := 0.0
 var _chrono_left := 0.0
 var _root_left := 0.0
@@ -136,6 +138,7 @@ func threatening() -> bool:
 	return _state == "windup" or _state == "charge"
 
 func _physics_process(delta: float) -> void:
+	_draft_tether.tick(delta)
 	if down:
 		return
 	_stun_left = maxf(_stun_left - delta, 0.0)
@@ -154,13 +157,15 @@ func _physics_process(delta: float) -> void:
 ## The authority's tick: think, walk, get knocked about, burn.
 func _drive(delta: float) -> void:
 	_tick_burn(delta)
+	if pen_of != 0 and not down:
+		_draft_rune_status.tick(self, delta)
 	if down:
 		return
 	wake_delay -= delta
 	knock = knock.move_toward(Vector2.ZERO, 1400.0 * delta)
 	velocity = Vector2.ZERO
 	if _stun_left <= 0.0:
-		_cd -= delta * RuleSet.current.attack_rate
+		_cd -= delta * RuleSet.current.attack_rate * (1.0 - _draft_rune_status.siphoned_rate())
 		match _state:
 			"chase":
 				_hunt()
@@ -267,7 +272,8 @@ func _chase(dir: Vector2, dist: float, prey_velocity := Vector2.ZERO) -> void:
 			velocity = dir * speed
 			if _cd <= 0.0:
 				_pattern += 1
-				_attack(dir, ["charge", "ring", "summon"][(_pattern - 1) % 3])
+				var moves := ["charge", "ring"] if pen_of != 0 else ["charge", "ring", "summon"]
+				_attack(dir, moves[(_pattern - 1) % moves.size()])
 
 ## Boids: `want` (where this creep itself is going), pushed off creeps it crowds and pulled along with its pack.
 # ponytail: every creep looks at every creep (dozens at most); a spatial grid if waves reach hundreds.
@@ -327,7 +333,10 @@ func _enraged() -> bool:
 	return kind == "boss" and hp * 2 < max_hp
 
 func _hurt(p: Player, amount: int) -> void:
-	p.take_damage(maxi(roundi(amount * damage_mult), 1), global_position, false, self)
+	p.take_damage(maxi(roundi(amount * damage_mult * _draft_tether.multiplier()), 1), global_position, false, self)
+
+func draft_tether_power(power: float, seconds: float, source: Node) -> void:
+	_draft_tether.set_power(power, seconds, source)
 
 func _strike() -> void:
 	_sprite.modulate = Color.WHITE
@@ -359,7 +368,7 @@ func _strike() -> void:
 						_fire_arrow(_dir.rotated(TAU * i / n), 300.0, 10)
 					_enter("recover", 0.8)
 				"summon":
-					# ponytail: summons are local only (the old PvE demo); matches spawn no boss, route through the match if they ever do
+					# The local PvE boss summons. Personal Draft bosses alternate charge and ring.
 					for i in 2:
 						var g := Enemy.new()
 						g.kind = "grunt"
@@ -376,7 +385,7 @@ func _start_charge(next_cd: float) -> void:
 
 func _fire_arrow(dir: Vector2, spd: float, dmg: int) -> void:
 	var arrow := Projectile.new().setup(global_position + dir * 24.0 + Vector2(0, 8), dir * spd,
-		maxi(roundi(dmg * damage_mult), 1), false, self)
+		maxi(roundi(dmg * damage_mult * _draft_tether.multiplier()), 1), false, self)
 	arrow.arrow_tex = ARROW
 	arrow.radius = 7.0
 	arrow.life = 2.5
@@ -406,8 +415,21 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if down or hp <= 0 or shut_out(attacker):
 		return false
 	var by := attacker as Player
-	if by and by.owns():
+	var poison_tick := cause == Draft.POISON_CAUSE
+	var critical := false
+	var authoritative := owns()
+	var confirm_draft_hit := by != null and by.no_respawn and not silent and amount > 0 and cause != "reflect"
+	if authoritative and confirm_draft_hit:
+		amount += by.draft_passive_damage(_draft_rune_status)
+		var multiplier := by.draft_crit_multiplier()
+		critical = multiplier > 1.0
+		amount = maxi(roundi(amount * multiplier * by.draft_outgoing_multiplier()), 1)
+	if by and by.owns() and (authoritative or not confirm_draft_hit) and not poison_tick:
 		by.on_hit_landed(amount)   # ult charge and lifesteal, on the attacker's own peer
+		if confirm_draft_hit:
+			by._draft_record_hit(get_path())
+	elif authoritative and confirm_draft_hit:
+		_net_draft_hit_credit.rpc_id(by.peer_id, by.peer_id, amount, critical)
 	if not silent:
 		var custom := Player.has_custom_impact(cause)
 		if custom:
@@ -416,25 +438,50 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if _state != "windup":
 		_sprite.modulate = Color(2, 2, 2)
 		create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.12)
-	if not owns():
+	if not authoritative:
 		return true   # the host's copy of the same hit is the one that counts; its health comes back with sync_state
 	amount = roundi(amount * RuleSet.current.damage)
 	_awake = true
-	if by:
-		if by.hero and by.hero.kindling and not _burning:
-			if burn == 0:
-				_burn_tick = Player.BURN_TICK
-				_burn_decay = Player.BURN_DECAY
-			burn = mini(burn + 1, Player.BURN_MAX)
-			_burn_by = by
 	hp = maxi(hp - amount, 0)
+	var statuses := 0
+	if confirm_draft_hit and amount > 0 and hp > 0:
+		statuses = by.apply_rune_hit(self, _draft_rune_status)
+		if statuses != 0:
+			if multiplayer.has_multiplayer_peer():
+				_net_rune_status_hit.rpc(statuses)
+			else:
+				_net_rune_status_hit(statuses)
+	if hp > 0 and by and by.hero and by.hero.kindling and not _burning and not poison_tick:
+		if not (statuses & Draft.RuneEffect.BURN):
+			add_burn(1, by)
 	if not silent and _state != "charge" and kind != "boss":
 		knock = (global_position - from_pos).normalized() * KNOCK
-	_spawn_number(amount)
+	_spawn_number(amount, critical)
 	if hp <= 0:
 		died.emit(self)
 		die()
 	return true
+
+@rpc("authority", "call_local", "reliable")
+func _net_rune_status_hit(statuses: int) -> void:
+	if statuses & Draft.RuneEffect.STUN:
+		stun(0.4)
+	for flag: int in Draft.RUNE_HIT_LABELS:
+		if statuses & flag:
+			_spawn_combat_text(Draft.RUNE_HIT_LABELS[flag], Draft.RUNE_HIT_COLORS[flag])
+
+@rpc("authority", "call_remote", "reliable")
+func _net_draft_hit_credit(peer: int, amount: int, critical: bool) -> void:
+	Player.credit_draft_hit(get_tree(), peer, amount, get_path())
+	if critical:
+		var cue := Player.world_text("CRIT!", 20, 5)
+		cue.modulate = Color("#ffca62")
+		cue.position = Vector2(0, bar_y - 22.0)
+		cue.z_index = 100
+		add_child(cue)
+		var fade := cue.create_tween()
+		fade.tween_property(cue, "modulate:a", 0.0, 0.6)
+		fade.tween_callback(cue.queue_free)
 
 ## A puppet's news from the host.
 func sync_state(pos: Vector2, value: int) -> void:
@@ -454,6 +501,15 @@ func die() -> void:
 	var big := 2.5 if kind == "boss" else 1.0
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/DeathAoE/", 0, 30.0, 0.25 * big)
 	queue_free()
+
+func add_burn(stacks: int, source: Node) -> void:
+	if down:
+		return
+	if burn == 0:
+		_burn_tick = Player.BURN_TICK
+		_burn_decay = Player.BURN_DECAY
+	burn = mini(burn + stacks, Player.BURN_MAX)
+	_burn_by = source
 
 func _tick_burn(delta: float) -> void:
 	if burn <= 0:
@@ -496,9 +552,13 @@ func apply_slow(mult: float, secs: float) -> void:
 func hidden_from(_viewer: Node2D) -> bool:
 	return false
 
-func _spawn_number(amount: int) -> void:
+func _spawn_number(amount: int, critical := false) -> void:
+	_spawn_combat_text("%d CRIT!" % amount if critical else str(amount), Color("#ffca62") if critical else Color.WHITE)
+
+func _spawn_combat_text(message: String, color: Color) -> void:
 	var l := Label.new()
-	l.text = str(amount)
+	l.text = message
+	l.add_theme_color_override("font_color", color)
 	l.add_theme_font_size_override("font_size", 20)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 6)

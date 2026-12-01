@@ -63,6 +63,7 @@ var _edges: Array[Vector2i] = []        ## chamber index pairs joined by a corri
 var _decor: Array[Dictionary] = []      ## {kind: tree|rock|bush, variant: int, pos: Vector2}
 var _free: Array[Vector2i] = []         ## reachable cells with room around them
 var _owned: Array[Node] = []
+var draft_half := Vector2.ZERO
 
 func _ready() -> void:
 	y_sort_enabled = true
@@ -134,6 +135,39 @@ func generate_island(build_visuals := true) -> void:
 func generate_gym(build_visuals := true) -> void:
 	_begin_fixed(GYM_HALF)
 	_finish_fixed(build_visuals)
+
+## Rebuild the arena scenery while keeping the actors and their multiplayer paths in place.
+func generate_draft_arena(layout: Dictionary) -> void:
+	for node in _owned:
+		remove_child(node)
+	open_shore = false
+	draft_half = layout.half
+	_begin_fixed(draft_half)
+	var ring := (draft_half - Vector2(2.8, 2.5)) * TILE
+	for i in 8:
+		spawn_points.append(spawn_point + Vector2.from_angle(-PI * 0.5 + (i + 0.5) * TAU / 8.0) * ring)
+	for offset: Vector2 in layout.cover:
+		cover.append(spawn_point + offset)
+	_finish_fixed(true)
+	_free = _free.filter(func(cell: Vector2i) -> bool:
+		return cover.all(func(at: Vector2) -> bool: return center_of(cell).distance_to(at) > cover_r + 42.0))
+	build_draft_nav()
+
+func build_draft_nav() -> void:
+	_nav_origin = spawn_point - draft_half * TILE
+	var cells := Vector2i((draft_half * TILE * 2.0 / NAV_CELL).ceil())
+	nav = AStarGrid2D.new()
+	nav.region = Rect2i(Vector2i.ZERO, cells)
+	nav.cell_size = Vector2(NAV_CELL, NAV_CELL)
+	nav.offset = _nav_origin + Vector2.ONE * NAV_CELL * 0.5
+	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	nav.update()
+	for y in cells.y:
+		for x in cells.x:
+			var cell := Vector2i(x, y)
+			var at := nav_point(cell)
+			var solid := not _is_core(cell_of(at)) or cover.any(func(pos: Vector2) -> bool: return at.distance_to(pos) < cover_r + NAV_MARGIN)
+			nav.set_point_solid(cell, solid)
 
 ## The Extraction camp: a clearing `half` cells round the middle, tree-ringed, with no bushes or rocks near the
 ## `keep_clear` spots (relative to the middle). Same result on every call.

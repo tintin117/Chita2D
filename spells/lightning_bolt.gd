@@ -33,13 +33,13 @@ const C5 := Color("4630c0")
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const IMPACT := "lightning_strike"   ## take_damage cause: Zap replaces the shared hit flash (Player.has_custom_impact)
 
-static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
-	return from + (aim_pos - from).limit_length(MAX_RANGE)
+static func spot(from: Vector2, aim_pos: Vector2, reach := MAX_RANGE) -> Vector2:
+	return from + (aim_pos - from).limit_length(reach)
 
-static func caught(at: Vector2, foes: Array[Node2D]) -> Array[Node2D]:
+static func caught(at: Vector2, foes: Array[Node2D], hit_radius := RADIUS) -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	for e in foes:
-		if e.global_position.distance_to(at) <= RADIUS + 14.0:
+		if e.global_position.distance_to(at) <= hit_radius + 14.0:
 			out.append(e)
 	return out
 
@@ -49,6 +49,7 @@ static func bayer(x: int, y: int) -> float:
 class Strike extends Node2D:
 	var caster: Node2D
 	var dmg := 26
+	var hit_radius := RADIUS
 	var _age := 0.0
 	var _hit := false
 	var _drawn := -1
@@ -82,7 +83,7 @@ class Strike extends Node2D:
 			cam.shake(0.2, global_position)
 		if not is_instance_valid(caster):
 			return
-		for e in LightningBolt.caught(global_position, Spell.foes(caster)):   # veiled players are in foes(): only lock-on skips them
+		for e in LightningBolt.caught(global_position, Spell.foes(caster), hit_radius):   # veiled players are still in foes()
 			if e.has_method("reveal"):
 				e.reveal(REVEAL)
 			if e.take_damage(dmg, global_position, false, caster, IMPACT) and e.has_method("apply_slow"):
@@ -92,7 +93,9 @@ class Strike extends Node2D:
 		LightningPx.frame(self, AIR, int(_age * STEP), GROUND / PX)
 
 	func _draw_floor() -> void:
-		LightningPx.frame(_floor, FLOOR, int(_age * STEP), GROUND / PX)
+		var scale_factor := hit_radius / RADIUS
+		_floor.draw_set_transform(GROUND, 0.0, Vector2.ONE * scale_factor)
+		LightningPx.frame(_floor, FLOOR, int(_age * STEP), Vector2.ZERO)
 
 ## Confirmed-hit art on a struck foe: the hit point overloads into a knot of crackling zigzags round a white heart
 ## (pixelfx sheet "zap-knot"). Routed through the authoritative result (Player.play_custom_impact) and replaces the
@@ -125,11 +128,24 @@ class Knot extends Node2D:
 	func _draw() -> void:
 		LightningPx.frame(self, "zap-knot", start + int(_age * STEP), BODY)
 
-func _init() -> void:
+var hit_radius := RADIUS
+var cast_range := MAX_RANGE
+
+func _init(variant := "") -> void:
 	LightningPx.warm()   # the kit's sheets, loaded before the first cast
 	display_name = "Lightning Strike"
 	cooldown = 6.0
 	damage = 26
+	match variant:
+		"strike_bolt":
+			display_name = "Strike Bolt"
+			damage = 32
+			hit_radius = 60.0
+		"storm_bolt":
+			display_name = "Storm Bolt"
+			damage = 22
+			cooldown = 7.0
+			hit_radius = 90.0
 	sfx = "zap"
 	cast_pitch = 1.1
 
@@ -137,7 +153,8 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var s := Strike.new()
 	s.caster = caster
 	s.dmg = damage
-	s.position = spot(caster.global_position, aim_pos)
+	s.hit_radius = hit_radius
+	s.position = spot(caster.global_position, aim_pos, cast_range)
 	s.z_index = 6
 	caster.get_parent().add_child(s)
 	return cooldown

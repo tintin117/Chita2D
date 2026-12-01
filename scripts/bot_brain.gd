@@ -606,7 +606,7 @@ func _heal_pickup(me: Vector2) -> Vector2:
 	var best := Vector2.INF
 	var best_distance := INF
 	for pk: PvpPickup in _arena._pickups.values():
-		if pk.kind != "heal" or pk.is_queued_for_deletion():
+		if PvpPickup.effect_of(pk.kind) != "heal" or pk.is_queued_for_deletion():
 			continue
 		var distance := _route_dist(me, pk.global_position)
 		if distance < best_distance:
@@ -866,11 +866,15 @@ func _attack_coverage(spell: Spell, predicted: Vector2, aim: Vector2) -> float:
 	var offset := predicted - aim
 	var radius := 0.0
 	if spell is EmberField:
-		offset = predicted - origin - (aim - origin).limit_length(EmberField.MAX_RANGE)
-		radius = EmberField.RADIUS
+		offset = predicted - origin - (aim - origin).limit_length(spell.cast_range)
+		radius = spell.hit_radius
 	elif spell is Meteor:
-		offset = predicted - Meteor.spot(origin, aim)
-		radius = Meteor.RADIUS
+		offset = Vector2.INF
+		for at: Vector2 in spell.impact_points(origin, aim):
+			var gap := predicted - at
+			if gap.length_squared() < offset.length_squared():
+				offset = gap
+		radius = spell.hit_radius
 	elif spell is Judgement:
 		offset = predicted - Judgement.landing(origin, aim, _map.off_ground)
 		radius = Judgement.HIT_RADIUS
@@ -878,8 +882,8 @@ func _attack_coverage(spell: Spell, predicted: Vector2, aim: Vector2) -> float:
 		offset = (predicted - Stillwake.spot(origin, aim)) / ChaosFx.GROUND_SCALE
 		radius = Stillwake.RADIUS
 	elif spell is LightningBolt:
-		offset = predicted - LightningBolt.spot(origin, aim)
-		radius = LightningBolt.RADIUS
+		offset = predicted - LightningBolt.spot(origin, aim, spell.cast_range)
+		radius = spell.hit_radius
 	elif spell is ArrowRain:
 		offset = predicted - ArrowRain.spot(origin, aim)
 		radius = ArrowRain.RADIUS
@@ -961,8 +965,8 @@ func _attack_ringout(spell: Spell, damage: int, step: int, from: Vector2, pos: V
 	elif spell is Hook:
 		dir = -dir
 		extra = sqrt(2.0 * Player.KNOCK_DECEL * maxf(from.distance_to(pos) - Hook.STOP, 0.0))
-	elif spell is Meteor:
-		var launch := Meteor.launch(pos - Meteor.spot(_p.global_position, aim))
+	elif spell is Meteor and spell.drops == 1:
+		var launch := Meteor.launch(pos - Meteor.spot(_p.global_position, aim), spell.hit_radius)
 		dir = launch.normalized()
 		extra = launch.length()
 	elif spell is Judgement:
@@ -1047,7 +1051,7 @@ func _fits(s: Spell, dist: float, los: bool, tpos := Vector2.INF) -> bool:
 	if s is FsWeapon:
 		return dist >= s.min_range and dist <= s.max_range and (los or not s.needs_los)
 	if s is Hook:
-		return dist > 130.0 and dist < Hook.RANGE - 40.0 and los   # drag in whoever is out of bonk reach
+		return dist > 130.0 and dist < s.cast_range - 40.0 and los   # drag in whoever is out of bonk reach
 	var hb := s as HeroBasic
 	if hb:
 		if hb.mode == "arc":
@@ -1057,7 +1061,7 @@ func _fits(s: Spell, dist: float, los: bool, tpos := Vector2.INF) -> bool:
 			return projected_dist < hb.radius + 6.0
 		return dist < hb.bolt_speed * hb.bolt_life * 0.92 and los
 	if s is EmberField:
-		return dist < EmberField.MAX_RANGE - 20.0 and (dist > 70.0 or _p.hp < _p.max_hp)
+		return dist < s.cast_range - 20.0 and (dist > 70.0 or _p.hp < _p.max_hp)
 	if s is ChainLightning:
 		return dist < _p.hero.attack_range - 10.0
 	if s is Purification:   # heal and burn: when hurt with someone close, or to finish a brawl
@@ -1161,7 +1165,7 @@ func _aim_for(s: Spell, from: Vector2, tpos: Vector2) -> Vector2:
 	if s is EmberField:
 		return tpos + (vel * EmberField.DELAY).limit_length(170.0)
 	if s is Meteor:
-		return tpos + (vel * Meteor.DELAY * 0.6).limit_length(Meteor.RADIUS * 0.8)   # half-lead: they will try to walk out
+		return tpos + (vel * Meteor.DELAY * 0.6).limit_length(s.hit_radius * 0.8)   # half-lead: they will try to walk out
 	if s is SnipeShot:
 		return tpos + (vel * (SnipeShot.CHARGE + 0.1)).limit_length(300.0)   # the line is locked when the charge starts
 	if s is ArrowRain:
@@ -1386,14 +1390,15 @@ func _best_pickup(me: Vector2, hp_frac: float) -> Dictionary:
 	for pk: PvpPickup in _arena._pickups.values():
 		if pk.is_queued_for_deletion():
 			continue
-		var value: float = PICKUP_VALUE.get(pk.kind, 0.0)
+		var effect := PvpPickup.effect_of(pk.kind)
+		var value: float = PICKUP_VALUE.get(effect, 0.0)
 		if PvpPickup.is_weapon(pk.kind):
 			value = 0.9 + 0.5 * PvpPickup.tier_of(pk.kind)
 		elif FsLoot.is_passive(pk.kind):
 			value = 0.6 if _p.hero.passive_name != "" else 1.4   # already has one: a swap is worth less
 		elif FsLoot.is_ult(pk.kind):
 			value = 0.5 if _p.ult_ready() else 1.9
-		if pk.kind == "heal":
+		if effect == "heal":
 			value = 0.15 if hp_frac > 0.9 else 1.0 + (1.0 - hp_frac) * 3.0
 		if value <= 0.0:
 			continue
@@ -1430,7 +1435,7 @@ func _repulsion(me: Vector2, foes: Array[Player]) -> Vector2:
 			continue
 		if z.has_method("bot_avoid"):   # a zone that knows its own shape (a line, a trail, a big sphere)
 			push += z.bot_avoid(me) * 2.2
-		elif me.distance_to(z.global_position) < EmberField.RADIUS + 50.0:
+		elif me.distance_to(z.global_position) < float(z.get("hit_radius") if z is EmberField.Zone else EmberField.RADIUS) + 50.0:
 			push += _dir(z.global_position, me) * 2.0
 	return push
 

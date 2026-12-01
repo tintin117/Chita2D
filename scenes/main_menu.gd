@@ -214,7 +214,7 @@ func _refresh() -> void:
 	_status.visible = not _status.text.is_empty()
 	_layout_backdrop()
 	_backdrop.show_arena(Net.arena)
-	_showing.text = "Arena: %s" % Arenas.info(Net.arena).name
+	_showing.text = "Arena: Random each fight" if GameMode.is_rounds(Net.mode) else "Arena: %s" % Arenas.info(Net.arena).name
 	if screen != _shown:
 		_shown = screen
 		previous = 0
@@ -318,9 +318,12 @@ func _mode_stepper() -> Stepper:
 
 func _solo() -> void:
 	_title("Practice vs Bots")
-	_box.add_child(_caption("ARENA  %d / %d" % [Net.arena + 1, Arenas.LIST.size()]))
-	_box.add_child(_arena_stepper())
-	_box.add_child(_blurb(Arenas.info(Net.arena).blurb))
+	if GameMode.is_rounds(Net.mode):
+		_box.add_child(_caption("ARENA  ·  RANDOM EACH FIGHT"))
+	else:
+		_box.add_child(_caption("ARENA  %d / %d" % [Net.arena + 1, Arenas.LIST.size()]))
+		_box.add_child(_arena_stepper())
+		_box.add_child(_blurb(Arenas.info(Net.arena).blurb))
 	_box.add_child(_caption("RULESET"))
 	_box.add_child(_mode_stepper())
 	_box.add_child(_blurb(GameMode.cfg(Net.mode).blurb))
@@ -461,14 +464,14 @@ func _settings_rows(into: VBoxContainer, host: bool) -> void:
 			Net.set_setting("kill_limit", _opt_step(KILL_OPTIONS, st.kill_limit, d))],
 	]
 	if GameMode.is_rounds(Net.mode):   # the match ends by elimination: the time and kill limits do not apply
-		lines = lines.slice(0, 3)
+		lines = [["Arena", "Random each fight", Callable()], lines[1], lines[2]]
 	if GameMode.is_extraction(Net.mode):   # its own map, teams and timers: only the ruleset applies
 		lines = [lines[1]]
 	elif Net.is_team_mode():
 		lines.append(["Friendly fire", "On" if st.friendly_fire else "Off",
 			func(_d: int) -> void: Net.set_setting("friendly_fire", not st.friendly_fire)])
 	for line in lines:
-		var value: Control = Stepper.new(line[1], line[2]) if host else ArenaUi.label(line[1], 18)
+		var value: Control = Stepper.new(line[1], line[2]) if host and line[2].is_valid() else ArenaUi.label(line[1], 18)
 		into.add_child(_setting(line[0], value))
 
 func _opt_name(opts: Array, value: int) -> String:

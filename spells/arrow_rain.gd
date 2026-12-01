@@ -11,6 +11,7 @@ const DURATION := 3.0
 const VOLLEY := 0.3
 const SLOW := 0.6
 const TINT := Color(1.0, 0.6, 0.25)
+var duration := DURATION
 
 static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
 	return from + (aim_pos - from).limit_length(MAX_RANGE)
@@ -29,8 +30,9 @@ static func volleys() -> int:
 class Storm extends Node2D:
 	var caster: Node2D
 	var dmg := 6
+	var duration := DURATION
 	var _age := 0.0
-	var _next := DELAY
+	var _volley_index := 0
 	var _streaks: Array[Vector3] = []   ## x, y, birth age: falling arrows, visual only
 
 	func _ready() -> void:
@@ -38,10 +40,11 @@ class Storm extends Node2D:
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
-		while _age >= _next and _next < DELAY + DURATION:
+		var limit := floori(duration / VOLLEY + 0.001)
+		while _volley_index < limit and _age >= DELAY + _volley_index * VOLLEY:
 			_volley()
-			_next += VOLLEY
-		if _age >= DELAY + DURATION + 0.2:
+			_volley_index += 1
+		if _age >= DELAY + duration + 0.2:
 			queue_free()
 		queue_redraw()
 
@@ -58,7 +61,7 @@ class Storm extends Node2D:
 
 	func _draw() -> void:
 		var raining := _age >= DELAY
-		var fade := 1.0 - clampf((_age - DELAY - DURATION) / 0.2, 0.0, 1.0)
+		var fade := 1.0 - clampf((_age - DELAY - duration) / 0.2, 0.0, 1.0)
 		draw_circle(Vector2(0, 14), RADIUS, Color(TINT, (0.16 if raining else 0.08) * fade))
 		draw_arc(Vector2(0, 14), RADIUS, 0.0, TAU, 48, Color(TINT, 0.85 * fade), 3.0)
 		for s in _streaks:
@@ -86,6 +89,7 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var s := Storm.new()
 	s.caster = caster
 	s.dmg = damage
+	s.duration = duration
 	s.position = spot(caster.global_position, aim_pos)
 	s.z_index = 4
 	caster.get_parent().add_child(s)

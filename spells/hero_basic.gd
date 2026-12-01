@@ -126,9 +126,10 @@ class Sweep extends Node2D:
 				caster.lunge(dir, lunge_time, lunge_speed)
 		var projection := basic.range_projection() if basic else Vector2.ONE
 		var axis := dir / projection
+		var hit_reach := reach if angle >= TAU - 0.001 else reach + 20.0
 		for e in Spell.foes(caster):
 			var off := (e.global_position - position) / projection
-			if e in _hit or off.length() > reach + 20.0:
+			if e in _hit or off.length() > hit_reach:
 				continue
 			if off.length() < 24.0 or absf(axis.angle_to(off)) <= angle / 2.0 + atan2(20.0, off.length()):   # the edge of the cone counts the foe's body, not just its centre
 				_hit.append(e)
@@ -176,6 +177,11 @@ class Sweep extends Node2D:
 		if basic and basic.knight_cleave_fx:
 			KnightFx.draw_cleave(self, dir, angle, reach, _age, windup, finisher, pose == &"cast")
 			return
+		if angle >= TAU - 0.001:
+			var strength := 0.35 + 0.4 * (_age / windup) if _age < windup else 1.0 - clampf((_age - windup) / (active + 0.08), 0.0, 1.0)
+			draw_circle(Vector2.ZERO, reach, Color(color, strength * (0.1 if _age < windup else 0.42)))
+			draw_arc(Vector2.ZERO, reach, 0.0, TAU, 60, Color(color.lightened(0.4), strength), 3.0, true)
+			return
 		var base := dir.angle() - angle / 2.0
 		var pts := PackedVector2Array([Vector2.ZERO])
 		if _age < windup:   # telegraph: faint outline growing toward full reach
@@ -196,7 +202,7 @@ const LOCK_LUNGE := 1000.0   ## step-in speed of a locked swing (px/s), so the g
 
 func reach() -> float:
 	if mode == "arc":
-		return radius + (LOCK_STEP if PlaySettings.melee_step else 0.0)
+		return radius + (LOCK_STEP if PlaySettings.melee_step and arc_angle < TAU - 0.001 else 0.0)
 	return bolt_speed * bolt_life
 
 func range_projection() -> Vector2:
@@ -272,7 +278,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 		fx.color = fx_color
 		fx.basic = self
 		fx.chaos_power = chaos_power
-		if lock and PlaySettings.melee_step:   # step in far enough to put the target inside the blade (up to ~LOCK_STEP)
+		if lock and PlaySettings.melee_step and arc_angle < TAU - 0.001:   # step in far enough to put the target inside the blade (up to ~LOCK_STEP)
 			var to_lock := lock.global_position - caster.global_position
 			var screen_scale := 1.0 / (to_lock.normalized() / range_projection()).length() if to_lock != Vector2.ZERO else 1.0
 			var gap := to_lock.length() - radius * 0.8 * screen_scale
