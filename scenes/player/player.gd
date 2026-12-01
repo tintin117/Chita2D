@@ -112,7 +112,7 @@ var _slows: Array = []     ## active slows as [mult, seconds left]; the stronges
 var _phase_left := 0.0     ## Shadow Step: untargetable and see-through
 var _cast_time := 0.0
 var _judgement_art: Judgement.Slam
-var _knight_sweep: HeroBasic.Sweep
+var _visual_sweep: HeroBasic.Sweep
 var _judgement_height := 0.0
 var _cast_facing := Vector2.ZERO
 var _queued := -1          ## buffered slot index, -1 = none
@@ -121,6 +121,7 @@ var _puppet := false       ## online and owned by another peer: no input, positi
 var _mouse_aim := true     ## P1 only: aim with the mouse until a gamepad is touched, then with the right stick
 var pointer_on_ui := false ## the mouse is over a clickable panel (the gym's): its clicks are not attacks
 var _swing := false        ## alternates basic-attack animations (cast / cast2) when the hero has both
+var _chaos_chain_until := -1
 var _iframes := 0.0
 var _stun_immune := 0.0   ## post-stun immunity left (see STUN_IMMUNITY); ticked on every peer like _stun_left
 var _freeze := 0.0        ## sprite hit-stop left (see hit_fx)
@@ -298,11 +299,7 @@ func _ready() -> void:
 	shape.position = Vector2(0, 14)
 	add_child(shape)
 	_sprite = AnimatedSprite2D.new()
-	if hero.id == "chaoslord":
-		var phase_material := ShaderMaterial.new()
-		phase_material.shader = preload("res://scenes/player/chaos_phase.gdshader")
-		_sprite.material = phase_material
-	elif hero.id == "knight":
+	if hero.id == "knight":
 		var jump_material := ShaderMaterial.new()
 		jump_material.shader = preload("res://scenes/player/knight_air.gdshader")
 		_sprite.material = jump_material
@@ -1015,7 +1012,7 @@ func _apply_look() -> void:
 	if _freeze > 0.0:
 		_freeze -= get_physics_process_delta_time()
 		_sprite.position.x += 3.0 if Engine.get_physics_frames() % 2 else -3.0   # shudder while the frame holds
-		if _freeze <= 0.0 and not down and not is_instance_valid(_judgement_art) and (not is_instance_valid(_knight_sweep) or _cast_time <= 0.0):
+		if _freeze <= 0.0 and not down and not is_instance_valid(_judgement_art) and (not is_instance_valid(_visual_sweep) or _cast_time <= 0.0):
 			_sprite.play()   # resumes the paused animation where it stopped
 	var phase_alpha := 0.87 if is_instance_valid(_judgement_art) else 0.35
 	_sprite.self_modulate = Color(tint, (1.0 - sink) * (phase_alpha if _phase_left > 0.0 or veiled() else 1.0))
@@ -1898,7 +1895,7 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 	break_stalk()
 	rng.seed = seed_value
 	_cast_facing = Vector2.ZERO
-	_knight_sweep = null
+	_visual_sweep = null
 	_clear_judgement_art()
 	spell.lock = null if lock_path.is_empty() else get_node_or_null(lock_path) as Node2D   # node paths match on every peer
 	if hero and hero.id in ["chaoslord", "knight", "rogue"] and weapon == null:
@@ -1940,8 +1937,16 @@ func _play_cast(slot: int, spell: Spell) -> void:
 	Sfx.play(spell.sfx, global_position, spell.cast_vol, spell.cast_pitch)
 	var anim := "cast"
 	var frames := _sprite.sprite_frames
-	if slot == 0 and is_instance_valid(_knight_sweep) and frames.has_animation(_knight_sweep.pose):
-		anim = _knight_sweep.pose
+	if is_instance_valid(_visual_sweep) and spell is HeroBasic and spell.chaos_cleave_fx:
+		var tick := Engine.get_physics_frames()
+		if tick > _chaos_chain_until:
+			_swing = false
+		anim = "cast2" if _swing else "cast"
+		_swing = not _swing
+		_chaos_chain_until = tick + ceili((cooldowns[0] + 0.23) * Engine.physics_ticks_per_second)
+		_visual_sweep.pose = StringName(anim)
+	elif slot == 0 and is_instance_valid(_visual_sweep) and frames.has_animation(_visual_sweep.pose):
+		anim = _visual_sweep.pose
 	elif slot == 0 and frames.has_animation("cast2"):
 		_swing = not _swing
 		anim = "cast2" if _swing else "cast"
@@ -1949,6 +1954,8 @@ func _play_cast(slot: int, spell: Spell) -> void:
 		anim = "skill"
 	elif slot == ULT_SLOT and frames.has_animation("ult") and (not hero or hero.id != "knight" or spell is Judgement):
 		anim = "ult"
+	if hero and hero.id == "chaoslord" and not (spell is HeroBasic and spell.chaos_cleave_fx):
+		_chaos_chain_until = -1
 	if anim == "cast" and slot >= 1 and hero and is_inside_tree():   # the default skill or ult ring
 		var flash := CastFlash.new()
 		flash.color = hero.basic_color
@@ -1958,10 +1965,12 @@ func _play_cast(slot: int, spell: Spell) -> void:
 		get_parent().add_child(flash)
 	_sprite.speed_scale = frames.get_frame_count(anim) / frames.get_animation_speed(anim) / _cast_time
 	_sprite.play(anim)
+	if hero and hero.id == "chaoslord":
+		_sprite.set_frame_and_progress(0, 0.0)
 	if is_instance_valid(_judgement_art) and anim == "ult":
 		_sprite.pause()
 		_show_judgement_pose(0.0)
-	elif is_instance_valid(_knight_sweep) and anim == _knight_sweep.pose:
+	elif is_instance_valid(_visual_sweep) and anim == _visual_sweep.pose:
 		_sprite.pause()
 		_sprite.set_frame_and_progress(0, 0.0)
 

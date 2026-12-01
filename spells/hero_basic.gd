@@ -37,7 +37,7 @@ static func rogue_impact(victim: Node2D, direction: Vector2, rush: bool) -> void
 @export var splash := 0.0            ## bolt: > 0 = an orb that bursts in this radius at the cursor or on the first thing it touches
 @export var fx_color := Color(1.0, 0.5, 0.15)   ## sweep / orb colour, so each hero's basic reads apart
 @export var knight_cleave_fx := false
-@export var chaos_cleave_fx := false          ## use the cut in the floor and the split impact
+@export var chaos_cleave_fx := false          ## use Chaos Lord's ground markers and split impact
 @export var rogue_stab_art := false
 @export var arrow_tex := ""          ## bolt: arrow frame folder ("" = the default spell sprite)
 @export var might := 0.0             ## + this x the caster's current HP as damage (Paladin Holy Might)
@@ -109,9 +109,9 @@ class Sweep extends Node2D:
 			queue_free()
 			return
 		position = caster.global_position + Vector2(0, 8)
-		if not pose.is_empty() and caster is Player and caster._knight_sweep == self:
+		if not pose.is_empty() and caster is Player and caster._visual_sweep == self:
 			if caster._sprite.animation == pose and caster._cast_time > 0.0 and (caster._freeze <= 0.0 or not _lunged and _age >= windup):
-				var frame := KnightFx.cleave_frame(pose, _age, windup, Player.SWING_TIME)
+				var frame := ChaosFx.cleave_frame(_age, windup, Player.SWING_TIME) if basic.chaos_cleave_fx else KnightFx.cleave_frame(pose, _age, windup, Player.SWING_TIME)
 				caster._sprite.set_frame_and_progress(frame, 0.0)
 		if _age < windup:
 			return
@@ -171,7 +171,7 @@ class Sweep extends Node2D:
 		if basic and basic.rogue_stab_art:
 			return   # the silver glint is painted at the moving stiletto tip
 		if basic and basic.chaos_cleave_fx:
-			ChaosFx.draw_boundary(self, dir, angle, reach, _age, windup, active, chaos_power)
+			ChaosFx.draw_boundary(self, dir, angle, reach, _age, windup, active)
 			return
 		if basic and basic.knight_cleave_fx:
 			KnightFx.draw_cleave(self, dir, angle, reach, _age, windup, finisher, pose == &"cast")
@@ -265,7 +265,8 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 		fx.finisher = finisher
 		if knight_cleave_fx and caster is Player:
 			fx.pose = &"cast_finisher" if finisher else (&"cast" if opening else &"cast2")
-			caster._knight_sweep = fx
+		if (knight_cleave_fx or chaos_cleave_fx) and caster is Player:
+			caster._visual_sweep = fx
 		fx.lunge_speed = lunge_speed * (2.0 if finisher else 1.0)   # finisher steps in harder
 		fx.lunge_time = 0.12 if finisher else 0.08
 		fx.lock = lock

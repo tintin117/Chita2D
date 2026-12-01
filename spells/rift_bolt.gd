@@ -17,11 +17,11 @@ class Bolt extends Projectile:
 	const FLIGHT_OFFSET := Vector2(0, -28)
 
 	var power := 0.0
-	var launch_offset := FLIGHT_OFFSET
+	var launch_origin: Vector2
 	var _wake := PackedVector2Array()
 
 	func _visual_offset() -> Vector2:
-		return launch_offset.lerp(FLIGHT_OFFSET, smoothstep(0.0, 0.07, _anim_t))
+		return to_local(launch_origin).lerp(FLIGHT_OFFSET, smoothstep(0.0, 0.075, _anim_t))
 
 	func _draw() -> void:
 		for i in range(0, _wake.size() - 1, 2):
@@ -96,14 +96,17 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var scene := caster.get_tree().current_scene
 	# The sparks on the opening pose meet here, ahead of the torso.
 	var aperture := caster.to_global(Vector2(0, -35))
+	var release_direction := d
 	var behind := false
 	if caster is Player and is_instance_valid(caster._sprite):
 		var sprite: AnimatedSprite2D = caster._sprite
 		var row: int = caster._dirs.find(sprite.sprite_frames)
 		if row >= 0:
 			aperture = sprite.to_global(CAST_APERTURE[row] - Vector2(64, 64) + sprite.offset)
+			release_direction = Vector2.from_angle((row + 1) * PI / 4.0)
 			behind = row >= 4 and row <= 6
-	p.launch_offset = aperture - start
+	p.launch_origin = aperture
 	scene.add_child(p)
-	ChaosFx.release(scene, aperture, d, p.power, behind)
+	p.global_position = start
+	ChaosFx.release(scene, aperture, release_direction, p.power, behind)
 	return cooldown
