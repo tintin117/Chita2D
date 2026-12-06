@@ -202,7 +202,6 @@ func test_knockback_grows_with_damage_and_caps() -> void:
 	assert_gt(Player.knock_for(45), Player.knock_for(10))
 	assert_eq(Player.knock_for(10), Player.knock_for(12), "light hits all flinch the same")
 	assert_true(Player.knock_for(10) * Player.knock_for(10) / (2.0 * Player.KNOCK_DECEL) < 60.0, "a light hit slides well inside melee reach")
-	assert_gt(Player.knock_for(10, 0.1), Player.knock_for(10, 1.0), "hurt victims fly further")
 	assert_true(Player.knock_for(9999) <= Player.KNOCK_MAX)
 
 func test_colosseum_water_walls_and_centre() -> void:
@@ -534,11 +533,15 @@ func test_bot_states_do_not_flicker() -> void:
 	assert_eq(BotBrain.STATE_FEAR.size(), BotBrain.State.size())
 	assert_true(BotBrain.STATE_FEAR[S.RETREAT] > BotBrain.STATE_FEAR[S.ENGAGE], "retreat weighs danger more")
 
-func test_a_flinch_never_tips_you_in_but_a_launch_does() -> void:
+func test_only_off_balance_goes_in_the_water() -> void:
 	var p := _shore_player()
 	p.position = Vector2(90, -14)   # feet 10 px from the water on the right
 	assert_eq(p.knock_guard(Vector2(220, 0)), Vector2.ZERO, "a light hit's shove stops at the shore")
-	assert_eq(p.knock_guard(Vector2(900, 0)), Vector2(900, 0), "a launch is a ring-out")
+	assert_eq(p.knock_guard(Vector2(900, 0)), Vector2.ZERO, "so does a launch on a steady foe")
+	p.stagger = Player.STAGGER_MAX
+	assert_true(p.off_balance())
+	assert_eq(p.knock_guard(Vector2(900, 0)), Vector2(900, 0), "Off-Balance: a launch is a ring-out")
+	p.stagger = 0
 	assert_eq(p.knock_guard(Vector2(-220, 0)), Vector2(-220, 0), "away from the water: untouched")
 	p.position = Vector2(0, -14)
 	assert_eq(p.knock_guard(Vector2(220, 0)), Vector2(220, 0), "far from the edge: untouched")

@@ -58,27 +58,23 @@ class Board extends Control:
 		_text(box.position + Vector2(32, 20), MatchEvent.title(ev).to_upper(), col, 16, box.size.x - 40)
 		return box.end.y + 2.0
 
+	## Your status bar under the clock (Dota's buff bar): the same badges as over your head, bigger. Draft gold beside it.
 	func _draw_buffs(clock_box: Rect2, top: float) -> void:
 		var me: Player = arena._players.get(Net.local_id())
-		if not me:
+		if not me or me.down:
 			return
-		var buffs: PackedStringArray = []
-		if arena._rounds and arena._rounds.alive(Net.local_id()):
-			buffs.append("%d gold" % arena._rounds.shop.gold)
-		for kind in Player.TIMED_BUFFS:
-			if me.buffed(kind):
-				var label: String = PvpPickup.LABELS[kind]
-				if kind == "shield":
-					label = "Shield %d" % me.shield_hp
-				buffs.append("%s %ds" % [label, ceili(me.buff_left(kind))])
-		if not buffs.is_empty():
-			var line := "  /  ".join(buffs)
-			# no wider than the clock (the kill feed is beside it): a long list wraps
-			var width := CLOCK.x - 16.0
-			var extent := ArenaUi.BODY.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_CENTER, width, 16)
-			var box := Rect2(Vector2(clock_box.position.x, top), Vector2(CLOCK.x, extent.y + 12.0))
-			ArenaUi.plate(self, box)
-			draw_multiline_string(ArenaUi.BODY, box.position + Vector2(8, 21), line, HORIZONTAL_ALIGNMENT_CENTER, width, 16, -1, ArenaUi.GOLD)
+		var list := OverheadHpBar.entries(me)
+		var gold: bool = arena._rounds != null and arena._rounds.alive(Net.local_id())
+		if list.is_empty() and not gold:
+			return
+		var r := 14.0
+		var width := maxf(list.size() * (r * 2.0 + 3.0) + 16.0, 0.0) + (84.0 if gold else 0.0)
+		var box := Rect2(Vector2(clock_box.get_center().x - width / 2.0, top), Vector2(width, r * 2.0 + 14.0))
+		ArenaUi.plate(self, box)
+		if gold:
+			_text(box.position + Vector2(10, box.size.y / 2.0 + 6.0), "%d g" % arena._rounds.shop.gold, ArenaUi.GOLD, 16, 70)
+		var row_w := list.size() * (r * 2.0 + 3.0)
+		StatusIcons.row(self, Vector2(box.end.x - 8.0 - row_w / 2.0, box.get_center().y), r, list)
 
 	func _draw_scores(viewport_width: float) -> void:
 		var ids: Array = arena._players.keys()

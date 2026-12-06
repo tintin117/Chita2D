@@ -62,8 +62,6 @@ class Arrow extends Node2D:
 			or _rail_ahead(e, e.global_position + Vector2(0, 14))
 		if e.take_damage(dmg, global_position, false, caster):
 			Spell.stun(e, LONG if anchored else SHORT)
-			if e.has_method("float_text"):
-				e.float_text("SHACKLED" if anchored else "STUNNED", COLOR, 22)
 		if other and other.take_damage(dmg / 2, e.global_position, false, caster):
 			Spell.stun(other, LONG)
 		var fx := Tie.new()

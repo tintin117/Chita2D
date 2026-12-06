@@ -940,8 +940,11 @@ func _impact_delay(spell: Spell, dist: float) -> float:
 		return FaultLine.delay()
 	return 0.0
 
-## Use each launch's direction and slide distance. Ordinary basics flinch, so they get no ring-out credit.
+## Use each launch's direction and slide distance. Ordinary basics flinch, so they get no ring-out credit, and only a
+## foe this hit leaves Off-Balance (Player.STAGGER_MAX) can go in at all: before that the shore stops every knock.
 func _attack_ringout(spell: Spell, damage: int, step: int, from: Vector2, pos: Vector2, aim: Vector2) -> float:
+	if _target is Player and _target.stagger + 1 < Player.STAGGER_MAX:
+		return 0.0
 	var dir := from.direction_to(pos)
 	var extra := 0.0
 	if spell is HeroBasic:
@@ -974,10 +977,10 @@ func _attack_ringout(spell: Spell, damage: int, step: int, from: Vector2, pos: V
 	elif spell is HammerThrow or spell is DaggerThrow or spell is StiflingDagger or spell is FanOfKnives \
 			or spell is Purification or spell is ArrowRain or spell is FsWeapon or damage <= 0:
 		return 0.0
-	var health_after := float(_target.hp - damage) / maxf(_target.max_hp, 1.0)
-	var launch_speed := Player.knock_for(damage, health_after) * _target.form_knock(_p) + extra
+	var launch_speed := Player.knock_for(damage) * _target.form_knock(_p) + extra
 	if launch_speed < Player.KNOCK_SHORE_MIN:
 		return 0.0
+	launch_speed *= Player.LAUNCH_MULT
 	return _water_along_launch(pos, dir, launch_speed * launch_speed / (2.0 * Player.KNOCK_DECEL))
 
 func _water_along_launch(pos: Vector2, dir: Vector2, distance: float) -> float:

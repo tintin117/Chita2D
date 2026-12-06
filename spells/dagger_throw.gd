@@ -68,8 +68,6 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	if crit > 1.0:
 		p.tex_scale = 1.4
 		p.impact_scale = 0.3
-		if caster.has_method("float_text"):
-			caster.float_text("CRIT", CRIT_COLOR, 20)
 	if lock:
 		p.target = lock
 		p.life *= 1.3

@@ -31,8 +31,8 @@ class Rider extends Node:
 			var pinned := Spell.solid_ahead(caster, e.global_position + Vector2(0, 14), dir, PIN_REACH)
 			if not e.take_damage(roundi(dmg * PIN_BONUS) if pinned else dmg, pos, false, caster):
 				continue   # dodged (dash / phase): no stun, no shove
-			if pinned and e.has_method("float_text"):
-				e.float_text("PINNED!", Color(1.0, 0.7, 0.2), 22)
+			if pinned:
+				ImpactFx.crit(e, Color(1.0, 0.7, 0.2))
 			Spell.stun(e, PIN_STUN if pinned else STUN)
 			Spell.shove(e, dir * SHOVE)   # only the victim's own peer moves it
 		if left <= 0.0:

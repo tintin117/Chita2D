@@ -35,7 +35,6 @@ const KNOCK_LIGHT_DMG := 15        ## hits up to this damage are light; only hea
 								   ## Tidecaller's 15-dmg swing then shoved its target out of his reach every hit, and a held LMB
 								   ## (hold-to-chase) walked him forward after it
 const KNOCK_PER_DMG := 20.0        ## extra launch speed per damage above KNOCK_LIGHT_DMG (skills add their own Spell.shove on top)
-const KNOCK_LOW_HP := 0.6          ## launch bonus at 0 HP: knockback grows as the victim's health drops (Smash-style), so ring-outs come late in a fight
 const KNOCK_MAX := 1500.0
 ## True while a basic attack's hit is being dealt (set around the take_damage call by the basic itself, on every peer).
 ## Basic attacks only flinch their target (the punch, the flash, the brief slow): no push at all, whatever the damage,
@@ -57,7 +56,13 @@ const EMOTES := ["Bonk!", "Haha", "Oops", "GG"]
 const EMOTE_COOLDOWN := 1.5
 const CHICKEN_SCALE := 0.7
 const HIT_STOP := [0.05, 0.09, 0.14]   ## sprite hit-stop seconds: light hit, heavy hit, kill
-const STUN_IMMUNITY := 1.0             ## after a stun wears off, no new stun for this long: no stunlocks in a brawl
+## Ring-outs, the rule players learn: every hit adds a Stagger stack (pips under the HP bar). At STAGGER_MAX the
+## hero is Off-Balance (red cracked ring at the feet), and only then can a knock carry them into the water. The first
+## real knock on an Off-Balance hero is a Launch: it flies LAUNCH_MULT further and spends the stagger. Stacks fall off
+## after Modifiers' "stagger" secs without a hit.
+const STAGGER_MAX := 3
+const LAUNCH_MULT := 1.35
+const STUN_IMMUNITY := Modifiers.HOLD_IMMUNITY             ## after a stun wears off, no new stun for this long: no stunlocks in a brawl
 
 @export var player_index := 0
 var ai: BotBrain            ## set before add_child: this player is a bot and its input comes from here, not the keyboard
@@ -128,10 +133,79 @@ var _mouse_aim := true     ## P1 only: aim with the mouse until a gamepad is tou
 var pointer_on_ui := false ## the mouse is over a clickable panel (the gym's): its clicks are not attacks
 var _swing := false        ## alternates basic-attack animations (cast / cast2) when the hero has both
 var _iframes := 0.0
-var _stun_immune := 0.0   ## post-stun immunity left (see STUN_IMMUNITY); ticked on every peer like _stun_left
+var mods := Modifiers.new()   ## every timed status on this hero: see Modifiers for the stacking rules
+## The old per-status timers are views of `mods`, so bots, spells and tests keep reading and writing them by name.
+var _stun_left: float:
+	get: return mods.left("stun")
+	set(v): mods.set_left("stun", v)
+var _frozen_left: float:
+	get: return mods.left("frozen")
+	set(v): mods.set_left("frozen", v)
+var _chrono_left: float:
+	get: return mods.left("chrono")
+	set(v): mods.set_left("chrono", v)
+var _stun_immune: float:
+	get: return mods.left("hold_immune")
+	set(v): mods.set_left("hold_immune", v)
+var _hex_left: float:
+	get: return mods.left("hex")
+	set(v): mods.set_left("hex", v)
+var _angel_left: float:
+	get: return mods.left("angel")
+	set(v): mods.set_left("angel", v)
+var _parry_left: float:
+	get: return mods.left("parry")
+	set(v): mods.set_left("parry", v)
+var _spin_left: float:
+	get: return mods.left("spin")
+	set(v): mods.set_left("spin", v)
+var _empowered_left: float:
+	get: return mods.left("empowered")
+	set(v): mods.set_left("empowered", v)
+var _rooted_left: float:
+	get: return mods.left("rooted")
+	set(v): mods.set_left("rooted", v)
+var _veiled_left: float:
+	get: return mods.left("veiled")
+	set(v): mods.set_left("veiled", v)
+var _smoked_left: float:
+	get: return mods.left("smoked")
+	set(v): mods.set_left("smoked", v)
+var _revealed_left: float:
+	get: return mods.left("revealed")
+	set(v): mods.set_left("revealed", v)
+var _weak_left: float:
+	get: return mods.left("weak")
+	set(v): mods.set_left("weak", v)
+var _brace_left: float:
+	get: return mods.left("brace")
+	set(v): mods.set_left("brace", v)
+var _fiend_left: float:
+	get: return mods.left("fiend")
+	set(v): mods.set_left("fiend", v)
+var _overclock_left: float:
+	get: return mods.left("overclock")
+	set(v): mods.set_left("overclock", v)
+var _vanish_left: float:
+	get: return mods.left("vanish")
+	set(v): mods.set_left("vanish", v)
+var _lives_guard: float:
+	get: return mods.left("lives_guard")
+	set(v): mods.set_left("lives_guard", v)
+var _ff_left: float:
+	get: return mods.left("focus")
+	set(v): mods.set_left("focus", v)
+var burn: int:   ## Burn stacks. The owner ticks them; replicated, so every screen shows the flames
+	get: return mods.stacks("burn")
+	set(v): mods.set_stacks("burn", v)
+var stagger: int:   ## Stagger stacks (see STAGGER_MAX). The owner adds them on hits; replicated like burn
+	get: return mods.stacks("stagger")
+	set(v): _set_stagger(v)
+var _launched := false   ## owner only: flying from a Launch; the shore does not stop it
+var _launch_fx := 0.0    ## every peer: seconds of launch streaks left (see _net_launch)
+var _launch_dir := Vector2.RIGHT
+var _recoil := Vector2.ZERO   ## sprite kicked back along the last hit (see hit_fx); decays in _apply_look
 var _freeze := 0.0        ## sprite hit-stop left (see hit_fx)
-var _stun_left := 0.0      ## stunned: no moving, casting or dashing. Kept on every peer; only the owner's copy stops input, the rest show it
-var _frozen_left := 0.0    ## frozen (Shadow Rush): no moving, dashing or turning, but attacks still go out the locked way. Same rules as a stun
 var _frozen_aim := Vector2.RIGHT   ## the facing a freeze locked
 var _charge_slot := -1     ## owner only: the slot being drawn (hold-and-release, Power Shot), -1 = none
 var _charge := 0.0         ## owner only: charge built so far (seconds, sped up by Steady Aim)
@@ -147,20 +221,11 @@ const BURN_DECAY := 1.2     ## one stack falls off every this many seconds
 const ANGEL_STEAL := 0.5    ## Guardian Angel: share of your damage dealt that heals you while it lasts
 const RIPOSTE_RANGE := 320.0   ## Riposte: an attacker within this reach is countered (the Shade blinks to it)
 const RIPOSTE_CRIT := 2.5   ## Riposte counter: the basic's damage times this
-var burn := 0               ## Burn stacks on this player. The owner ticks them; synced so every screen shows the flames
 var _burn_by: Node = null   ## who lit them: credited for the burn damage (and kills)
 var _burn_tick := 0.0
 var _burn_decay := 0.0
 var _burning := false       ## inside a burn tick: a burn tick never adds stacks
 var _burn_shown := 0
-var _angel_left := 0.0      ## Guardian Angel (Paladin ult): no damage taken, hits heal
-var _parry_left := 0.0      ## Riposte stance (Shade): the next hit is cancelled and countered
-var _spin_left := 0.0       ## Blade Fury (Shade ult): cannot be stunned or frozen, cannot attack
-var _empowered_left := 0.0  ## Tumble (Scout): the next basic within this long is empowered
-var _rooted_left := 0.0     ## Assassinate (Scout): cannot move or dash while aiming (can still turn)
-var _veiled_left := 0.0     ## Smoke Screen (Rogue): unseen by others, untargetable by lock-on, every stab a backstab. Refreshed by the smoke
-var _smoked_left := 0.0     ## Smoke Screen: this player's attacks may miss (SMOKE_MISS). Refreshed by the smoke
-var _revealed_left := 0.0   ## Lightning Bolt: a veil does not hide you for this long
 const STALK_DELAY := 1.5    ## Stalk (Rogue passive): seconds without attacking or being hit before he fades
 const STALK_SEEN := 260.0   ## a faded Rogue is seen (as a shimmer) by a foe this close, and only then can be locked onto
 const STALK_FADE := 80.0    ## px over which he shades in past STALK_SEEN
@@ -181,11 +246,6 @@ const DARKVISION := 200.0   ## Darkvision: hidden foes this close are seen (by y
 const TOLL_SHIELD := 15     ## Fiend's Toll: shield on a kill
 const TOLL_TIME := 5.0
 var shield_out := false     ## Rebound Shield in flight: Bulwark is off until it comes back
-var _hex_left := 0.0
-var _chrono_left := 0.0     ## Stillwake: held in stopped time (a stun that ignores the stun immunity)
-var _weak_left := 0.0
-var _brace_left := 0.0
-var _fiend_left := 0.0
 var _wave_cd := 0.0
 var _stride := 0.0
 var _stride_last := Vector2.INF
@@ -197,10 +257,6 @@ const LIVES_CD := 67.0      ## 67 Lives (Six Seven): a lethal hit leaves him at 
 const LIVES_HP := 67
 const LIVES_GUARD := 1.0    ## and nothing hurts him for this long after
 var _lives_cd := 0.0
-var _lives_guard := 0.0
-var _overclock_left := 0.0  ## Connection Lost: basics recover twice as fast
-var _vanish_left := 0.0     ## Illusion Orb: gone into the orb (unseen, untouchable, rooted, no casting)
-var _ff_left := 0.0         ## Focus Fire (Ranger ult): seconds of auto-fire left (every peer: set by the cast)
 var _ff_target: Node2D      ## and at whom
 const SMOKE_MISS := 0.5     ## chance a smoked attacker's hit misses
 const STEADY_RATE := 2.0   ## Steady Aim (Ranger passive): charge rate while standing still
@@ -231,10 +287,9 @@ var _face_angle := PI / 2.0   ## the facing on screen, trailing aim_dir; starts 
 func owns() -> bool:
 	return ai != null or is_multiplayer_authority()
 
-## Launch speed for a hit of `amount` damage.
-static func knock_for(amount: int, hp_left := 1.0) -> float:
-	var v := KNOCK_BASE + maxi(amount - KNOCK_LIGHT_DMG, 0) * KNOCK_PER_DMG
-	return minf(v * (1.0 + KNOCK_LOW_HP * (1.0 - clampf(hp_left, 0.0, 1.0))), KNOCK_MAX)
+## Launch speed for a hit of `amount` damage. Same at any HP: what decides a ring-out is Stagger, which everyone can see.
+static func knock_for(amount: int) -> float:
+	return minf(KNOCK_BASE + maxi(amount - KNOCK_LIGHT_DMG, 0) * KNOCK_PER_DMG, KNOCK_MAX)
 
 ## True when `n` is a human player simulated on this peer (not a bot, not a puppet).
 static func is_local(n: Node) -> bool:
@@ -246,19 +301,32 @@ static func is_local(n: Node) -> bool:
 ## camera shake only when `shaken` (the local human is the victim: shake means "you were hit", and landing a hit
 ## confirms with the freeze, spark, number and sound instead, so the shake never spoils your aim). `felt` (the local
 ## human dealt or took it) adds a beat to the freeze. Also used by the gym dummy.
-static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, shaken := false, attacker: Node = null, show_impact := true) -> void:
+static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, shaken := false, attacker: Node = null, show_impact := true, dir := Vector2.ZERO) -> void:
 	if not victim.is_inside_tree():
 		return
 	var heavy := amount > KNOCK_LIGHT_DMG
+	if dir == Vector2.ZERO and attacker is Node2D and attacker != victim:
+		dir = (victim.global_position - attacker.global_position).normalized()
+	var tint := Color(1.0, 0.85, 0.5)
+	if attacker is Player and attacker.hero:
+		tint = attacker.hero.basic_color.lightened(0.35)
 	if show_impact:
 		var fx := SheetFrames.FX + ("AoE/FireAoE/" if heavy else "AoE/SwordAoE/")
 		var spark := SheetFrames.play_once(victim.get_parent(), victim.global_position + Vector2(0, -8), fx, 0, 40.0, 0.25 if heavy else 0.4)
 		spark.z_index = 20
-		if attacker is Player and attacker.hero:
-			spark.modulate = attacker.hero.basic_color.lightened(0.35)
+		spark.modulate = tint
+	ImpactFx.sparks(victim.get_parent(), victim.global_position + Vector2(0, -14), dir, tint, heavy or killed)   # debris flies on, away from the hitter
+	if killed:
+		ImpactFx.ring(victim.get_parent(), victim.global_position + Vector2(0, 14), Color(1, 1, 1, 0.8), 80.0)
+	if victim is Player:
+		victim._recoil = dir * (14.0 if heavy or killed else 7.0)
 	var cam := victim.get_tree().get_first_node_in_group("camera") as GameCamera
 	if cam and shaken:
 		cam.shake(0.85 if killed else (0.6 if heavy else 0.3))
+		cam.kick(dir, 16.0 if heavy or killed else 8.0)
+		cam.hurt_flash(0.9 if killed else (0.55 if heavy else 0.3))
+	elif cam and felt and (heavy or killed):
+		cam.kick(dir, 5.0)   # your heavy hit landing: a small push the way it went, never a shake
 	var stop: float = HIT_STOP[2 if killed else (1 if heavy else 0)] + (0.02 if felt else 0.0)
 	if victim is Player:
 		victim.hit_freeze(stop)
@@ -325,7 +393,7 @@ func _ready() -> void:
 func _setup_online() -> void:
 	net_pos = position
 	var cfg := SceneReplicationConfig.new()
-	for prop in [":net_pos", ":aim_dir", ":aim_pos", ":charge_show", ":burn", ":channeling", ":shield_hp"]:
+	for prop in [":net_pos", ":aim_dir", ":aim_pos", ":charge_show", ":burn", ":stagger", ":channeling", ":shield_hp"]:
 		cfg.add_property(NodePath(prop))
 		cfg.property_set_replication_mode(NodePath(prop), SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -414,19 +482,19 @@ func try_equip(item: Item) -> bool:
 		return false
 	equipment[item.slot] = item
 	recalc_stats()
-	float_text(item.display_name, item.color())
+	note(item.display_name, item.color())
 	return true
 
 func _on_level_up(lv: int) -> void:
 	if not down:
 		hp = max_hp
 		hp_changed.emit(hp, max_hp)
-	float_text("LEVEL %d" % lv, Color(1.0, 0.85, 0.3))
+	note("LEVEL %d" % lv, Color(1.0, 0.85, 0.3))
 
 func _on_reward(kind: String) -> void:
 	if kind == "power":
 		heal(int(max_hp * 0.4))
-		float_text("POWER UP", Color(1.0, 0.5, 0.3))
+		note("POWER UP", Color(1.0, 0.5, 0.3))
 
 const BUFF_TIME := 10.0
 const BUFF_TIMES := {"speed": 8.0, "shield": 8.0, "warcry": 8.0}   ## per kind; the rest last BUFF_TIME
@@ -441,7 +509,7 @@ func buff_left(kind: String) -> float:
 
 ## A PvP pickup was taken by this player. Runs on every peer; only the owner touches its own HP, ult and cooldowns.
 func apply_pickup(kind: String) -> void:
-	float_text(PvpPickup.LABELS[kind], PvpPickup.COLORS[kind])
+	note(PvpPickup.LABELS[kind], PvpPickup.COLORS[kind])
 	match kind:
 		"heal":
 			if owns():
@@ -455,7 +523,7 @@ func apply_pickup(kind: String) -> void:
 				var was := ult_ready()
 				ult_charge = minf(ult_charge + hero.ult_cost * PvpPickup.ULT_SPARK, hero.ult_cost)
 				if was:
-					float_text("ULT FULL", Color(0.8, 0.8, 0.8), 16)
+					note("ULT FULL", Color(0.8, 0.8, 0.8), 16)
 				elif ult_ready() and is_local(self):
 					float_text("ULT READY  [F]", Color(0.85, 0.5, 1.0), 22)
 					Sfx.play("crown", global_position, -4.0, 1.5)
@@ -508,7 +576,7 @@ func stop_channel() -> void:
 ## A hit landed: the channel breaks (the taker's own peer).
 func break_channel() -> void:
 	if channel_target() != null:
-		float_text("INTERRUPTED", Color(1.0, 0.45, 0.4), 16)
+		note("INTERRUPTED", Color(1.0, 0.45, 0.4), 16)
 	stop_channel()
 
 func _tick_channel(delta: float) -> void:
@@ -533,7 +601,7 @@ func equip_weapon(weapon_id: String) -> void:
 	w.until = Time.get_ticks_msec() / 1000.0 + w.time
 	weapons[w.slot] = w
 	cooldowns[w.slot] = minf(cooldowns[w.slot], 0.2)   # usable right away
-	float_text("%s: %s x%d" % [Player.SLOTS_NAME[w.slot], w.display_name, w.uses], PvpPickup.tier_color(weapon_id), 20)
+	note("%s: %s x%d" % [Player.SLOTS_NAME[w.slot], w.display_name, w.uses], PvpPickup.tier_color(weapon_id), 20)
 
 ## True while the slot's weapon has uses and time left.
 func weapon_active(slot: int) -> bool:
@@ -555,7 +623,7 @@ func _tick_weapons() -> void:
 		# other peers allow a little slack: a cast the owner made just before its own expiry must still find the weapon
 		if w != null and (w.uses <= 0 or w.seconds_left() <= (0.0 if owns() else -0.6)):
 			weapons[i] = null
-			float_text("%s gone" % w.display_name, Color(0.8, 0.8, 0.8))
+			note("%s gone" % w.display_name, Color(0.8, 0.8, 0.8))
 
 # --- Friendslop kit drops (FsLoot): fill the Bonker's empty passive and ult. Run on every peer (from apply_pickup /
 # _die), so every peer's Hero copy and kit agree.
@@ -576,7 +644,7 @@ func equip_passive(pid: String) -> void:
 	_stalk_cd = STALK_DELAY   # Stalk: fade after the usual quiet time, not instantly
 	_sync_basic_passive()
 	recalc_stats()   # Glass Cannon changes damage_mult
-	float_text("PASSIVE: %s" % d.name, PvpPickup.PASSIVE_COLOR, 20)
+	note("PASSIVE: %s" % d.name, PvpPickup.PASSIVE_COLOR, 20)
 
 ## Back to the Bonker's empty passive (death, or a new passive coming in). Never touches a picked hero's own passive.
 func clear_passive() -> void:
@@ -614,7 +682,7 @@ func equip_ult(uid: String) -> void:
 	ult_charge = hero.ult_cost
 	cooldowns[ULT_SLOT] = 0.0
 	recalc_stats()
-	float_text("ULT: %s  [F]" % s.display_name, PvpPickup.ULT_COLOR, 22)
+	note("ULT: %s  [F]" % s.display_name, PvpPickup.ULT_COLOR, 22)
 
 ## A drop ult that is spent or lost: the slot shows empty until the next ult drop.
 func ult_slot_empty() -> bool:
@@ -799,6 +867,11 @@ func say(text: String) -> void:
 func _chat_locked() -> bool:
 	return (ChatBox.typing or ui_open) and ai == null and not _puppet
 
+## float_text on this hero's own player's screen only: what you picked up or lost is yours to read, not everyone's.
+func note(text: String, color: Color, font_size := 18) -> void:
+	if is_local(self):
+		float_text(text, color, font_size)
+
 func float_text(text: String, color: Color, font_size := 18) -> void:
 	if not is_inside_tree():
 		return
@@ -893,6 +966,7 @@ func _physics_process(delta: float) -> void:
 		velocity = shore_guard(velocity)   # you never walk into the water yourself: only a knockback (added below) puts you in
 		_try_cast()
 		_try_emote()
+	_check_launch()
 	knock = knock_guard(knock)
 	velocity += knock
 	move_and_slide()
@@ -939,7 +1013,6 @@ func _tick_chase(move: Vector2) -> Vector2:
 func _puppet_tick(delta: float) -> void:
 	_tick_status(delta)
 	_cast_time = maxf(_cast_time - delta, 0.0)
-	_tick_stun(delta)
 	_phase_left = maxf(_phase_left - delta, 0.0)
 	_update_sink(delta)   # puppets only show the sinking; the owner decides when it kills
 	_apply_look()
@@ -972,7 +1045,7 @@ func _update_sink(delta: float) -> bool:
 
 ## Size, tint and wobble from the active forms (giant / chicken) and the sinking fade. self_modulate, so _flash() keeps its own tween.
 func _apply_look() -> void:
-	if burn != _burn_shown or _parry_left > 0.0 or _spin_left > 0.0 or _empowered_left > 0.0 or (ai and PlaySettings.bot_debug):
+	if burn != _burn_shown or not mods.is_empty() or _launch_fx > 0.0 or (ai and PlaySettings.bot_debug):
 		_burn_shown = burn
 		queue_redraw()   # the status marks below follow every frame while one is on
 	if charge_show > 0.0 or _charge_drawn:   # the aim line follows the aim every frame while drawing, on every screen
@@ -1017,7 +1090,10 @@ func _apply_look() -> void:
 	var sink := clampf(_sink / SINK_TIME, 0.0, 1.0)
 	_punch = move_toward(_punch, 0.0, get_physics_process_delta_time() * 7.0)
 	_sprite.scale = Vector2(1.0 + 0.3 * _punch, 1.0 - 0.3 * _punch) * s * (1.0 - 0.7 * sink) * SPRITE_SCALE
-	_sprite.position = Vector2(0, -(s - 1.0) * 20.0 - _judgement_height)   # keep the feet on the ground while resizing
+	var dt := get_physics_process_delta_time()
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * dt))
+	_launch_fx = maxf(_launch_fx - dt, 0.0)
+	_sprite.position = Vector2(0, -(s - 1.0) * 20.0 - _judgement_height) + _recoil   # keep the feet on the ground while resizing
 	if _freeze > 0.0:
 		_freeze -= get_physics_process_delta_time()
 		_sprite.position.x += 3.0 if Engine.get_physics_frames() % 2 else -3.0   # shudder while the frame holds
@@ -1051,7 +1127,6 @@ func _tick_timers(delta: float) -> void:
 	_iframes = maxf(_iframes - delta, 0.0)
 	_cast_time = maxf(_cast_time - delta, 0.0)
 	_tick_slows(delta)
-	_tick_stun(delta)
 	_phase_left = maxf(_phase_left - delta, 0.0)
 	_queued_time -= delta
 	if _queued_time <= 0.0:
@@ -1133,9 +1208,13 @@ func faces(from_pos: Vector2) -> bool:
 	return off.length() > 1.0 and aim_dir.dot(off.normalized()) > 0.3
 
 ## Slows movement to `mult` for `secs` (refreshing, not stacking). Only the owner simulates movement, so only it needs this.
+const SLOW_SHOWN := 0.6   ## slows at least this long get a badge (a hit's own short slow does not)
+
 func apply_slow(mult: float, secs: float) -> void:
 	if secs <= 0.0:
 		return
+	if secs >= SLOW_SHOWN and mult < 1.0:
+		mods.add("slow", secs)   # owner only, like the slow itself
 	for s in _slows:
 		if is_equal_approx(s[0], mult):   # the same slow again (a field tick, a burst of hits): refresh, never stack
 			s[1] = maxf(s[1], secs)
@@ -1163,34 +1242,14 @@ func _refresh_slow() -> void:
 			_slow_mult = s[0]
 		_slow_left = maxf(_slow_left, s[1])
 
-func _tick_stun(delta: float) -> void:
-	_stun_immune = maxf(_stun_immune - delta, 0.0)
-	if _stun_left > 0.0:
-		_stun_left -= delta
-		if _stun_left <= 0.0:
-			_stun_left = 0.0
-			_stun_immune = STUN_IMMUNITY
-	if _chrono_left > 0.0:   # stopped time: when it runs again, the stun immunity follows
-		_chrono_left -= delta
-		if _chrono_left <= 0.0:
-			_chrono_left = 0.0
-			_stun_immune = STUN_IMMUNITY
-	if _frozen_left > 0.0:   # a freeze is a hold like a stun: when it thaws, the same immunity follows
-		_frozen_left -= delta
-		if _frozen_left <= 0.0:
-			_frozen_left = 0.0
-			_stun_immune = STUN_IMMUNITY
-
 ## Frozen for `secs`: rooted, no dash, facing locked, but still able to attack. Shares the stun rules: never stacks
 ## onto a stun or another freeze, never lands during the immunity after one, and starts that immunity when it thaws,
 ## so a stun and a freeze cannot be chained either. Safe on any peer, like stun().
 func freeze(secs: float) -> void:
-	if down or secs <= 0.0 or _stun_left > 0.0 or _frozen_left > 0.0 or _stun_immune > 0.0 or _spin_left > 0.0:
+	if down or not mods.add("frozen", secs):
 		return
-	float_text("FROZEN", ShadowRush.ICE, 18)
 	if is_inside_tree():
 		Sfx.play("stun", global_position, -6.0, 1.35)   # the stun "ding", higher and glassier
-	_frozen_left = secs
 	_frozen_aim = aim_dir
 
 func frozen() -> bool:
@@ -1200,12 +1259,10 @@ func frozen() -> bool:
 ## off, so the longest a player can be held is one stun. Safe on any peer: see _stun_left. Every peer runs the same
 ## stun calls in the same order, so they agree on the immunity too.
 func stun(secs: float) -> void:
-	if down or secs <= 0.0 or _stun_left > 0.0 or _frozen_left > 0.0 or _stun_immune > 0.0 or _spin_left > 0.0:
+	if down or not mods.add("stun", secs):
 		return
-	float_text("STUNNED", Color(1.0, 0.95, 0.4), 18)
 	if is_inside_tree():
 		Sfx.play("stun", global_position, -4.0)   # the stun "ding"
-	_stun_left = secs
 
 ## Sprite hit-stop: hold the current frame for `secs`. Visual only: movement, timers and the network never pause.
 func hit_freeze(secs: float) -> void:
@@ -1219,14 +1276,12 @@ func stunned() -> bool:
 
 ## Stillwake: held in stopped time for `secs` (refreshed while inside the field). Ignores the stun immunity on purpose:
 ## it is an ult. When time runs again the immunity starts, so nothing chains off it. Safe on any peer.
-func chrono_hold(secs: float, label := "TIME STOP") -> void:
-	if down or secs <= 0.0 or _spin_left > 0.0:
+func chrono_hold(secs: float, _label := "TIME STOP") -> void:
+	if down or secs <= 0.0 or spinning():
 		return
-	if _chrono_left <= 0.0:
-		float_text(label, Color(0.75, 0.6, 1.0), 20)
-	_chrono_left = maxf(_chrono_left, secs)
-	_stun_left = 0.0
-	_frozen_left = 0.0
+	mods.remove("stun")
+	mods.remove("frozen")
+	mods.add("chrono", secs, 1, true)
 	knock = Vector2.ZERO
 
 func time_stopped() -> bool:
@@ -1234,10 +1289,8 @@ func time_stopped() -> bool:
 
 ## Cluckcurse: a chicken for `secs`: no attacks, no skills, no dash, slower. Safe on any peer.
 func hex(secs: float) -> void:
-	if down or secs <= 0.0 or _spin_left > 0.0:
+	if down or not mods.add("hex", secs):
 		return
-	float_text("CLUCK!", Color(1.0, 0.95, 0.4), 22)
-	_hex_left = maxf(_hex_left, secs)
 	if _charge_slot >= 0:
 		cancel_charge()
 
@@ -1246,7 +1299,7 @@ func hexed() -> bool:
 
 ## Illusion Orb: he rides inside the orb for `secs` (it ends early on landing, end_vanish). Safe on any peer.
 func vanish(secs: float) -> void:
-	_vanish_left = secs
+	mods.add("vanish", secs)
 	phase(secs)
 	root(secs)
 
@@ -1261,10 +1314,11 @@ func vanished() -> bool:
 
 ## Connection Lost: basics recover twice as fast for `secs`. Set on every peer by the cast.
 func overclock(secs: float) -> void:
-	_overclock_left = secs
+	mods.add("overclock", secs)
 
 ## Rubber Band: snapping back drops every slow.
 func clear_slows() -> void:
+	mods.remove("slow")
 	_slows.clear()
 	_slow_left = 0.0
 	_slow_mult = 1.0
@@ -1275,18 +1329,18 @@ func lives_ready() -> bool:
 
 ## Keel Slam: this player deals WEAK_MULT damage for `secs`.
 func weaken(secs: float) -> void:
-	_weak_left = maxf(_weak_left, secs)
+	mods.add("weak", secs)
 
 func weakened() -> bool:
 	return _weak_left > 0.0
 
 ## Ebb & Flow: this player takes BRACE_MULT damage for `secs`.
 func brace(secs: float) -> void:
-	_brace_left = maxf(_brace_left, secs)
+	mods.add("brace", secs)
 
 ## Fiendform (Demonbound ult).
 func fiend(secs: float) -> void:
-	_fiend_left = secs
+	mods.add("fiend", secs)
 
 func fiended() -> bool:
 	return _fiend_left > 0.0
@@ -1309,7 +1363,6 @@ func passive_lit() -> bool:
 func grant_toll() -> void:
 	shield_hp = maxi(shield_hp, TOLL_SHIELD)
 	buffs["shield"] = Time.get_ticks_msec() / 1000.0 + TOLL_TIME
-	float_text("BLESSING +%d" % TOLL_SHIELD, Color(0.85, 0.5, 1.0), 18)
 
 ## Rumble Stride (Rampager passive): every STRIDE_STEP px moved stomps foes close by. Runs on every peer from the
 ## movement it sees (a puppet's eased position too); the damage only lands on each victim's own peer, like any hit.
@@ -1427,17 +1480,61 @@ func shore_guard(v: Vector2) -> Vector2:
 			return part
 	return Vector2.ZERO
 
-const KNOCK_SHORE_MIN := 350.0   ## a knock slower than this is a flinch, not a launch: it never tips anyone into the water
+const KNOCK_SHORE_MIN := 350.0   ## a knock at least this fast is a real launch (it spends an Off-Balance); slower is a flinch
 
-## A flinch (a light hit's little shove, under KNOCK_SHORE_MIN) that would tip us into the water is dropped; a real
-## launch (a finisher, a charge, a Meteor, a full Power Shot, a hit at low HP) goes through: that is the ring-out.
+## A knock that would tip us into the water stops at the shore, unless we are Off-Balance or flying from a Launch:
+## that is the ring-out, and it is never a surprise (the pips and the ring said so).
 func knock_guard(k: Vector2) -> Vector2:
-	if k.length() < 1.0 or k.length() >= KNOCK_SHORE_MIN or not water_check.is_valid():
+	if k.length() < 1.0 or _launched or off_balance() or not water_check.is_valid():
 		return k
 	var feet := global_position + Vector2(0, 14)
 	if water_check.call(feet) or not water_check.call(feet + k.normalized() * SHORE_LOOK_WALK):
 		return k
 	return Vector2.ZERO
+
+func off_balance() -> bool:
+	return stagger >= STAGGER_MAX
+
+## Owner only: a hit landed on us.
+func _add_stagger() -> void:
+	_set_stagger(mini(stagger + 1, STAGGER_MAX), true)
+
+## Every peer: `n` stacks (the owner from a hit, puppets from replication). Reaching Off-Balance cracks audibly.
+func _set_stagger(n: int, fresh := false) -> void:
+	var was := stagger
+	if fresh and n > 0:
+		mods.add("stagger", 0.0, n - was)   # refreshes the timer even at the cap
+	else:
+		mods.set_stacks("stagger", n)
+	if n >= STAGGER_MAX and was < STAGGER_MAX and is_inside_tree():
+		Sfx.play("ice", global_position, -2.0, 0.7)   # a crack
+		queue_redraw()
+
+## Owner only, every frame: the first real knock on an Off-Balance hero becomes a Launch.
+func _check_launch() -> void:
+	if knock.length() < 1.0:
+		_launched = false
+		return
+	if _launched or knock.length() < KNOCK_SHORE_MIN or not off_balance():
+		return
+	knock *= LAUNCH_MULT
+	_launched = true
+	stagger = 0
+	_net_launch.rpc(knock.normalized())
+
+@rpc("authority", "call_local", "reliable")
+func _net_launch(dir: Vector2) -> void:
+	_launch_dir = dir
+	_launch_fx = 0.5
+	Sfx.play("hit_big", global_position, 2.0, 0.6)
+	Sfx.play("dash", global_position, 0.0, 0.7)
+	SheetFrames.play_once(get_parent(), global_position + Vector2(0, 10), SheetFrames.FX + "AoE/SwordAoE/", 0, 34.0, 0.6).modulate = Color(1.0, 0.5, 0.4)
+	ImpactFx.ring(get_parent(), global_position + Vector2(0, 14), Color(1.0, 0.45, 0.35), 90.0)
+	var cam := get_tree().get_first_node_in_group("camera") as GameCamera
+	if cam:
+		cam.shake(0.35, global_position)
+		cam.kick(dir, 10.0)
+	queue_redraw()
 
 ## Dash length check: a dash of `offset` from `from` that would end over water is cut short to end on the last dry
 ## ground along its path (it may still cross a narrow channel if the far side is dry). Returns the dash time to use.
@@ -1613,53 +1710,38 @@ func _tick_burn(delta: float) -> void:
 
 ## The timed kit statuses, ticked on every peer (they were all started by a cast that ran everywhere).
 func _tick_status(delta: float) -> void:
-	_angel_left = maxf(_angel_left - delta, 0.0)
-	_parry_left = maxf(_parry_left - delta, 0.0)
-	_spin_left = maxf(_spin_left - delta, 0.0)
-	_empowered_left = maxf(_empowered_left - delta, 0.0)
-	_rooted_left = maxf(_rooted_left - delta, 0.0)
-	_veiled_left = maxf(_veiled_left - delta, 0.0)
-	_smoked_left = maxf(_smoked_left - delta, 0.0)
-	_revealed_left = maxf(_revealed_left - delta, 0.0)
+	mods.tick(delta)
 	_stalk_cd = maxf(_stalk_cd - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
-	_hex_left = maxf(_hex_left - delta, 0.0)
-	_vanish_left = maxf(_vanish_left - delta, 0.0)
 	_lives_cd = maxf(_lives_cd - delta, 0.0)
-	_lives_guard = maxf(_lives_guard - delta, 0.0)
-	_overclock_left = maxf(_overclock_left - delta, 0.0)
-	_weak_left = maxf(_weak_left - delta, 0.0)
-	_brace_left = maxf(_brace_left - delta, 0.0)
-	_fiend_left = maxf(_fiend_left - delta, 0.0)
 	_wave_cd = maxf(_wave_cd - delta, 0.0)
-	_ff_left = maxf(_ff_left - delta, 0.0)
 	if _parry_left > 0.0 and owns():
 		apply_slow(0.5, 0.1)   # braced: a slow shuffle
 
 func guardian(secs: float) -> void:
-	_angel_left = secs
+	mods.add("angel", secs)
 	if secs > 0.0 and is_inside_tree():
 		GuardianAngel.show_mantle(self, secs)
 
 func parry(secs: float) -> void:
-	_parry_left = secs
+	mods.add("parry", secs)
 
 func spin(secs: float) -> void:
-	_spin_left = secs
-	_frozen_left = 0.0   # a freeze that landed the same frame as the cast does not survive it (a stunned player cannot cast at all)
+	mods.add("spin", secs)
+	mods.remove("frozen")   # a freeze that landed the same frame as the cast does not survive it (a stunned player cannot cast at all)
 
 func empower(secs: float) -> void:
-	_empowered_left = secs
+	mods.add("empowered", secs)
 
 func root(secs: float) -> void:
-	_rooted_left = maxf(_rooted_left, secs)
+	mods.add("rooted", secs)
 
 func rooted() -> bool:
 	return _rooted_left > 0.0
 
 ## Smoke Screen keeps these up while you stand in it (refreshing, like a slow).
 func veil(secs: float) -> void:
-	_veiled_left = maxf(_veiled_left, secs)
+	mods.add("veiled", secs)
 
 func veiled() -> bool:
 	return _veiled_left > 0.0 and _revealed_left <= 0.0
@@ -1707,7 +1789,7 @@ func _stalk_alpha() -> float:
 ## Focus Fire: auto-fire the basic at `t` for `secs` (FocusFire.RATE x faster, FocusFire.DAMAGE_MULT per arrow).
 func focus_fire_on(t: Node2D, secs: float) -> void:
 	_ff_target = t
-	_ff_left = secs
+	mods.add("focus", secs)
 
 func focus_firing() -> bool:
 	return _ff_left > 0.0 and is_instance_valid(_ff_target)
@@ -1728,10 +1810,10 @@ func _try_focus_fire() -> bool:
 
 ## Lightning Bolt: seen through any Smoke Screen for `secs`.
 func reveal(secs: float) -> void:
-	_revealed_left = maxf(_revealed_left, secs)
+	mods.add("revealed", secs)
 
 func smoke(secs: float) -> void:
-	_smoked_left = maxf(_smoked_left, secs)
+	mods.add("smoked", secs)
 
 func smoked() -> bool:
 	return _smoked_left > 0.0
@@ -1770,7 +1852,7 @@ func _net_riposte(target_path: NodePath) -> void:
 	Sfx.play("swing", global_position, 3.0, 0.6)
 	SheetFrames.play_once(get_parent(), t.global_position + Vector2(0, 10), SheetFrames.FX + "AoE/SwordAoE/", 0, 30.0, 0.3)
 	if t.has_method("float_text"):
-		t.float_text("RIPOSTE CRIT", Color(0.7, 0.95, 1.0), 22)
+		ImpactFx.crit(t, Color(0.7, 0.95, 1.0))
 	t.take_damage(roundi(spells[0].damage * RIPOSTE_CRIT), global_position, false, self)
 	var b := spells[0] as HeroBasic
 	if b:
@@ -1787,8 +1869,6 @@ func _draw_statuses() -> void:
 		var flicker := int(Time.get_ticks_msec() / 1000.0 * FirePx.STEP)
 		for i in mini(burn, 6):   # pixel flames, one per stack (up to 6), on the kit's art grid
 			FirePx.frame(self, "kindle", (flicker + i * 5) % FirePx.frames("kindle"), Vector2(roundf((-15.0 + i * 6.0) / FirePx.PX), roundf(-66.0 / FirePx.PX)))
-		draw_string_outline(font, Vector2(22, -64), "%d" % burn, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color.BLACK)
-		draw_string(font, Vector2(22, -64), "%d" % burn, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.015)
 	if _parry_left > 0.0:   # a bright arc in front: hit me now and regret it
 		draw_arc(Vector2(0, -10), 40.0, aim_dir.angle() - 1.1, aim_dir.angle() + 1.1, 16, Color(0.75, 0.95, 1.0, 0.6 + 0.4 * pulse), 5.0)
@@ -1799,6 +1879,39 @@ func _draw_statuses() -> void:
 			draw_arc(Vector2(0, 0), 110.0, ang, ang + 1.2, 12, Color(0.3, 1.0, 0.55, 0.55), 6.0)
 	if _empowered_left > 0.0:
 		draw_arc(Vector2(0, 14), 30.0, 0.0, TAU, 20, Color(1.0, 0.85, 0.3, 0.5 + 0.5 * pulse), 3.0)
+	_draw_cc_marks(pulse)
+
+## What a status looks like on the body, so it reads without any words (stun stars: OverheadHpBar, above the sprite): an ice shell,
+## chains at rooted feet, a clock face for stopped time, a cracked red ring when Off-Balance, streaks behind a Launch.
+func _draw_cc_marks(pulse: float) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	if frozen():   # an ice shell
+		var shell := PackedVector2Array([Vector2(-26, 16), Vector2(-30, -20), Vector2(-14, -58), Vector2(8, -62), Vector2(28, -28), Vector2(26, 16)])
+		draw_colored_polygon(shell, Color(0.6, 0.9, 1.0, 0.28))
+		draw_polyline(shell + PackedVector2Array([shell[0]]), Color(0.85, 0.97, 1.0, 0.85), 2.0)
+		draw_line(Vector2(-14, -40), Vector2(-4, -20), Color(1, 1, 1, 0.7), 2.0)
+	if time_stopped():   # a clock face with a stuck hand
+		draw_arc(Vector2(0, -24), 46.0, 0.0, TAU, 32, Color(0.75, 0.6, 1.0, 0.6), 3.0)
+		for k in 12:
+			var a := k * TAU / 12.0
+			draw_line(Vector2(0, -24) + Vector2(cos(a), sin(a)) * 40.0, Vector2(0, -24) + Vector2(cos(a), sin(a)) * 46.0, Color(0.85, 0.75, 1.0, 0.8), 2.0)
+		draw_line(Vector2(0, -24), Vector2(0, -24) + Vector2(cos(-1.2), sin(-1.2)) * 32.0, Color(0.9, 0.8, 1.0), 3.0)
+	if rooted() and not vanished():   # chain links round the feet
+		for k in 8:
+			var a := k * TAU / 8.0 + 0.2
+			draw_arc(Vector2(cos(a) * 26.0, 14.0 + sin(a) * 12.0), 6.0, 0.0, TAU, 10, Color(0.75, 0.7, 0.6, 0.9), 2.5)
+	if off_balance():   # cracked red ring: one shove from the water
+		var r := 34.0 + 3.0 * pulse
+		for k in 6:
+			var a := k * TAU / 6.0 + t * 0.6
+			draw_arc(Vector2(0, 14), r, a, a + 0.8, 8, Color(1.0, 0.3, 0.25, 0.6 + 0.4 * pulse), 4.0)
+	if _launch_fx > 0.0:   # speed streaks trailing a Launch
+		var k := _launch_fx / 0.5
+		var back := -_launch_dir
+		var side := _launch_dir.orthogonal()
+		for i in 4:
+			var o := side * (i - 1.5) * 12.0 + Vector2(0, -24)
+			draw_line(o + back * 20.0, o + back * (60.0 + 50.0 * k), Color(1, 1, 1, 0.75 * k), 3.0)
 
 ## Drop and event reads on every screen: the channel ring, the shield, Warcry, Blademail's spikes.
 func _draw_drop_states() -> void:
@@ -1855,7 +1968,7 @@ func _try_cast() -> void:
 	for i in SLOTS.size():
 		if ai == null and i < spells.size() and not _on_ui(i) and Input.is_action_just_pressed(_p + SLOTS[i]):
 			if i == ULT_SLOT and ult_ready() and not spells[i].can_cast(self, aim_pos):
-				float_text("Nobody in reach", Color(0.8, 0.8, 0.8), 16)   # the charge is kept
+				note("Nobody in reach", Color(0.8, 0.8, 0.8), 16)   # the charge is kept
 			elif cooldowns[i] > 0.0:
 				_queued = i
 				_queued_time = BUFFER_TIME
@@ -1927,7 +2040,7 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		weapon.uses -= 1
 		if weapon.uses <= 0:
 			weapons[slot] = null
-			float_text("%s empty" % weapon.display_name, Color(0.8, 0.8, 0.8))
+			note("%s empty" % weapon.display_name, Color(0.8, 0.8, 0.8))
 	if slot == 0 and weapon == null and _overclock_left > 0.0:
 		cd *= 0.5   # Connection Lost: overclocked
 	if slot == 0 and weapon == null and _ff_left > 0.0:
@@ -2079,7 +2192,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		if not silent and is_local(attacker):
 			_punch = 1.0
 			_flash()
-			hit_fx(self, amount, true, false, false, attacker, shared_impact)
+			hit_fx(self, amount, true, false, false, attacker, shared_impact, (global_position - from_pos).normalized())
 		if attacker is Player and attacker != self and attacker.owns() and not reflected:
 			attacker.on_hit_landed(amount)   # predicted like the impact above: the attacker's peer is the only one that banks it
 			_reflect(attacker, amount)
@@ -2088,16 +2201,15 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		return false
 	match hit_blocked(attacker, reflected):
 		"miss":   # Smoke Screen: the attacker swings blind
-			if not silent:
-				float_text("MISS", Color(0.75, 0.75, 0.8), 16)
 			return false
 		"immune":   # Guardian Angel / Blade Fury: nothing gets through
 			if not silent:
-				float_text("IMMUNE", Color(1.0, 0.9, 0.5), 16)
+				_flash_tint(Color(1.6, 1.5, 0.9))   # a golden glint: it bounced off
 			return false
 		"parry":   # Riposte: the hit is cancelled, a player who struck us is countered
 			_parry_left = 0.0
-			float_text("PARRY!", Color(0.7, 0.95, 1.0), 22)
+			Sfx.play("swing", global_position, 0.0, 1.5)
+			ImpactFx.ring(get_parent(), global_position + Vector2(0, 14), Color(0.7, 0.95, 1.0), 60.0)
 			if attacker is Player and attacker != self:
 				_riposte(attacker)
 			return false
@@ -2107,7 +2219,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		var blocked := amount - roundi(amount * hero.front_mult)
 		amount -= blocked
 		if blocked >= 3:
-			float_text("BLOCK", Color(0.7, 0.85, 1.0), 16)
+			ImpactFx.sparks(get_parent(), global_position + Vector2(0, -14) + (from_pos - global_position).normalized() * 18.0, (from_pos - global_position).normalized(), Color(0.7, 0.85, 1.0))   # sparks off the shield
 	if attacker is Player and attacker != self and attacker.hero and attacker.hero.static_field > 0.0 and not _burning and not reflected:
 		amount += roundi(hp * attacker.hero.static_field)   # Static Field (Sorcerer): a slice of what you have left
 	if hero and hero.taken_mult != 1.0:   # Glass Cannon (Scout) takes more
@@ -2122,7 +2234,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		var absorbed := mini(shield_hp, amount)
 		shield_hp -= absorbed
 		amount -= absorbed
-		float_text("ABSORB %d" % absorbed, Color(0.92, 0.96, 1.0), 16)
+		_hit_number(absorbed, Color(0.75, 0.85, 1.0))   # a pale number: the bubble took it
 		if shield_hp <= 0:
 			buffs.erase("shield")
 		if amount <= 0:
@@ -2150,10 +2262,12 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		last_hit_peer = attacker.peer_id
 		last_hit_msec = Time.get_ticks_msec()
 	if not silent:   # rapid-tick hits (an ember field's burn) neither stagger nor grant i-frames
+		if not reflected and attacker != self and amount > 0:
+			_add_stagger()
 		if not purify_impact:
 			_iframes = ONLINE_HIT_IFRAMES if online else 0.7
 		# Purify tracks one contact per sweep. It flinches without pushing foes past the returning ring.
-		knock = Vector2.ZERO if basic_hit or purify_impact else (global_position - from_pos).normalized() * knock_for(amount, float(hp) / max_hp) * form_knock(attacker)
+		knock = Vector2.ZERO if basic_hit or purify_impact else (global_position - from_pos).normalized() * knock_for(amount) * form_knock(attacker)
 		var slow: Array = HIT_SLOW_HEAVY if amount > KNOCK_LIGHT_DMG else HIT_SLOW_LIGHT
 		apply_slow(slow[0], slow[1])
 		_punch = 1.0
@@ -2164,9 +2278,9 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			else:
 				_net_custom_impact(custom_impact, impact_direction, impact_power)
 		if hp > 0 or not online:   # an online kill gets its bigger impact from _net_died, on every peer
-			hit_fx(self, amount, is_local(self) or is_local(attacker), hp == 0, is_local(self), attacker, shared_impact)
+			hit_fx(self, amount, is_local(self) or is_local(attacker), hp == 0, is_local(self), attacker, shared_impact, (global_position - from_pos).normalized())
 	if reflected:   # Blademail: a grey number and a tink, so the attacker reads what just bit him
-		float_text("-%d" % amount, MatchEvent.color(MatchEvent.BLADEMAIL), 15)
+		_hit_number(amount, MatchEvent.color(MatchEvent.BLADEMAIL))
 		Sfx.play("hit", global_position, -10.0, 1.7)
 	else:
 		_hit_number(amount)
@@ -2193,12 +2307,33 @@ func _reflect(attacker: Player, amount: int) -> void:
 		return
 	attacker.take_damage(maxi(roundi(amount * MatchEvent.REFLECT), 1), global_position, true, self, "reflect")
 
+func _flash_tint(c: Color) -> void:
+	_sprite.modulate = c
+	create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.2)
+
 func _flash() -> void:
 	_sprite.modulate = Color(2.5, 1.1, 1.1)   # overbright, so it reads as an impact and not just a tint
 	create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.2)
 
-func _hit_number(amount: int) -> void:
-	float_text(str(amount), Color(1.0, 0.9, 0.5), 16 + mini(amount / 2, 14))
+## The damage number: pops big and settles, then floats off. Heavier hits are bigger and hotter.
+func _hit_number(amount: int, color := Color.TRANSPARENT) -> void:
+	if not is_inside_tree() or amount <= 0:
+		return
+	var w := clampf(amount / 40.0, 0.0, 1.0)
+	if color == Color.TRANSPARENT:
+		color = Color(1.0, 0.97, 0.85).lerp(Color(1.0, 0.45, 0.2), w)
+	var l := world_text(str(amount), 18 + roundi(16 * w), 5)
+	l.modulate = color
+	l.z_index = 100
+	var side := 1.0 if randf() < 0.5 else -1.0   # beside the body, clear of the badges and the name over the head
+	l.position = Vector2(side * randf_range(26.0, 40.0), -26)
+	l.scale = Vector2.ONE * 1.9
+	add_child(l)
+	var t := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	t.tween_property(l, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(l, "position", l.position + Vector2(side * 14.0, -30.0), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(l, "modulate:a", 0.0, 0.25)
+	t.tween_callback(l.queue_free)
 
 func _die() -> void:
 	_clear_judgement_art()
@@ -2282,27 +2417,9 @@ func _net_respawn(pos: Vector2) -> void:
 	_slows.clear()
 	_slow_left = 0.0
 	_slow_mult = 1.0
-	_stun_left = 0.0
-	_frozen_left = 0.0
-	_stun_immune = 0.0
-	burn = 0
-	_angel_left = 0.0
-	_parry_left = 0.0
-	_spin_left = 0.0
-	_empowered_left = 0.0
-	_rooted_left = 0.0
-	_veiled_left = 0.0
-	_smoked_left = 0.0
-	_revealed_left = 0.0
-	_ff_left = 0.0
+	mods.clear()
 	_phase_left = 0.0
 	_clear_judgement_art()
-	_hex_left = 0.0
-	_vanish_left = 0.0
-	_chrono_left = 0.0
-	_weak_left = 0.0
-	_brace_left = 0.0
-	_fiend_left = 0.0
 	_stride_last = Vector2.INF
 	if _ghost:
 		_end_ghost()

@@ -41,8 +41,6 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 		e.take_damage(damage, at, false, caster)
 		if e.has_method("weaken"):
 			e.weaken(WEAK_TIME)
-		if e.has_method("float_text"):
-			e.float_text("WEAKENED", Color(0.6, 0.8, 1.0), 16)
 	var r := Ring.new()
 	r.position = at
 	r.z_index = 3

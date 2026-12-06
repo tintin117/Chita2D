@@ -136,13 +136,11 @@ class Sweep extends Node2D:
 				var unseen: bool = caster.has_method("veiled") and (caster.veiled() or caster.ambushing())   # Smoke Screen / a stab out of Stalk: from behind
 				if back_mult > 1.0 and (unseen or Sweep.from_behind(e, position)):
 					hit = roundi(dmg * back_mult)
-					if e.has_method("float_text"):
-						e.float_text("BACKSTAB", Color(1.0, 0.45, 0.9), 22)
+					ImpactFx.crit(e, Color(1.0, 0.45, 0.9))
 				var crit := basic.focus_mult(e) if basic else 1.0
 				if crit > 1.0:
 					hit = roundi(hit * crit)
-					if e.has_method("float_text"):
-						e.float_text("CRIT", Color(0.4, 1.0, 0.6), 24)
+					ImpactFx.crit(e, Color(0.4, 1.0, 0.6))
 				Player.basic_hit = not finisher   # the Knight's finisher still launches; every other swing only flinches
 				if basic and basic.chaos_cleave_fx:
 					e.take_damage(hit, position, false, caster, ChaosFx.CLEAVE, chaos_power)

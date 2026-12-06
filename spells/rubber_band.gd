@@ -23,8 +23,6 @@ class Anchor extends Node2D:
 					caster.clear_slows()
 			Sfx.play("dash", global_position, 0.0, 1.6)
 			SheetFrames.play_once(get_parent(), global_position + Vector2(0, 12), SheetFrames.FX + "AoE/IceAoE/", 0, 30.0, 0.35).modulate = color
-			if caster.has_method("float_text"):
-				caster.float_text("RUBBER BAND", color, 16)
 			queue_free()
 			return
 		queue_redraw()

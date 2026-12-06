@@ -50,8 +50,6 @@ class Dance extends Node2D:
 		for t in order:
 			if is_instance_valid(t) and not marked.has(t):
 				marked[t] = true
-				if t.has_method("float_text"):
-					t.float_text("MARKED", MARK_COLOR, 22)
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -85,8 +83,7 @@ class Dance extends Node2D:
 		var back: float = caster.hero.back_mult if "hero" in caster and caster.hero else 1.0
 		if back > 1.0 and HeroBasic.Sweep.from_behind(foe, dest):   # the passive: landing behind is the whole point
 			hit = roundi(dmg * back)
-			if foe.has_method("float_text"):
-				foe.float_text("BACKSTAB", Color(1.0, 0.45, 0.9), 22)
+			ImpactFx.crit(foe, Color(1.0, 0.45, 0.9))
 		foe.take_damage(hit, dest, false, caster)
 
 	func _draw() -> void:

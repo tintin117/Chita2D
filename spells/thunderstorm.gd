@@ -210,6 +210,4 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	s.dmg = damage
 	s.global_position = caster.global_position
 	caster.get_parent().add_child(s)
-	if caster.has_method("float_text"):
-		caster.float_text("THUNDERSTORM", ChainLightning.BOLT, 22)
 	return cooldown

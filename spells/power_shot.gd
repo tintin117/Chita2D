@@ -89,8 +89,6 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	arrow.trail = lerpf(40.0, 260.0, p)    # a longer streak for a longer draw, so everyone sees which shot is dangerous
 	arrow.color = FULL if p >= 1.0 else LINE
 	arrow.impact_scale = lerpf(0.15, 0.45, p)
-	if p >= 1.0 and caster.has_method("float_text"):
-		caster.float_text("POWER SHOT!", FULL, 22)
 	caster.get_tree().current_scene.add_child(arrow)
 	cast_pitch = lerpf(1.3, 0.75, p)   # a full draw thumps lower
 	cast_vol = lerpf(-4.0, 2.0, p)

@@ -29,8 +29,6 @@ class Lock extends Node2D:
 
 	func _ready() -> void:
 		z_index = 7
-		if victim.has_method("float_text"):
-			victim.float_text("TARGETED", LASER, 22)
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -51,8 +49,6 @@ class Lock extends Node2D:
 		Sfx.play("explosion", caster.global_position, -4.0, 1.3)
 		var v := victim
 		if v.has_method("dodging") and v.dodging():
-			if v.has_method("float_text"):
-				v.float_text("DODGED", Color(0.8, 0.9, 1.0), 20)
 			return
 		var frac: float = float(v.hp) / maxf(v.max_hp, 1.0) if "hp" in v else 1.0
 		v.take_damage(Assassinate.shot_damage(dmg, frac), caster.global_position, false, caster)

@@ -29,7 +29,5 @@ func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if caster.has_method("fiend"):
 		caster.fiend(TIME)
-	if caster.has_method("float_text"):
-		caster.float_text("DEMON FORM", Color(1.0, 0.35, 0.3), 24)
 	SheetFrames.play_once(caster.get_parent(), caster.global_position + Vector2(0, 10), SheetFrames.FX + "AoE/FireAoE/", 0, 30.0, 0.9).modulate = Color(1.0, 0.3, 0.3)
 	return cooldown

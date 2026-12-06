@@ -96,7 +96,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 		c.z_index = 5
 		c.position = e.global_position
 		caster.get_parent().add_child(c)
-		if e.has_method("float_text"):
-			e.float_text("TORMENTED", COLOR.lightened(0.3), 16)
 	SheetFrames.play_once(caster.get_parent(), at, SheetFrames.FX + "AoE/DeathAoE/", 0, 30.0, RADIUS / 110.0).modulate = Color(1.0, 0.4, 0.45, 0.8)
 	return cooldown

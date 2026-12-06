@@ -104,7 +104,7 @@ func test_time_stop_ignores_stun_immunity_then_grants_it() -> void:
 	assert_false(p.stunned(), "a normal stun is refused during the immunity")
 	p.chrono_hold(1.0)
 	assert_true(p.stunned() and p.time_stopped(), "stopped time is not")
-	p._tick_stun(1.01)
+	p._tick_status(1.01)
 	assert_false(p.time_stopped())
 	assert_true(p._stun_immune > 0.0, "and the immunity follows it")
 

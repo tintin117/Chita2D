@@ -35,6 +35,4 @@ func ult_lock() -> float:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if lock and caster.has_method("focus_fire_on"):
 		caster.focus_fire_on(lock, DURATION)
-		if lock.has_method("float_text"):
-			lock.float_text("FOCUSED", Color(1.0, 0.85, 0.4), 20)
 	return cooldown

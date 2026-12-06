@@ -624,6 +624,9 @@ func test_engage_prefers_an_attack_that_can_launch_the_foe_into_water() -> void:
 	assert_eq(p.ai.held, [true, false, false], "water does not outweigh a low chance of landing the launch")
 	foe.velocity *= 0.2
 	_engage(p, foe)
+	assert_eq(p.ai.held, [true, false, false], "a steady foe never goes in: no ring-out credit")
+	foe.stagger = Player.STAGGER_MAX - 1   # this hit leaves it Off-Balance
+	_engage(p, foe)
 	assert_eq(p.ai.held, [false, true, false], "the launch can reach water, the basic cannot")
 	arena._map.rails.append(PackedVector2Array([Vector2(500, -500), Vector2(500, 800)]))
 	_engage(p, foe)
