@@ -208,6 +208,8 @@ var _geysers := {}       ## owner only: geyser index -> eruptions already seen (
 var _launch_fx := 0.0    ## every peer: seconds of launch streaks left (see _net_launch)
 var _launch_dir := Vector2.RIGHT
 var _recoil := Vector2.ZERO   ## sprite kicked back along the last hit (see hit_fx); decays in _apply_look
+var _body_hold := 0.0         ## a one-shot body move (flinch, roll) owns the sprite this much longer (see _animate)
+const ROLL_SPEED := 900.0     ## moving faster than legs can (a dash, a launch): the hero rolls / tumbles
 var _freeze := 0.0        ## sprite hit-stop left (see hit_fx)
 var _frozen_aim := Vector2.RIGHT   ## the facing a freeze locked
 var _charge_slot := -1     ## owner only: the slot being drawn (hold-and-release, Power Shot), -1 = none
@@ -513,6 +515,7 @@ func buff_left(kind: String) -> float:
 ## A PvP pickup was taken by this player. Runs on every peer; only the owner touches its own HP, ult and cooldowns.
 func apply_pickup(kind: String) -> void:
 	note(PvpPickup.LABELS[kind], PvpPickup.COLORS[kind])
+	_pickup_fx(kind)
 	match kind:
 		"heal":
 			if owns():
@@ -528,8 +531,7 @@ func apply_pickup(kind: String) -> void:
 				if was:
 					note("ULT FULL", Color(0.8, 0.8, 0.8), 16)
 				elif ult_ready() and is_local(self):
-					float_text("ULT READY  [F]", Color(0.85, 0.5, 1.0), 22)
-					Sfx.play("crown", global_position, -4.0, 1.5)
+					_ult_ready_fx()
 		"reset":   # every cooldown and both dashes, now
 			if owns():
 				for i in cooldowns.size():
@@ -779,8 +781,23 @@ func charge_ult(amount: float) -> void:
 	var was := ult_ready()
 	ult_charge = minf(ult_charge + amount, hero.ult_cost)
 	if not was and ult_ready() and is_inside_tree() and is_local(self):
-		float_text("ULT READY  [F]", Color(0.85, 0.5, 1.0), 22)
-		Sfx.play("crown", global_position, -4.0, 1.5)
+		_ult_ready_fx()
+
+## Your ult just filled (your screen only, like the charge itself): the pack's level-up burst round you, and a chime.
+func _ult_ready_fx() -> void:
+	SheetFrames.play_once(self, Vector2(0, -30), SheetFrames.FX + "Effects/LevelUp/", 0, 22.0, 1.3).modulate = Color(0.95, 0.75, 1.0)
+	Sfx.play("crown", global_position, -4.0, 1.5)
+
+## What a drop does to you, on every screen (apply_pickup runs on every peer): a burst of the pack's buff art.
+const PICKUP_FX := {"damage": ["Effects/Buff4/", Color(1.0, 0.55, 0.4)], "speed": ["Effects/Buff10/", Color(0.6, 1.0, 0.6)],
+	"shield": ["Effects/Buff2/", Color(0.9, 0.95, 1.0)], "warcry": ["Effects/Buff1/", Color(1.0, 0.55, 0.3)],
+	"heal": ["Effects/Buff4/", Color(0.55, 1.0, 0.6)], "giant": ["Effects/Buff9/", Color(1.0, 0.85, 1.0)],
+	"chicken": ["Effects/Buff9/", Color(1.0, 0.95, 0.6)], "ult": ["Effects/LevelUp/", Color(0.95, 0.75, 1.0)]}
+
+func _pickup_fx(kind: String) -> void:
+	if PICKUP_FX.has(kind) and is_inside_tree():
+		var fx: Array = PICKUP_FX[kind]
+		SheetFrames.play_once(self, Vector2(0, -24), SheetFrames.FX + fx[0], 0, 24.0, 1.1).modulate = fx[1]
 
 ## True while wearing a crown that slows and grounds its king (Crown mode): no dash, slower feet.
 func burdened() -> bool:
@@ -1088,8 +1105,8 @@ func _apply_look() -> void:
 		tint = tint * Color(0.55, 0.85, 1.35)   # iced over, standing stiff (no wobble: it can still swing)
 	elif _stun_immune > 0.0:
 		tint = tint.lerp(Color(1.4, 1.4, 1.6), 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.03))   # pale shimmer: can't be stunned
-	if down:
-		_sprite.rotation = PI / 2.0   # knocked flat until the respawn (the sheets have no death animation)
+	if down and not _sprite.sprite_frames.has_animation("die"):
+		_sprite.rotation = PI / 2.0   # knocked flat until the respawn (painted units have no death sheet)
 	_shape.radius = 14.0 * maxf(s, 1.0)   # a giant is also harder to miss
 	var sink := clampf(_sink / SINK_TIME, 0.0, 1.0)
 	_punch = move_toward(_punch, 0.0, get_physics_process_delta_time() * 7.0)
@@ -1653,6 +1670,10 @@ func _start_dash(move: Vector2) -> void:
 	collision_mask = WALL_MASK   # rocks are passable for the dash; the room walls still hold
 	_iframes = maxf(_iframes, DASH_TIME + 0.05)
 	SheetFrames.play_once(get_parent(), global_position + Vector2(0, 20), SheetFrames.FX + "AoE/IceAoE/", 0, 30.0, 0.18).modulate = Color(1, 1, 1, 0.6)
+	var smoke := SheetFrames.play_once(get_parent(), global_position + Vector2(0, 6), SheetFrames.FX + "Effects/Dash/", 0, 40.0, 0.55)
+	smoke.rotation = _dash_vec.angle()   # the puff streams out along the dash
+	smoke.offset = Vector2(180, 0)       # from where the dash began
+	smoke.modulate = Color(1, 1, 1, 0.75)
 
 ## True while an attack button is held or the cast anim is still playing (no gap between rapid taps).
 func _firing() -> bool:
@@ -2197,6 +2218,15 @@ func _animate(move: Vector2) -> void:
 	SheetFrames.face(_sprite, _dirs, Vector2.from_angle(_face_angle))
 	if _cast_time > 0.0:
 		return
+	var dt := get_physics_process_delta_time()
+	if velocity.length() > ROLL_SPEED and _sprite.sprite_frames.has_animation("roll"):   # dashing or launched: tumble
+		if _sprite.animation != "roll":
+			_sprite.play("roll")
+		_body_hold = 0.12
+		return
+	if _body_hold > 0.0:   # let the roll or the flinch finish its beat
+		_body_hold -= dt
+		return
 	_sprite.speed_scale = 1.0
 	var anim := "idle" if move == Vector2.ZERO else _run_anim(move)
 	if _sprite.animation == anim:
@@ -2359,7 +2389,15 @@ func _flash_tint(c: Color) -> void:
 	_sprite.modulate = c
 	create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.2)
 
+## A flinch on a hit taken while not mid-attack (every peer: it rides the hit flash).
+func _flinch() -> void:
+	if down or _cast_time > 0.0 or _sprite.animation == "roll" or not _sprite.sprite_frames.has_animation("hurt"):
+		return
+	_sprite.play("hurt")
+	_body_hold = 0.28
+
 func _flash() -> void:
+	_flinch()
 	_sprite.modulate = Color(2.5, 1.1, 1.1)   # overbright, so it reads as an impact and not just a tint
 	create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.2)
 
@@ -2398,9 +2436,14 @@ func _die() -> void:
 		clear_passive()   # Friendslop: drops are lost on death, the Bonker comes back with an empty passive and ult
 		clear_drop_ult()
 	velocity = Vector2.ZERO
-	_sprite.modulate = Color(0.5, 0.5, 0.6, 0.6)
-	_sprite.rotation = PI / 2.0   # the owner stops calling _apply_look while down, so set the knocked-flat pose here too
-	_sprite.play("idle")
+	if _sprite.sprite_frames.has_animation("die"):   # the pack's fall; it holds on its last frame until the respawn
+		_sprite.modulate = Color(0.75, 0.75, 0.8)
+		_sprite.rotation = 0.0
+		_sprite.play("die")
+	else:   # painted units have no death sheet: knocked flat
+		_sprite.modulate = Color(0.5, 0.5, 0.6, 0.6)
+		_sprite.rotation = PI / 2.0   # the owner stops calling _apply_look while down, so set the knocked-flat pose here too
+		_sprite.play("idle")
 	downed.emit()
 
 @rpc("authority", "call_remote", "reliable")

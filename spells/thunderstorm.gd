@@ -74,6 +74,15 @@ class Storm extends Node2D:
 		_sky.z_index = 9
 		_sky.draw.connect(_draw_orb)
 		add_child(_sky)
+		var swirl := AnimatedSprite2D.new()   # the pack's storm wind turning over the ring
+		swirl.sprite_frames = SheetFrames.seq(SheetFrames.FX + "AoE/Storm/", 14.0, true)
+		swirl.scale = Vector2(RADIUS * 2.0 / 170.0, RADIUS / 170.0)   # flattened onto the floor
+		swirl.position = Vector2(0, 14)
+		swirl.modulate = Color(0.75, 0.85, 1.0, 0.35)
+		swirl.z_as_relative = false
+		swirl.z_index = -1
+		add_child(swirl)
+		swirl.play("fx")
 
 	func _physics_process(delta: float) -> void:
 		_age += delta

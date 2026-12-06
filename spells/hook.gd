@@ -39,7 +39,8 @@ class Chain extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_line(dir * 24.0, dir * _len, Color(0.75, 0.75, 0.8), 4.0)
+		draw_line(dir * 24.0, dir * _len, Color(0.2, 0.2, 0.25), 6.0)   # the chain: dark under a light core
+		draw_line(dir * 24.0, dir * _len, Color(0.75, 0.75, 0.8), 3.0)
 		draw_circle(dir * _len, 9.0, Color(0.9, 0.9, 0.95))
 		draw_arc(dir * _len, 9.0, 0.0, TAU, 16, Color(0.25, 0.25, 0.3), 2.0)
 

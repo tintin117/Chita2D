@@ -41,6 +41,8 @@ const CORNER := Rect2(340, 171, 29, 27)   ## bottom-left corner of a panel (mirr
 const PORTRAIT_CELLS := {
 	"1Knight": 0, "2Archer": 1, "3Wizard": 2, "4Paladin": 3, "5CamoArcher": 4,
 	"6Mage": 5, "7DeathKnight": 6, "8DarkLord": 7, "9Longbow": 8, "10ChaosLord": 9, "11Rogue": 10,
+	"12Nomad": 11, "13Berserker": 12, "14Barbarian": 13, "15Witchdoctor": 14, "16BowMan": 15, "17BarbArcher": 16,
+	"18DarkKnight": 17, "19UndeadBerserker": 18, "20Warrior": 19, "21DarkArcher": 20, "22Necromancer": 21,
 }
 const SKILL_COLUMNS := 5
 const SKILL_COLUMNS_BY_HERO := {"knight": 0, "rogue": 1, "wizard": 2, "ranger": 3, "bonker": 4}

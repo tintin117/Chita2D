@@ -30,4 +30,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if caster.has_method("fiend"):
 		caster.fiend(TIME)
 	SheetFrames.play_once(caster.get_parent(), caster.global_position + Vector2(0, 10), SheetFrames.FX + "AoE/FireAoE/", 0, 30.0, 0.9).modulate = Color(1.0, 0.3, 0.3)
+	SheetFrames.play_once(caster.get_parent(), caster.global_position + Vector2(0, 12), SheetFrames.FX + "AoE/DarkArmsAoE/", 0, 30.0, 0.75).modulate = Color(1.0, 0.45, 0.4)   # dark arms tear out of the ground
 	return cooldown

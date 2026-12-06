@@ -7,16 +7,16 @@ class_name ExtractionCreep extends Dummy
 
 const STATS := {   ## first guesses
 	"grunt": {"hp": 80, "speed": 140.0, "range": 70.0, "reach": 95.0, "damage": 13, "windup": 0.45, "cooldown": 1.4,
-		"unit": "7DeathKnight", "attack": "Melee.png"},
+		"unit": "E1Footsoldier", "attack": "Attack1.png"},
 	"archer": {"hp": 55, "speed": 105.0, "range": 400.0, "reach": 0.0, "damage": 10, "windup": 0.55, "cooldown": 1.9,
-		"unit": "5CamoArcher", "attack": "Attack1.png"},
+		"unit": "E2Shooter", "attack": "Attack1.png"},
 	# slam: hits all round it, ignores shoves; hold: share of a stun / freeze that sticks
 	# hunts: finds its way across the whole map
 	"demon": {"hp": 900, "speed": 165.0, "range": 170.0, "reach": 210.0, "damage": 30, "windup": 1.0, "cooldown": 2.6,
-		"unit": "10ChaosLord", "attack": "Melee.png", "slam": true, "hold": 0.3, "scale": 2.2, "radius": 40.0,
+		"unit": "E5Bruiser", "attack": "Attack2.png", "slam": true, "hold": 0.3, "scale": 2.6, "radius": 40.0,
 		"hunts": true, "aggro": INF, "leash": INF},
 	"chaser": {"hp": 55, "speed": 220.0, "range": 60.0, "reach": 85.0, "damage": 10, "windup": 0.35, "cooldown": 1.1,
-		"unit": "8DarkLord", "attack": "Attack1.png", "tint": Color(1.35, 0.6, 1.0), "hunts": true, "aggro": INF, "leash": INF},
+		"unit": "E4Assassin", "attack": "Attack1.png", "tint": Color(1.25, 0.7, 1.0), "hunts": true, "aggro": INF, "leash": INF},
 }
 const AGGRO := 420.0      ## px: a player this close wakes it
 const LEASH := 640.0      ## px from its camp spot: it gives up past this
@@ -60,9 +60,10 @@ func _ready() -> void:
 		"run": [Enemy.UNITS % [unit, "Run.png"], 15, 20.0], "attack": [Enemy.UNITS % [unit, _stats.attack], 15, 30.0, false]})
 	_sprite = AnimatedSprite2D.new()
 	_sprite.sprite_frames = _dirs[1]
-	_sprite.offset = Vector2(0, -16)
+	var frame := float(_dirs[1].get_frame_texture("idle", 0).get_width()) / 128.0   # the Demon (Bruiser) draws on 192 px frames
+	_sprite.offset = Vector2(0, -16) * frame
 	var size: float = _stats.get("scale", 1.0)
-	_sprite.scale = Vector2.ONE * Player.SPRITE_SCALE * size
+	_sprite.scale = Vector2.ONE * Player.SPRITE_SCALE * size / frame
 	_sprite.self_modulate = _stats.get("tint", Color.WHITE)
 	add_child(_sprite)
 	_sprite.play("idle")

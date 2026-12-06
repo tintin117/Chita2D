@@ -69,16 +69,16 @@ func _ready() -> void:
 	add_to_group("enemies")
 	collision_layer = 4
 	collision_mask = 1 | 4 | Player.LOW_MASK
-	var unit := "7DeathKnight"
+	var unit := "E1Footsoldier"   # the HD Enemy pack: creeps no longer wear heroes' bodies
 	var scale_f := 1.0
 	var anims := {}
 	match kind:
 		"grunt":
 			max_hp = 40; speed = 185.0
-			anims = {"attack": [UNITS % [unit, "Melee.png"], 15, 30.0, false]}
+			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 30.0, false]}
 		"archer":
 			max_hp = 25; speed = 135.0
-			unit = "5CamoArcher"
+			unit = "E2Shooter"
 			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 30.0, false]}
 		"lancer", "boss":
 			if kind == "boss":
@@ -87,7 +87,7 @@ func _ready() -> void:
 				add_to_group("boss")
 			else:
 				max_hp = 60; speed = 165.0; bar_y = -70.0
-			unit = "8DarkLord"
+			unit = "E5Bruiser" if kind == "boss" else "E4Assassin"
 			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 20.0]}
 	_base_speed = speed
 	_base_max_hp = int(max_hp * hp_mult)
@@ -107,8 +107,9 @@ func _ready() -> void:
 	anims["run"] = [UNITS % [unit, "Run.png"], 15, 20.0]
 	_dirs = SheetFrames.build_dirs(anims)
 	_sprite.sprite_frames = _dirs[1]
-	_sprite.offset = Vector2(0, -16)   # feet on the collider, same as Player
-	_sprite.scale = Vector2.ONE * scale_f * Player.SPRITE_SCALE
+	var frame := float(_dirs[1].get_frame_texture("idle", 0).get_width()) / 128.0   # the big units draw on 192 px frames
+	_sprite.offset = Vector2(0, -16) * frame   # feet on the collider, same as Player
+	_sprite.scale = Vector2.ONE * scale_f * Player.SPRITE_SCALE / frame
 	add_child(_sprite)
 	_sprite.play("idle")
 	var bar := OverheadHpBar.new()

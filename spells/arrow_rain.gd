@@ -31,7 +31,6 @@ class Storm extends Node2D:
 	var dmg := 6
 	var _age := 0.0
 	var _next := DELAY
-	var _streaks: Array[Vector3] = []   ## x, y, birth age: falling arrows, visual only
 
 	func _ready() -> void:
 		add_to_group("zones")   # bots walk out of it
@@ -46,9 +45,8 @@ class Storm extends Node2D:
 		queue_redraw()
 
 	func _volley() -> void:
-		for i in 6:
-			var at := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * RADIUS
-			_streaks.append(Vector3(at.x, at.y, _age))
+		var rain := SheetFrames.play_once(self, Vector2(0, 14), SheetFrames.FX + "AoE/ArrowRain/", 0, 30.0, RADIUS * 2.0 / 170.0)   # its ring is 170 px across
+		rain.modulate = Color(1.0, 0.95, 0.85)
 		Sfx.play("bow", global_position, -10.0, 1.3 + randf() * 0.3)
 		if not is_instance_valid(caster) or caster.down:
 			return
@@ -61,15 +59,6 @@ class Storm extends Node2D:
 		var fade := 1.0 - clampf((_age - DELAY - DURATION) / 0.2, 0.0, 1.0)
 		draw_circle(Vector2(0, 14), RADIUS, Color(TINT, (0.16 if raining else 0.08) * fade))
 		draw_arc(Vector2(0, 14), RADIUS, 0.0, TAU, 48, Color(TINT, 0.85 * fade), 3.0)
-		for s in _streaks:
-			var k := (_age - s.z) / 0.25
-			if k < 0.0 or k > 1.0:
-				continue
-			var land := Vector2(s.x, s.y + 14.0)
-			var tip := land + Vector2(-60, -260) * (1.0 - k)
-			draw_line(tip, tip + Vector2(-14, -60), Color(1, 0.9, 0.7, 0.9), 2.0)
-			if k > 0.85:
-				draw_circle(land, 5.0, Color(TINT, 0.7))
 
 func _init() -> void:
 	display_name = "Arrow Rain"

@@ -32,7 +32,7 @@ const MAX_RANGE_FOR_UI := 700.0
 @export var ult_skill := ""                ## "" = no ult yet (slot 2 stays empty) | shadow_dance
 @export var ult_text := ""
 @export var ult_cost := 150.0              ## charge to fill the ult: 1 per damage dealt, Player.ULT_TAKEN per damage taken (~1 ult per life)
-@export var tint := Color.WHITE            ## multiplies the sprite (lets two heroes share a sprite set)
+@export var tint := Color.WHITE            ## multiplies the sprite (a hero on a shared body; most now have their own)
 @export var basic_cd := 0.0                ## 0 = default pace (0.4s melee / 0.33s ranged)
 @export var arc_angle := 2.2               ## melee sweep width (radians)
 @export var back_mult := 1.0               ## melee: damage multiplier when the victim is facing away
@@ -104,7 +104,7 @@ static func all() -> Array[Hero]:
 				"passive_name": "Kindling", "passive_text": "Every hit you land adds a Burn stack: 1 damage per second each, up to 12. One stack fades every 2 s.",
 				"ult_skill": "meteor", "ult_cost": 160.0,
 				"ult_text": "Call a meteor on the cursor. 1 s later it hits hard and launches everyone in the circle: knock them into the water."}),
-			_make({"id": "ranger", "display_name": "Ranger", "units": ["2Archer", "9Longbow"], "attack_type": "ranged", "attack_range": 560.0,
+			_make({"id": "ranger", "display_name": "Ranger", "units": ["2Archer", "9Longbow", "16BowMan", "17BarbArcher"], "attack_type": "ranged", "attack_range": 560.0,
 				"archetype": "Marksman",
 				"description": "Marksman. One long arrow at a time, piercing a foe. It flies straight: lead your shots. Longest reach; draw a Power Arrow to blow them off the island. Fragile up close.",
 				"basic_name": "Arrow", "basic_damage": 10, "max_hp": 80, "speed": 270.0, "bolt_speed": 1300.0, "homing": false, "bolt_pierce": 1, "finisher_spread": 0,
@@ -127,7 +127,7 @@ static func all() -> Array[Hero]:
 				"passive_name": "Holy Might", "passive_text": "Your Hammer deals +3.5% of your current HP on each of its two hits, and 9% of all your damage heals you.",
 				"ult_skill": "guardian_angel", "ult_cost": 200.0,
 				"ult_text": "3 s of taking no damage; your hits heal you for half. Back off and wait it out."}),
-			_clone("rogue", {"id": "shade", "display_name": "Shade", "units": ["8DarkLord"], "tint": Color(0.65, 1.0, 0.75),
+			_clone("rogue", {"id": "shade", "display_name": "Shade", "units": ["12Nomad"],
 				"archetype": "Duelist", "attack_type": "ranged", "attack_range": 305.0, "stalk": false,
 				"description": "Duelist. Throws daggers at short range: stay on one target and every 3rd dagger is a sure crit. A fan of knives slows them, a ring of blades traps them.",
 				"basic_spell": "dagger_throw", "basic_name": "Dagger", "basic_damage": 14, "basic_cd": 0.35,
@@ -137,7 +137,7 @@ static func all() -> Array[Hero]:
 				"passive_name": "Focus", "passive_text": "Every 3rd dagger in a row at the same target is a 2.5x crit. Switching target starts over.",
 				"ult_skill": "blade_ring", "ult_cost": 150.0,
 				"ult_text": "A small ring of blades orbits you for 3.5 s: anyone close is cut and slowed. Keep throwing daggers."}),
-			_clone("wizard", {"id": "sorcerer", "display_name": "Sorcerer", "units": ["6Mage"], "tint": Color(0.7, 0.8, 1.25),
+			_clone("wizard", {"id": "sorcerer", "display_name": "Sorcerer", "units": ["22Necromancer"],
 				"archetype": "Storm Caster", "attack_range": 310.0,
 				"description": "Storm Caster. Lightning that jumps from foe to foe and eats a slice of their health every hit. Bolts from the sky find anyone hiding.",
 				"basic_spell": "chain_lightning", "basic_name": "Chain Lightning", "basic_damage": 5, "basic_cd": 0.88,
@@ -163,7 +163,7 @@ static func all() -> Array[Hero]:
 		# Heroes 9-12: Tidecaller, Rampager, Demonbound, Chaos Lord. Built on a core hero for sprite layout and icons;
 		# every field that hero sets and these do not want is overridden here (a clone keeps the base's values).
 		_all.append_array([
-			_clone("knight", {"id": "tidecaller", "display_name": "Tidecaller", "units": ["4Paladin"], "tint": Color(0.6, 0.95, 1.2),
+			_clone("knight", {"id": "tidecaller", "display_name": "Tidecaller", "units": ["20Warrior"],
 				"archetype": "Bruiser", "attack_type": "melee", "attack_range": 165.0,
 				"description": "Bruiser. Heavy anchor swings that send a wave every few seconds. The more he is hit, the sooner the tide comes in and out of his body.",
 				"basic_name": "Anchor Swing", "basic_damage": 15, "basic_cd": 0.56, "max_hp": 145, "speed": 245.0,
@@ -173,7 +173,7 @@ static func all() -> Array[Hero]:
 				"passive_name": "Tide Breaker", "passive_text": "Every 7 s (shown like a cooldown) your next swing also sends a wave the same shape as the swing, out to about 210 px: 12 damage. The first foe it hits takes 1 s off the wait.",
 				"ult_skill": "ebb_and_flow", "ult_cost": 170.0, "ult_taken_mult": 2.0,
 				"ult_text": "Six lines of water burst out of you (damage, push), then rush back in between them (damage, pull to you). You take 30% less meanwhile. Charges 2x from damage taken."}),
-			_clone("rogue", {"id": "rampager", "display_name": "Rampager", "units": ["7DeathKnight"], "tint": Color(1.2, 0.8, 0.55),
+			_clone("rogue", {"id": "rampager", "display_name": "Rampager", "units": ["13Berserker"],
 				"archetype": "Diver", "attack_type": "melee", "attack_range": 130.0,
 				"description": "Diver. Hurls an orb and lands where it does, then runs circles: every step stomps. Splits the earth to drag a whole line of foes in.",
 				"basic_name": "Claw", "basic_damage": 12, "basic_cd": 0.40, "max_hp": 136, "speed": 309.0,
@@ -183,7 +183,7 @@ static func all() -> Array[Hero]:
 				"passive_name": "Trampler", "passive_text": "Every 90 px you move (walk, dash or blink) stomps foes right next to you for 3.",
 				"ult_skill": "fault_line", "ult_cost": 160.0,
 				"ult_text": "Plant your feet and crack the ground: the crack creeps out in a long line, then splits: 25% of max HP, everyone on it is pulled to the line and slowed for 3 s."}),
-			_clone("ranger", {"id": "demonbound", "display_name": "Demonbound", "units": ["8DarkLord"], "tint": Color(1.25, 0.55, 0.55),
+			_clone("ranger", {"id": "demonbound", "display_name": "Demonbound", "units": ["21DarkArcher"],
 				"archetype": "Sniper Caster", "attack_type": "ranged", "attack_range": 485.0,
 				"description": "Sniper Caster. Leaves burning ground wherever he goes, thick where he dashes. Kite in lines and shoot back through them: bolts that cross the fire burn hotter and burst.",
 				"basic_name": "Hellbolt", "basic_damage": 9, "basic_cd": 0.76, "max_hp": 85, "speed": 255.0,
@@ -212,7 +212,7 @@ static var _pact: Hero
 static func secret() -> Hero:
 	if _pact == null:
 		all()
-		_pact = _clone("wizard", {"id": "pactknight", "display_name": "Pactknight", "units": ["4Paladin"], "tint": Color(0.8, 0.6, 1.25),
+		_pact = _clone("wizard", {"id": "pactknight", "display_name": "Pactknight", "units": ["18DarkKnight"],
 			"archetype": "Hexblade", "attack_type": "ranged", "attack_range": 430.0,
 			"description": "Hexblade. A knight who signed the wrong pact: blasts that drag foes in, a curse that makes chickens, eyes that see in the dark.",
 			"basic_name": "Eldritch Pull", "basic_damage": 14, "basic_cd": 0.45, "max_hp": 110, "speed": 260.0,
@@ -231,7 +231,7 @@ static var _seven: Hero
 static func six_seven() -> Hero:
 	if _seven == null:
 		all()
-		_seven = _clone("wizard", {"id": "sixseven", "display_name": "Six Seven", "units": ["6Mage"], "tint": Color(0.7, 1.15, 1.1),
+		_seven = _clone("wizard", {"id": "sixseven", "display_name": "Six Seven", "units": ["15Witchdoctor"],
 			"archetype": "Brainrot", "attack_type": "ranged", "attack_range": 467.0,
 			"description": "Brainrot. Six... seven. Laggy shots that buffer then hunt, a blink that yells 67 and stuns everyone in earshot, 67 lives, and a server crash for an ult.",
 			"basic_spell": "packet_loss", "basic_name": "Packet Loss", "basic_damage": 9, "basic_cd": 0.67, "max_hp": 67, "speed": 267.0,
@@ -274,7 +274,7 @@ static var _bonker: Hero
 
 static func bonker() -> Hero:
 	if _bonker == null:
-		_bonker = _make({"id": "bonker", "display_name": "Bonker", "units": ["4Paladin", "1Knight", "7DeathKnight", "8DarkLord"], "attack_type": "melee", "attack_range": 95.0,
+		_bonker = _make({"id": "bonker", "display_name": "Bonker", "units": ["14Barbarian", "19UndeadBerserker", "13Berserker", "20Warrior"], "attack_type": "melee", "attack_range": 95.0,
 			"description": "Everyone's the same. A short bonk and a hook; weapons, passives and ults come from the drops.",
 			"basic_name": "Bonk", "basic_damage": 9, "max_hp": 110, "speed": 265.0, "finisher_mult": 1.4,
 			"basic_cd": 0.4, "arc_angle": 2.0,
@@ -424,6 +424,9 @@ func make_kit() -> Array[Spell]:
 		kit.append(make_skill(ult_skill))
 	return kit
 
+## [animation, sheet, fps]: body moves every bought unit has and the painted ones may not.
+const BODY_ANIMS := [["die", "Die.png", 18.0], ["hurt", "TakeDamage.png", 40.0], ["roll", "Rolling.png", 40.0]]
+
 ## One SpriteFrames per facing (see SheetFrames.face). Sword units swing Melee/Melee2, the rest Attack1/Attack2.
 func dir_frames(color: String) -> Array[SpriteFrames]:
 	var d := UNIT_PATH % units[maxi(COLOR_ORDER.find(color), 0) % units.size()]
@@ -443,6 +446,9 @@ func dir_frames(color: String) -> Array[SpriteFrames]:
 		anims["skill"] = [d + "CastSpell.png", 15, 30.0, false, release_frame]
 		var ult_pose := "ShieldBlockStart" if ult_skill == "guardian_angel" else "Special1"
 		anims["ult"] = [d + ult_pose + ".png", 15, 30.0, false]
+	for extra: Array in BODY_ANIMS:   # the pack's death, flinch and roll, where the unit has them (Player plays them)
+		if ResourceLoader.exists(d + extra[1]):
+			anims[extra[0]] = [d + extra[1], 15, extra[2], false]
 	for a: String in Player.RUN_ANIMS:   # backpedal / strafe sheets; a unit without one falls back to "run" (Player._run_anim)
 		if not anims.has(a) and ResourceLoader.exists(d + Player.RUN_SHEETS[a]):
 			anims[a] = [d + Player.RUN_SHEETS[a], 15, stride_fps]

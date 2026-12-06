@@ -97,4 +97,5 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 		c.position = e.global_position
 		caster.get_parent().add_child(c)
 	SheetFrames.play_once(caster.get_parent(), at, SheetFrames.FX + "AoE/DeathAoE/", 0, 30.0, RADIUS / 110.0).modulate = Color(1.0, 0.4, 0.45, 0.8)
+	SheetFrames.play_once(caster.get_parent(), at, SheetFrames.FX + "AoE/SpikeAoE/", 0, 24.0, RADIUS / 60.0).modulate = Color(1.0, 0.45, 0.5)   # mirror shards burst up
 	return cooldown
