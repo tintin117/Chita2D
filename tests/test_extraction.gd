@@ -359,10 +359,6 @@ func test_truce_stops_player_damage() -> void:
 	assert_false(hit)
 	assert_eq(hp, b.max_hp)
 
-func test_creep_kills_have_their_own_line() -> void:
-	var line: String = load("res://scenes/pvp_match.gd").kill_line("creep", "", "Bo", 0)
-	assert_true("Bo" in line and line.begins_with("Bo"))
-
 func test_mode_row_is_complete() -> void:
 	assert_true(GameMode.is_extraction(GameMode.EXTRACTION))
 	var base := GameMode.cfg(GameMode.CLASSIC)

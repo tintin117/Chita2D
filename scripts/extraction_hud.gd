@@ -36,13 +36,14 @@ func _draw() -> void:
 	ArenaUi.plate(self, box)
 	_text(box.position + Vector2(18, 34), "NIGHT %d" % raid.camp.day, ArenaUi.INK, 20)
 	draw_string(ArenaUi.DISPLAY, box.position + Vector2(0, 37), "%d:%02d" % [t / 60, t % 60], HORIZONTAL_ALIGNMENT_CENTER, PLATE.x, 32, ArenaUi.INK)
-	_text(box.position + Vector2(PLATE.x - 128, 34), "until dawn", ArenaUi.MUTED, 16, 110, HORIZONTAL_ALIGNMENT_RIGHT)
 	_draw_threat(Rect2(box.position.x, box.end.y + 6, PLATE.x, 18))
 	var need: int = raid.arena._players.size()
 	var secured := raid.suppers()
-	_text(Vector2(box.position.x - 160, box.end.y + 46), "Tomorrow's supper: the camp can feed %d of %d   |   raw food in packs %d" % [
-		mini(secured, need), need, raid.team_carrying("veg") + raid.team_carrying("meat")],
-		GATE if secured >= need else STIR, 18, PLATE.x + 320, HORIZONTAL_ALIGNMENT_CENTER)
+	var supper := Vector2(box.get_center().x - 60, box.end.y + 44)   # tomorrow's supper: fed / needed, and raw food carried
+	StatusIcons.glyph(self, "meat", supper, 9.0, GATE if secured >= need else STIR)
+	_text(supper + Vector2(14, 7), "%d / %d" % [mini(secured, need), need], GATE if secured >= need else STIR, 18)
+	StatusIcons.glyph(self, "bag", supper + Vector2(82, 0), 8.0, ArenaUi.INK)
+	_text(supper + Vector2(96, 7), "+%d" % (raid.team_carrying("veg") + raid.team_carrying("meat")), ArenaUi.INK, 18)
 	_draw_pack(view, me)
 	_draw_bar(view, me)
 	if raid.out.has(me.peer_id):
@@ -80,18 +81,18 @@ func _arrow(view: Vector2, me: Player, at: Vector2, label: String, color: Color)
 
 ## Bottom left: what is in your pack.
 func _draw_pack(view: Vector2, me: Player) -> void:
-	var box := Rect2(12, view.y - 138, 260, 126)
+	var box := Rect2(12, view.y - 112, 236, 100)
 	ArenaUi.plate(self, box)
 	var pack: Dictionary = raid.carried.get(me.peer_id, {})
 	var full := raid.room(me.peer_id) <= 0
-	_text(box.position + Vector2(16, 28), "Pack %d / %d%s" % [ExtractionRules.total(pack), raid.capacity(), "  FULL" if full else ""],
-		STIR if full else ArenaUi.INK, 20)
-	for i in ExtractionRules.KINDS.size():
+	StatusIcons.glyph(self, "bag", box.position + Vector2(26, 22), 9.0, STIR if full else ArenaUi.INK)
+	_text(box.position + Vector2(42, 29), "%d / %d" % [ExtractionRules.total(pack), raid.capacity()], STIR if full else ArenaUi.INK, 20)
+	for i in ExtractionRules.KINDS.size():   # 4 x 2 grid of icon + count
 		var kind: String = ExtractionRules.KINDS[i]
 		var have: int = pack.get(kind, 0)
-		_text(box.position + Vector2(16 + (i / 4) * 124, 52 + (i % 4) * 21),
-			"%s %d" % [ExtractionRules.NAMES[kind] if kind != "veg" else "Veg", have],
-			ExtractionRules.COLORS[kind] if have else ArenaUi.MUTED, 16)
+		var at := box.position + Vector2(24 + (i % 4) * 54, 56 + (i / 4) * 28)
+		StatusIcons.glyph(self, kind, at, 8.0, ExtractionRules.COLORS[kind] if have else Color(ArenaUi.MUTED, 0.4))
+		_text(at + Vector2(12, 7), str(have), ArenaUi.INK if have else ArenaUi.MUTED, 16)
 
 func _draw_bar(view: Vector2, me: Player) -> void:
 	var id := me.peer_id
@@ -187,18 +188,19 @@ class Marks extends Node2D:
 	func _draw() -> void:
 		var open := raid.sealed_for() <= 0.0
 		_ring(raid.gate, Extraction.GATE_RADIUS, Color(ExtractionHud.GATE, 1.0 if open else 0.35), 0.15 if open else 0.05, 6.0)
-		_label(raid.gate + Vector2(0, -Extraction.GATE_RADIUS - 8), "THE WAY HOME" if open else "The way home (sealed)", ExtractionHud.GATE)
+		_label(raid.gate + Vector2(0, -Extraction.GATE_RADIUS - 8), "HOME" if open else "HOME (sealed)", ExtractionHud.GATE)
 		_arc(raid.gate, Extraction.GATE_RADIUS - 14.0, raid.charge / Extraction.GATE_HOLD, ExtractionHud.GATE)
 		if not raid.horde.awake:
 			_ring(raid.lair, 260.0, Color(ExtractionHud.MONSTER, 0.4), 0.04)
-			_label(raid.lair + Vector2(0, -268), "Something sleeps here", ExtractionHud.MONSTER)
+			StatusIcons.glyph(self, "skull", raid.lair + Vector2(0, -280), 14.0, ExtractionHud.MONSTER)
 		for node in raid.nodes:
 			if node.left <= 0:
 				continue
 			var at: Vector2 = node.pos + Vector2(0, 14)
 			var color: Color = ExtractionRules.COLORS[node.kind]
 			_ring(at, Extraction.GATHER_RADIUS, Color(color, 0.45), 0.07, 2.0)
-			_label(at + Vector2(0, 44), "%s %d" % [ExtractionRules.NAMES[node.kind], node.left], color, 16)
+			StatusIcons.glyph(self, node.kind, at + Vector2(-10, 38), 8.0, color)
+			_label(at + Vector2(12, 44), str(node.left), color, 16)
 		for entry: Dictionary in raid.loot.values():
 			var at: Vector2 = entry.pos + Vector2(0, 14)
 			var color: Color = ExtractionRules.COLORS[entry.kind]

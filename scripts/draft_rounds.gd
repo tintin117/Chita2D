@@ -153,7 +153,7 @@ func _net_round(number: int, builds: Dictionary, wave: Array) -> void:
 		var hint := "   B: shop" if alive(Net.local_id()) else ""
 		arena._say("CREEPS  %d / %d%s" % [Draft.step_of(number), Draft.CREEP_ROUNDS, hint], 1.6)
 	else:
-		arena._say("FIGHT!   everyone against everyone", 1.6)
+		arena._say("FIGHT!", 1.6)
 	Sfx.play("fight")
 
 ## Out of the match: lies unseen where it is while the others play on.
@@ -203,7 +203,7 @@ func _net_creep_died(id: int) -> void:
 		Sfx.play("coin", Vector2.INF, -6.0)
 		shop_ui.refresh()
 		if not creeps.is_empty() and creeps.values().all(func(c: Enemy) -> bool: return c.pen_of != peer):
-			arena._say("Your camp is clear.   Waiting for the others", 1.6)
+			arena._say("CLEAR!   waiting for the others", 1.6)
 	if multiplayer.is_server() and _bots.has(peer):
 		_bots[peer].gold += gold
 
@@ -377,7 +377,7 @@ func _net_round_end(headline: String, after: Dictionary, places: Dictionary, inc
 	for id: int in places:
 		if arena._players.has(id):
 			_bench(arena._players[id])
-			arena._feed.add("%s is out" % arena._name_of(id), arena._color_of(id))
+			arena._feed.add_kill("", Color.WHITE, arena._name_of(id), arena._color_of(id), "out")
 	shop_ui.close()
 	if alive_sides().size() <= 1:
 		phase = Phase.DONE

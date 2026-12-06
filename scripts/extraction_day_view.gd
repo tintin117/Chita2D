@@ -122,12 +122,13 @@ class Station extends Node2D:
 			if level > 0 and station._art is Sprite2D:
 				var s := station._art as Sprite2D
 				top = (s.offset.y - s.texture.get_height() / 2.0) * s.scale.y - 6.0
-			var line: String = info.name if level > 0 else "%s (not built)" % info.name
-			ExtractionDayView.text(self, Vector2(0, top), line, ArenaUi.SUN if level > 0 else ArenaUi.MUTED)
-			for i in level:
+			ExtractionDayView.text(self, Vector2(0, top), info.name, ArenaUi.SUN if level > 0 else ArenaUi.MUTED)
+			for i in level:   # level pips; an unbuilt station shows a faint hammer instead
 				draw_circle(Vector2((i - (level - 1) / 2.0) * 16.0, top + 12.0), 5.0, ArenaUi.GOLD)
+			if level == 0:
+				StatusIcons.glyph(self, "hammer", Vector2(0, top + 14.0), 7.0, Color(ArenaUi.MUTED, 0.8))
 			if level < ExtractionRules.MAX_LEVEL and ExtractionRules.can_pay(station.day.camp, ExtractionRules.build_cost(station.day.camp, station.id)):
-				ExtractionDayView.text(self, Vector2(0, top - 22.0), "can %s!" % ("upgrade" if level > 0 else "build"), ArenaUi.MOSS, 15)
+				StatusIcons.glyph(self, "up", Vector2(0, top - 26.0), 9.0, ArenaUi.MOSS)   # affordable: a green arrow over it
 
 ## One square of the field.
 class Plot extends Node2D:

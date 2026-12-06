@@ -7,15 +7,18 @@ extends WorldMap
 ##   FreeProps  iso_prop.tscn instances, placed off the grid; solid if solid_radius > 0
 ##   Spawns     markers; the first half is team 0
 ##   Center     the crown and the rare drops
+##   Features   TerrainFeature nodes: reeds, quicksand, springs, fire, geysers (Terrain has the rules)
 ## See docs/iso_level_editing.md.
 
 const PROP_R := 20.0   ## collision radius of a Props tile (world px)
 
 @export var crown_hold_radius := 200.0   ## bots holding the crown stay this close to Center
 @export var walled_arena := false       ## a separately authored wall encloses the painted playing surface
+@export_enum("painted", "desert") var skin := "painted"   ## "desert": drawn with the HD desert set (DesertSkin); the painted layers still decide the ground
 
 var _ground: TileMapLayer
 var _radii: Array[float] = []   ## collision radius of each `cover` entry
+var _live := false              ## this is the map being played: its terrain is in Terrain
 
 func is_water(pos: Vector2) -> bool:
 	return _ground.get_cell_source_id(_ground.local_to_map(_ground.transform.affine_inverse() * pos)) == -1
@@ -69,6 +72,14 @@ func generate_arena(build_visuals := true) -> void:
 		if is_water(p) or not is_reachable(p):
 			push_warning("iso level: the marker at %s is not on ground connected to Center" % p)
 
+	if build_visuals:   # the map being played (the menu's view of a level builds without visuals)
+		Terrain.clear()
+		_live = true
+		if has_node("Features"):
+			for f in $Features.get_children():
+				if f is TerrainFeature:
+					Terrain.add(f.kind, $Features.transform * f.position, f.radius, f.phase)
+					f.registered(Terrain.features.back())
 	_build_nav()
 	if build_visuals:
 		var body := StaticBody2D.new()
@@ -83,6 +94,8 @@ func generate_arena(build_visuals := true) -> void:
 			body.add_child(cs)
 		add_child(body)
 		_owned.append(body)
+		if skin == "desert":
+			DesertSkin.apply(self)
 
 func _add_cover(at: Vector2, radius: float) -> void:
 	cover.append(at)
@@ -114,3 +127,24 @@ func _build_nav() -> void:
 			for o: Vector2 in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 				solid = solid or is_water(at + o * NAV_MARGIN)
 			nav.set_point_solid(Vector2i(x, y), solid)
+	if not has_node("Features"):
+		return
+	# Bots route round hazards when there is another way, and still cross them when there is not (a geyser can sit on
+	# the only spoke to the centre): costly, never walls.
+	var cost := {"fire": 8.0, "geyser": 4.0, "sand": 3.0}
+	for f in $Features.get_children():
+		if not f is TerrainFeature or not cost.has(f.kind):
+			continue
+		var e := {"pos": $Features.transform * f.position, "r": f.radius + NAV_MARGIN}
+		for y in cells.y:
+			for x in cells.x:
+				if Terrain.inside(e, nav_point(Vector2i(x, y))):
+					nav.set_point_weight_scale(Vector2i(x, y), cost[f.kind])
+
+func _process(delta: float) -> void:
+	if _live:
+		Terrain.clock += delta
+
+func _exit_tree() -> void:
+	if _live:
+		Terrain.clear()

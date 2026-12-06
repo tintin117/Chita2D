@@ -20,30 +20,34 @@ class Board extends Control:
 		if arena._time_left != INF:
 			var t := int(ceil(arena._time_left))
 			clock = "%d:%02d" % [t / 60, t % 60]
-		var mode := "Draft" if arena._rounds else GameMode.title(Net.mode)
-		var limit: int = Net.settings.kill_limit
-		var info := "First to %d" % limit if limit > 0 else "No kill limit"
-		if arena._cm:
-			info = "First to %d pts" % int(arena._cfg.score_limit)
-		elif arena._rounds:
-			info = arena._rounds.label()
 		var clock_box := Rect2(Vector2(roundf((viewport_width - CLOCK.x) * 0.5), 12), CLOCK)
 		for side in [-1.0, 1.0]:   # a flourish at each end of the clock
 			var end := Vector2(clock_box.get_center().x + side * (CLOCK.x / 2.0 + 12.0), clock_box.get_center().y + 4.0)
 			ArenaUi.draw_flourish(self, ArenaUi.SCROLL, end, 2.0, side > 0.0)
 		ArenaUi.plate(self, clock_box)
-		_text(clock_box.position + Vector2(18, 32), mode, ArenaUi.MUTED, 16, 96)
 		draw_string(ArenaUi.DISPLAY, clock_box.position + Vector2(0, 37), clock, HORIZONTAL_ALIGNMENT_CENTER, CLOCK.x, 32, ArenaUi.INK)
-		var right := clock_box.position + Vector2(CLOCK.x - 126.0, 0)
-		if arena._tdm:
-			var scores: Array[int] = arena.team_totals(arena._kills, arena._teams)
-			_text(right + Vector2(0, 24), "Red %d / %d Blue" % [scores[0], scores[1]], ArenaUi.INK, 16, 108, HORIZONTAL_ALIGNMENT_RIGHT)
-			_text(right + Vector2(0, 42), info, ArenaUi.MUTED, 16, 108, HORIZONTAL_ALIGNMENT_RIGHT)
-		else:
-			_text(right + Vector2(0, 32), info, ArenaUi.MUTED, 16, 108, HORIZONTAL_ALIGNMENT_RIGHT)
+		_draw_goal(clock_box)
 		var below := _draw_event_chip(clock_box)
 		_draw_buffs(clock_box, below)
 		_draw_scores(viewport_width)
+
+	## The win condition beside the clock, as an icon and a number: swords + kill limit, crown + points, the Draft step.
+	## Team matches put the two team scores either side of the clock instead.
+	func _draw_goal(clock_box: Rect2) -> void:
+		var mid_y := clock_box.position.y + 34.0
+		if arena._tdm:
+			var scores: Array[int] = arena.team_totals(arena._kills, arena._teams)
+			_text(Vector2(clock_box.position.x + 16, mid_y), str(scores[0]), Player.TEAM_COLORS[0], 24, 80)
+			_text(Vector2(clock_box.end.x - 96, mid_y), str(scores[1]), Player.TEAM_COLORS[1], 24, 80, HORIZONTAL_ALIGNMENT_RIGHT)
+		if arena._rounds:
+			_text(Vector2(clock_box.end.x - 126, mid_y - 2), arena._rounds.label(), ArenaUi.MUTED, 16, 108, HORIZONTAL_ALIGNMENT_RIGHT)
+			return
+		var goal := int(arena._cfg.score_limit) if arena._cm else int(Net.settings.kill_limit)
+		if goal <= 0 or arena._tdm:
+			return
+		var at := Vector2(clock_box.end.x - 70, mid_y - 18)
+		draw_texture_rect(ArenaUi.CROWN if arena._cm else ArenaUi.SWORDS, Rect2(at, Vector2(22, 22)), false)
+		_text(at + Vector2(28, 18), str(goal), ArenaUi.INK, 20, 40)
 
 	## The match event, pinned under the clock for the whole match (docs §6.5). Returns where the next strip may start.
 	func _draw_event_chip(clock_box: Rect2) -> float:
@@ -91,11 +95,11 @@ class Board extends Control:
 		ArenaUi.panel(self, box)
 		var middle := box.position.x + WIDTH / 2.0
 		for side in [-1.0, 1.0]:   # the title: a pill between two flourishes, as on the menus
-			ArenaUi.draw_flourish(self, ArenaUi.SCROLL, Vector2(middle + side * 78.0, box.position.y + 29.0), 2.0, side > 0.0)
-		ArenaUi.pill(self, Rect2(middle - 72.0, box.position.y + 10.0, 144, 34))
-		draw_string(ArenaUi.DISPLAY, Vector2(middle - 72.0, box.position.y + 32.0), "Standings", HORIZONTAL_ALIGNMENT_CENTER, 144, 20, ArenaUi.SUN)
-		_text(box.position + Vector2(166, 63), "HP" if arena._rounds else ("PTS" if crown_mode else "KILLS"), ArenaUi.MUTED, 16, 48, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(box.position + Vector2(220, 63), "KILLS" if crown_mode else "DEATHS", ArenaUi.MUTED, 16, 64, HORIZONTAL_ALIGNMENT_CENTER)
+			ArenaUi.draw_flourish(self, ArenaUi.SCROLL, Vector2(middle + side * 38.0, box.position.y + 29.0), 2.0, side > 0.0)
+		ArenaUi.pill(self, Rect2(middle - 26.0, box.position.y + 10.0, 52, 34))
+		draw_texture_rect(ArenaUi.CROWN, Rect2(Vector2(middle - 12.0, box.position.y + 15.0), Vector2(24, 24)), false)
+		_header_icon(box.position + Vector2(190, 57), "heart" if arena._rounds else ("crown" if crown_mode else "kills"))
+		_header_icon(box.position + Vector2(252, 57), "kills" if crown_mode else "deaths")
 		for i in ids.size():
 			var id: int = ids[i]
 			var p: Player = arena._players[id]
@@ -119,17 +123,32 @@ class Board extends Control:
 	func _text(at: Vector2, text: String, color: Color, px: int, width: float, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 		draw_string(ArenaUi.BODY, at, text, align, width, px, color)
 
+	## A column header as a picture: swords = kills, skull = deaths, heart = HP, crown = points.
+	func _header_icon(c: Vector2, kind: String) -> void:
+		match kind:
+			"kills":
+				draw_texture_rect(ArenaUi.SWORDS, Rect2(c - Vector2(9, 9), Vector2(18, 18)), false)
+			"crown":
+				draw_texture_rect(ArenaUi.CROWN, Rect2(c - Vector2(9, 9), Vector2(18, 18)), false)
+			"deaths":
+				StatusIcons.glyph(self, "skull", c, 8.0, ArenaUi.MUTED)
+			"heart":
+				StatusIcons.glyph(self, "heart", c, 8.0, Color(0.9, 0.3, 0.3))
+
+## Top-left feed: [killer] (cause icon) [victim], each name in its player's colour. Icons, not sentences.
 class KillFeed extends Control:
 	const LIFE := 6.0
 	const MAX := 5
+	const CAUSE_GLYPH := {"fall": "splash", "bomb": "bomb", "meteor": "meteor", "creep": "skull", "reflect": "spikes", "out": "skull"}
 	var _lines: Array[Dictionary] = []
 
 	func _ready() -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		mouse_filter = MOUSE_FILTER_IGNORE
 
-	func add(text: String, color: Color) -> void:
-		_lines.append({"text": text, "color": color, "age": 0.0})
+	## `killer` "" = nobody credited. `cause` as in Player.fragged ("hit", "fall", ...), or "out" (Draft elimination).
+	func add_kill(killer: String, killer_color: Color, victim: String, victim_color: Color, cause: String, bounty := 0) -> void:
+		_lines.append({"killer": killer, "kc": killer_color, "victim": victim, "vc": victim_color, "cause": cause, "bounty": bounty, "age": 0.0})
 		if _lines.size() > MAX:
 			_lines.pop_front()
 
@@ -143,12 +162,27 @@ class KillFeed extends Control:
 		for i in _lines.size():
 			var line: Dictionary = _lines[_lines.size() - 1 - i]
 			var alpha := clampf((LIFE - line.age), 0.0, 1.0)
-			var at := Vector2(12, 12 + i * 36)
-			var width := clampf(ArenaUi.BODY.get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 54, 125, 425)
+			var pop := clampf(line.age / 0.15, 0.0, 1.0)   # slides in from the left
+			var at := Vector2(12 - 40.0 * (1.0 - pop), 12 + i * 36)
+			var kw := ArenaUi.BODY.get_string_size(line.killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x if line.killer != "" else 0.0
+			var vw := ArenaUi.BODY.get_string_size(line.victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			var width := 12.0 + (kw + 10.0 if kw > 0.0 else 0.0) + 26.0 + vw + (40.0 if line.bounty > 0 else 0.0) + 12.0
 			ArenaUi.plate(self, Rect2(at, Vector2(width, 33)), alpha)
-			draw_rect(Rect2(at + Vector2(7, 6), Vector2(3, 19)), Color(line.color, alpha))
-			draw_texture_rect(ArenaUi.SWORDS, Rect2(at + Vector2(17, 8), Vector2(16, 16)), false, Color(1, 1, 1, alpha))
-			draw_string(ArenaUi.BODY, at + Vector2(42, 21), line.text, HORIZONTAL_ALIGNMENT_LEFT, width - 52, 16, Color(ArenaUi.INK, alpha))
+			var x := at.x + 12.0
+			if kw > 0.0:
+				draw_string(ArenaUi.BODY, Vector2(x, at.y + 22), line.killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(line.kc, alpha))
+				x += kw + 10.0
+			var icon_c := Vector2(x + 8.0, at.y + 16.5)
+			if CAUSE_GLYPH.has(line.cause):
+				StatusIcons.glyph(self, CAUSE_GLYPH[line.cause], icon_c, 8.0, Color(ArenaUi.INK, alpha))
+			else:
+				draw_texture_rect(ArenaUi.SWORDS, Rect2(icon_c - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, alpha))
+			x += 26.0
+			draw_string(ArenaUi.BODY, Vector2(x, at.y + 22), line.victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(line.vc, alpha))
+			if line.bounty > 0:   # killed the king: a crown and the bounty
+				x += vw + 8.0
+				draw_texture_rect(ArenaUi.CROWN, Rect2(Vector2(x, at.y + 8), Vector2(16, 16)), false, Color(1, 1, 1, alpha))
+				draw_string(ArenaUi.BODY, Vector2(x + 18, at.y + 22), "+%d" % line.bounty, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(ArenaUi.GOLD, alpha))
 
 ## The FIGHT card for the match event (docs §6.5): name + one line under the centre banner, in the event's colour,
 ## SHOW seconds then a fade. Players pick a plan before the first drop.
@@ -182,7 +216,7 @@ class EventCard extends Control:
 		var box := Rect2(Vector2(roundf((view.x - 560) * 0.5), view.y * 0.5 + 60.0 + (1.0 - pop) * 30.0), Vector2(560, 92))
 		ArenaUi.plate(self, box, alpha)
 		draw_rect(Rect2(box.position + Vector2(14, 16), Vector2(6, box.size.y - 34)), Color(col, alpha))
-		draw_string(ArenaUi.DISPLAY, box.position + Vector2(34, 40), "EVENT:  " + MatchEvent.title(_event).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 52, 32, Color(col, alpha))
+		draw_string(ArenaUi.DISPLAY, box.position + Vector2(34, 40), MatchEvent.title(_event).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 52, 32, Color(col, alpha))
 		draw_string(ArenaUi.BODY, box.position + Vector2(34, 68), MatchEvent.cfg(_event).blurb, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 52, 16, Color(ArenaUi.INK, alpha))
 
 class Results extends Control:

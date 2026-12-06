@@ -14,12 +14,6 @@ const CATCHUP_NEAR_CHANCE := 0.45 ## chance (at full bias) that a drop falls nea
 const CATCHUP_MIN := 300.0
 const CATCHUP_MAX := 600.0
 const BOUNTY := 2                 ## kills toward the limit for killing the crown holder
-const VERBS_HIT := ["bonked", "deleted", "humbled", "launched", "clapped", "sent to the shadow realm"]
-const LINES_FALL := ["%s took a swim", "%s forgot how to walk", "%s tried to fly", "%s found the water"]
-const LINES_BOMB := ["%s was blown up by the potato", "%s got the hot potato", "%s went out with a bang"]
-const LINES_METEOR := ["%s looked up too late", "%s was flattened by a meteor", "%s caught a falling star"]
-const LINES_CREEP := ["%s was eaten by creeps", "%s lost to a creep", "%s fed the creeps"]
-const LINES_REFLECT := ["%s cut himself on %s", "%s hit %s a little too hard", "%s bled out on %s's blademail"]
 
 var _cfg := GameMode.cfg(GameMode.CLASSIC)   ## the mode's row (set in _ready from Net.mode)
 var _kill_limit := 15
@@ -39,6 +33,8 @@ var _running := false
 var _over := false
 var _winner := 0
 var _banner: Label
+var _banner_sub: Label   ## the small line under the banner (see _say)
+var _banner_tween: Tween
 var _board: MatchHud.Board
 var _feed: MatchHud.KillFeed
 var _match_menu: MatchOverlay
@@ -50,7 +46,7 @@ var _score := {}            ## peer -> points. Crown mode: a point per second wo
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
-var _kill_count := 0        ## every death so far; picks the kill-feed wording the same way on every peer
+var _kill_count := 0        ## every death so far (paces the drops)
 var _stats := {}            ## peer -> {streak, best, falls, bombs, pickups, emotes, crown}
 var _killed_by := {}        ## Vector2i(killer, victim) -> times
 var _drops_open := false    ## host: the death gate (drop_after_deaths) has opened, drops fall from now on
@@ -110,22 +106,6 @@ static func crown_holder(kills: Dictionary) -> int:
 		elif k > second:
 			second = k
 	return best if best_k >= CROWN_MIN_KILLS and best_k > second else 0
-
-## One kill-feed line. `killer` is "" when nobody gets the credit; `n` picks the wording.
-static func kill_line(cause: String, killer: String, victim: String, n: int) -> String:
-	match cause:
-		"fall":
-			var text: String = LINES_FALL[n % LINES_FALL.size()] % victim
-			return text if killer == "" else "%s (pushed by %s)" % [text, killer]
-		"bomb":
-			return LINES_BOMB[n % LINES_BOMB.size()] % victim
-		"meteor":
-			return LINES_METEOR[n % LINES_METEOR.size()] % victim
-		"creep":
-			return LINES_CREEP[n % LINES_CREEP.size()] % victim
-		"reflect":   # Blademail: the victim hit `killer` and bled for it
-			return LINES_REFLECT[n % LINES_REFLECT.size()] % [victim, killer if killer != "" else "a blademail"]
-	return "%s %s %s" % [killer, VERBS_HIT[n % VERBS_HIT.size()], victim]
 
 static func new_stats() -> Dictionary:
 	return {"streak": 0, "best": 0, "falls": 0, "bombs": 0, "pickups": 0, "emotes": 0, "crown": 0.0}
@@ -252,6 +232,14 @@ func _ready() -> void:
 	_banner.add_theme_constant_override("outline_size", 12)
 	_banner.text = "Waiting for players..."
 	ui.add_child(_banner)
+	_banner_sub = ArenaUi.label("", 18, ArenaUi.INK)
+	_banner_sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banner_sub.position.y = 46.0
+	_banner_sub.add_theme_color_override("font_outline_color", Color.BLACK)
+	_banner_sub.add_theme_constant_override("outline_size", 6)
+	_banner.add_child(_banner_sub)
 	add_child(FogOverlay.new())   # the Fog event's mist (hidden unless Fog is on)
 	ui.add_child(ChatBox.new())
 	Net.chat_received.connect(func(line: Dictionary) -> void:
@@ -341,11 +329,11 @@ func _on_go() -> void:
 		if multiplayer.is_server():
 			_rounds.start_next()
 	elif _cm:
-		_say("FIGHT!   the crown drops in %d s" % int(_cfg.crown_delay), 1.6)
+		_say("FIGHT!", 1.6)
 		if multiplayer.is_server():
 			_crown_spawn_in = _cfg.crown_delay
 	else:
-		_say("FIGHT!   grab the drops!" if _fs else ("FIGHT!   (1-4: emotes)" if Net.solo else "FIGHT!   (1-4: emotes, Enter: chat)"), 1.6)
+		_say("FIGHT!", 1.6)
 	if multiplayer.is_server() and bool(_cfg.get("events", false)):
 		_net_event.rpc(MatchEvent.roll(randf()))   # the host's dice; the rule itself is fixed (docs §6.4)
 
@@ -381,7 +369,6 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		vs.bombs += 1
 	var credited := killer_peer != 0 and killer_peer != vid and _kills.has(killer_peer)
 	var killer_name := _name_of(killer_peer) if credited else ""
-	var line := kill_line(cause, killer_name, _name_of(vid), _kill_count)
 	_kill_count += 1
 	if multiplayer.is_server() and not _over:
 		_on_death_for_drops()
@@ -401,8 +388,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		ks.best = maxi(ks.best, ks.streak)
 		Sfx.play("kill")
 		if reign:
-			line += "   (+%d bounty!)" % (int(_cfg.crown_bounty) if _cm else BOUNTY)
-			_say("%s ended %s's reign!" % [killer_name, _name_of(vid)], 1.8)
+			_say("REGICIDE!   %s ended %s's reign" % [killer_name, _name_of(vid)], 1.8)
 		var limit: int = _kill_limit
 		if multiplayer.is_server() and limit > 0 and not _over:
 			if _tdm:
@@ -411,7 +397,8 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 					_end.rpc(killer_peer, 0 if totals[0] >= limit else 1)
 			elif _kills[killer_peer] >= limit:
 				_end.rpc(killer_peer, -1)
-	_feed.add(line, _color_of(killer_peer if credited else vid))
+	var bounty := (int(_cfg.crown_bounty) if _cm else BOUNTY) if credited and vid == _crown else 0
+	_feed.add_kill(killer_name, _color_of(killer_peer) if credited else Color.WHITE, _name_of(vid), _color_of(vid), cause, bounty)
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
@@ -652,10 +639,8 @@ func _net_spawn_pickup(id: int, kind: String, pos: Vector2) -> void:
 	_map.add_child(pk)
 	_pickups[id] = pk
 	_next_pickup = maxi(_next_pickup, id + 1)
-	if PvpPickup.tier_of(kind) == PvpPickup.Tier.EPIC:
-		_say("EPIC DROP!  %s" % PvpPickup.LABELS[kind], 2.2)
-	else:
-		_say("%s appeared!" % PvpPickup.LABELS[kind], 1.5)
+	if PvpPickup.tier_of(kind) == PvpPickup.Tier.EPIC:   # an ordinary drop is announced by its arrow and the radar
+		_say("EPIC DROP!   %s" % PvpPickup.LABELS[kind], 2.2)
 
 ## A drop nobody took in time: gone on every peer (the host's clock decides).
 @rpc("authority", "call_local", "reliable")
@@ -822,7 +807,7 @@ func _net_crown(holder: int, pos: Vector2, grace: float) -> void:
 	_map.add_child(_crown_obj)
 	if grace <= 0.0:
 		Sfx.play("crown")
-		_say("The crown is up!   grab it!", 1.8)
+		_say("CROWN UP!", 1.8)
 
 @rpc("authority", "call_local", "reliable")
 func _end(winner: int, win_team: int) -> void:
@@ -868,10 +853,20 @@ func _continue_from_results() -> void:
 	else:
 		Net.back_to_lobby()
 
+## The centre banner: "HEADLINE   small line". The headline punches in big; anything after three spaces is the small
+## line under it, so a banner never reads as a sentence.
 func _say(text: String, seconds: float) -> void:
-	_banner.text = text
+	var parts := text.split("   ", false, 1)
+	_banner.text = parts[0].strip_edges() if not parts.is_empty() else ""
+	_banner_sub.text = parts[1].strip_edges() if parts.size() > 1 else ""
 	_banner.modulate.a = 1.0
-	create_tween().tween_property(_banner, "modulate:a", 0.0, 0.5).set_delay(seconds)
+	_banner.pivot_offset = _banner.size / 2.0
+	_banner.scale = Vector2.ONE * 1.6
+	if _banner_tween:
+		_banner_tween.kill()
+	_banner_tween = create_tween()
+	_banner_tween.tween_property(_banner, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.5).set_delay(seconds)
 
 ## Bottom-right radar of the whole plateau: cover, pickups, living enemies (red) and you (white ring).
 class Radar extends Control:

@@ -15,7 +15,7 @@ var _hero_buttons: Array[Button] = []
 var _name_label: Label
 var _role_label: Label
 var _description: Label
-var _stats: Label
+var _stats: StatBars
 var _tiles: Array[SkillTile] = []
 var _skill_name: Label
 var _skill_text: Label
@@ -138,10 +138,9 @@ func _ready() -> void:
 	_name_label = ArenaUi.heading("", 24)
 	_role_label = ArenaUi.label("", 20, ArenaUi.MOSS)
 	_role_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_stats = ArenaUi.label("", 18, ArenaUi.MUTED)
+	_stats = StatBars.new()
 	_stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hero_header.add_child(_name_label)
 	hero_header.add_child(_role_label)
 	hero_header.add_child(_stats)
@@ -182,7 +181,7 @@ func _ready() -> void:
 	_skill_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_skill_text.custom_minimum_size.y = 56
 	words.add_child(_skill_text)
-	words.add_child(ArenaUi.label("Browse skills with Q / E or LB / RB", 14, ArenaUi.MUTED))
+	words.add_child(ArenaUi.key_hints([["Q", ""], ["E", "skills"]], 14))
 	_show_hero(selected)
 
 	if _has_roster:
@@ -254,7 +253,9 @@ func _show_hero(hero: Hero) -> void:
 	_name_label.text = hero.display_name
 	_role_label.text = hero.archetype
 	_description.text = hero.description.trim_prefix(hero.archetype + ". ")
-	_stats.text = "%d HP   /   %d SPEED   /   %d RANGE" % [hero.max_hp, hero.speed, hero.attack_range]
+	_stats.hero = hero
+	_stats.tooltip_text = "%d HP   %d speed   %d range" % [hero.max_hp, hero.speed, hero.attack_range]   # the numbers, on hover
+	_stats.queue_redraw()
 	_hero = hero
 	for tile in _tiles:
 		tile.hero = hero
@@ -375,3 +376,29 @@ func _process(delta: float) -> void:
 	_timer_label.text = "Battle starts in %d s" % ceili(_time_left)
 	if multiplayer.is_server() and (Net.all_ready() or _time_left <= 0.0):
 		Net.enter_arena()
+
+## Health, speed and reach as three icon bars, scaled against the toughest / fastest / longest-reaching hero.
+class StatBars extends Control:
+	var hero: Hero
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(330, 26)
+		mouse_filter = MOUSE_FILTER_PASS   # the numbers are in the tooltip
+
+	func _draw() -> void:
+		if hero == null:
+			return
+		var tops := [1.0, 1.0, 1.0]
+		for h: Hero in Hero.all():
+			tops = [maxf(tops[0], h.max_hp), maxf(tops[1], h.speed), maxf(tops[2], h.attack_range)]
+		var vals := [hero.max_hp, hero.speed, hero.attack_range]
+		var glyphs := ["heart", "bolt", "target"]
+		var cols := [Color(0.9, 0.3, 0.3), Color(0.45, 1.0, 0.6), Color(1.0, 0.85, 0.4)]
+		var x := size.x - 3 * 110.0
+		for i in 3:
+			var c := Vector2(x + 10, size.y / 2.0)
+			StatusIcons.glyph(self, glyphs[i], c, 8.0, cols[i])
+			var bar := Rect2(c + Vector2(16, -5), Vector2(76, 10))
+			draw_rect(bar, Color(0, 0, 0, 0.6))
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(vals[i] / tops[i], 0.08, 1.0), bar.size.y)), cols[i])
+			x += 110.0

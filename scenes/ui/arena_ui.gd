@@ -336,3 +336,45 @@ class OrnatePanel extends PanelContainer:
 			var corner := Vector2(16.0, size.y - 16.0) + Vector2(ArenaUi.CORNER.size.x, -ArenaUi.CORNER.size.y)
 			ArenaUi.draw_flourish(self, ArenaUi.CORNER, corner)
 			ArenaUi.draw_flourish(self, ArenaUi.CORNER, Vector2(size.x - corner.x, corner.y), 2.0, true)
+
+## Controller-style hints: each key in a little keycap, then one word. pairs: [[key, word], ...]; key "arrows" draws
+## up / down arrows.
+static func key_hints(pairs: Array, px := 16) -> Control:
+	var c := KeyHints.new()
+	c.pairs = pairs
+	c.px = px
+	return c
+
+class KeyHints extends Control:
+	var pairs: Array = []
+	var px := 16
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		var w := 0.0
+		for pr: Array in pairs:
+			w += _cap_w(pr[0]) + 8.0 + BODY.get_string_size(pr[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 24.0
+		custom_minimum_size = Vector2(w, px + 10.0)
+
+	func _cap_w(key: String) -> float:
+		return 30.0 if key == "arrows" else maxf(BODY.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, px - 2).x + 12.0, 24.0)
+
+	func _draw() -> void:
+		var x := 0.0
+		var h := px + 8.0
+		var y0 := (size.y - h) / 2.0
+		for pr: Array in pairs:
+			var cw := _cap_w(pr[0])
+			var cap := Rect2(Vector2(x, y0), Vector2(cw, h))
+			draw_rect(Rect2(cap.position + Vector2(0, 2), cap.size), Color(0, 0, 0, 0.6))   # the key's lip
+			draw_rect(cap, Color(INK, 0.16))
+			draw_rect(cap, Color(INK, 0.6), false, 1.5)
+			if pr[0] == "arrows":
+				var m := cap.get_center()
+				draw_colored_polygon(PackedVector2Array([m + Vector2(-9, 3), m + Vector2(-5, -4), m + Vector2(-1, 3)]), INK)
+				draw_colored_polygon(PackedVector2Array([m + Vector2(1, -3), m + Vector2(9, -3), m + Vector2(5, 4)]), INK)
+			else:
+				draw_string(BODY, Vector2(x, y0 + h - 7), pr[0], HORIZONTAL_ALIGNMENT_CENTER, cw, px - 2, INK)
+			x += cw + 8.0
+			draw_string(BODY, Vector2(x, y0 + h - 6), pr[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px, MUTED)
+			x += BODY.get_string_size(pr[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 24.0

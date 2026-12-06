@@ -22,6 +22,8 @@ func show_arena(index: int) -> void:
 	_view = Arenas.create(index)
 	add_child(_view)
 	_view.generate_arena(Arenas.info(index).scene == "")   # the Colosseum draws itself only when built; painted levels already show
+	if _view.get("skin") == "desert":
+		DesertSkin.apply(_view)   # painted levels skip their visuals here, but the menu should show the dressed map
 	var spots := _view.spawn_points
 	var heroes := Hero.all()
 	for i in 4:

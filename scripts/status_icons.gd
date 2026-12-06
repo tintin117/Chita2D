@@ -117,5 +117,68 @@ static func glyph(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color
 		"sword":
 			_line(ci, c, s, [Vector2(-0.8, 0.8), Vector2(0.8, -0.8)], col, w * 1.3)
 			_line(ci, c, s, [Vector2(-0.75, 0.25), Vector2(-0.25, 0.75)], col, w)
+		# --- resources (Extraction) and gear slots
+		"wood":   # a log, end on
+			_poly(ci, c, s, [Vector2(-1, -0.45), Vector2(0.5, -0.45), Vector2(0.5, 0.45), Vector2(-1, 0.45)], col)
+			ci.draw_circle(c + Vector2(0.5, 0) * s, s * 0.45, col.lightened(0.25))
+			ci.draw_arc(c + Vector2(0.5, 0) * s, s * 0.22, 0.0, TAU, 10, col.darkened(0.4), maxf(w * 0.6, 1.0))
+		"stone":
+			_poly(ci, c, s, [Vector2(-0.9, 0.6), Vector2(-0.6, -0.4), Vector2(0.1, -0.8), Vector2(0.8, -0.3), Vector2(0.9, 0.6)], col)
+		"iron":   # an ingot
+			_poly(ci, c, s, [Vector2(-0.6, -0.4), Vector2(0.6, -0.4), Vector2(0.95, 0.5), Vector2(-0.95, 0.5)], col)
+		"veg":   # a carrot
+			_poly(ci, c, s, [Vector2(-0.45, -0.45), Vector2(0.45, -0.45), Vector2(0, 1)], col)
+			_line(ci, c, s, [Vector2(0, -0.45), Vector2(-0.3, -1)], Color(0.45, 0.85, 0.35), w)
+			_line(ci, c, s, [Vector2(0, -0.45), Vector2(0.3, -1)], Color(0.45, 0.85, 0.35), w)
+		"meat":   # a drumstick
+			ci.draw_circle(c + Vector2(-0.25, -0.25) * s, s * 0.6, col)
+			_line(ci, c, s, [Vector2(0.1, 0.1), Vector2(0.8, 0.8)], Color(0.95, 0.92, 0.85), w * 1.2)
+		"herb":   # a leaf
+			_poly(ci, c, s, [Vector2(0, -1), Vector2(0.6, -0.2), Vector2(0, 0.9), Vector2(-0.6, -0.2)], col)
+			_line(ci, c, s, [Vector2(0, -0.8), Vector2(0, 1)], col.darkened(0.4), maxf(w * 0.6, 1.0))
+		"seed":
+			for p: Vector2 in [Vector2(-0.45, 0.3), Vector2(0.45, 0.3), Vector2(0, -0.4)]:
+				ci.draw_circle(c + p * s, s * 0.32, col)
+		"essence":   # a crystal
+			_poly(ci, c, s, [Vector2(0, -1), Vector2(0.6, -0.2), Vector2(0, 1), Vector2(-0.6, -0.2)], col)
+			_poly(ci, c, s, [Vector2(0, -1), Vector2(0.25, -0.2), Vector2(0, 1)], col.lightened(0.4))
+		"ring":   # trinket
+			ci.draw_arc(c + Vector2(0, 0.2) * s, s * 0.6, 0.0, TAU, 14, col, w)
+			_poly(ci, c, s, [Vector2(0, -1), Vector2(0.3, -0.6), Vector2(0, -0.3), Vector2(-0.3, -0.6)], col.lightened(0.3))
+		"hammer":
+			_line(ci, c, s, [Vector2(-0.7, 0.8), Vector2(0.3, -0.2)], col, w * 1.2)
+			_poly(ci, c, s, [Vector2(-0.1, -0.9), Vector2(0.9, 0.1), Vector2(0.55, 0.45), Vector2(-0.45, -0.55)], col)
+		"bag":
+			ci.draw_circle(c + Vector2(0, 0.2) * s, s * 0.75, col)
+			_poly(ci, c, s, [Vector2(-0.3, -0.5), Vector2(0.3, -0.5), Vector2(0.45, -0.95), Vector2(-0.45, -0.95)], col)
+		"check":
+			_line(ci, c, s, [Vector2(-0.8, 0), Vector2(-0.2, 0.6), Vector2(0.8, -0.6)], col, w * 1.3)
+		"heart":
+			ci.draw_circle(c + Vector2(-0.38, -0.3) * s, s * 0.45, col)
+			ci.draw_circle(c + Vector2(0.38, -0.3) * s, s * 0.45, col)
+			_poly(ci, c, s, [Vector2(-0.82, -0.15), Vector2(0.82, -0.15), Vector2(0, 0.9)], col)
+		"skull":
+			ci.draw_circle(c + Vector2(0, -0.15) * s, s * 0.75, col)
+			_poly(ci, c, s, [Vector2(-0.45, 0.35), Vector2(0.45, 0.35), Vector2(0.4, 0.95), Vector2(-0.4, 0.95)], col)
+			var hole := Color(0.08, 0.07, 0.1)
+			ci.draw_circle(c + Vector2(-0.3, -0.1) * s, s * 0.22, hole)
+			ci.draw_circle(c + Vector2(0.3, -0.1) * s, s * 0.22, hole)
+		"splash":   # a drop over two waves: drowned
+			_poly(ci, c, s, [Vector2(0, -1), Vector2(0.4, -0.25), Vector2(0.3, 0.1), Vector2(0, 0.2), Vector2(-0.3, 0.1), Vector2(-0.4, -0.25)], col)
+			for y in [0.5, 0.9]:
+				_line(ci, c, s, [Vector2(-1, y), Vector2(-0.5, y - 0.2), Vector2(0, y), Vector2(0.5, y - 0.2), Vector2(1, y)], col, w)
+		"bomb":
+			ci.draw_circle(c + Vector2(-0.1, 0.2) * s, s * 0.75, col)
+			_line(ci, c, s, [Vector2(0.35, -0.4), Vector2(0.7, -0.85)], col, w)
+			ci.draw_circle(c + Vector2(0.8, -0.95) * s, s * 0.2, Color(1.0, 0.7, 0.2))
+		"meteor":
+			ci.draw_circle(c + Vector2(0.3, 0.3) * s, s * 0.55, col)
+			for k in 3:
+				var o := Vector2(-0.2 * k, -0.2 + 0.2 * k)
+				_line(ci, c, s, [Vector2(-0.1, -0.1) + o, Vector2(-0.9, -0.9) + o], col, w * 0.8)
+		"spikes":
+			for k in 6:
+				var a := k * TAU / 6.0
+				ci.draw_line(c + Vector2(cos(a), sin(a)) * s * 0.3, c + Vector2(cos(a), sin(a)) * s, col, w)
 		_:
 			ci.draw_circle(c, s * 0.5, col)

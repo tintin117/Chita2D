@@ -6,10 +6,12 @@
 [ext_resource type="Script" path="res://scenes/levels/arena_shore.gd" id="5_map_shore"]
 [ext_resource type="Script" path="res://scenes/levels/crown_inlay.gd" id="6_map_inlay"]
 [ext_resource type="PackedScene" path="res://scenes/levels/iso_prop.tscn" id="4_map_prop"]
+[ext_resource type="Script" path="res://scripts/world/terrain_feature.gd" id="tf_feature"]
 
 [node name="Archipelago" type="Node2D" unique_id=723599833]
 y_sort_enabled = true
 script = ExtResource("1_0cggo")
+skin = "desert"
 crown_hold_radius = 180.0
 
 [node name="Water" type="TileMapLayer" parent="." unique_id=182455816]
@@ -480,6 +482,47 @@ scale = Vector2(0.93, 0.93)
 tile = 41
 self_modulate = Color(0.83, 0.89, 0.80, 1)
 
+
+[node name="Features" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Reeds1" type="Node2D" parent="Features"]
+position = Vector2(720, 680)
+script = ExtResource("tf_feature")
+kind = "reeds"
+radius = 90
+
+[node name="Reeds2" type="Node2D" parent="Features"]
+position = Vector2(2800, 680)
+script = ExtResource("tf_feature")
+kind = "reeds"
+radius = 90
+phase = 4
+
+[node name="Reeds3" type="Node2D" parent="Features"]
+position = Vector2(720, 1720)
+script = ExtResource("tf_feature")
+kind = "reeds"
+radius = 90
+phase = 4
+
+[node name="Reeds4" type="Node2D" parent="Features"]
+position = Vector2(2800, 1720)
+script = ExtResource("tf_feature")
+kind = "reeds"
+radius = 90
+
+[node name="Spring1" type="Node2D" parent="Features"]
+position = Vector2(1291, 1200)
+script = ExtResource("tf_feature")
+kind = "spring"
+radius = 34
+
+[node name="Spring2" type="Node2D" parent="Features"]
+position = Vector2(2151, 1200)
+script = ExtResource("tf_feature")
+kind = "spring"
+radius = 34
 [node name="Center" type="Marker2D" parent="." unique_id=659755620]
 position = Vector2(1760, 1200)
 gizmo_extents = 40.0

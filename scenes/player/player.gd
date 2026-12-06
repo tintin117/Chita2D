@@ -202,6 +202,9 @@ var stagger: int:   ## Stagger stacks (see STAGGER_MAX). The owner adds them on 
 	get: return mods.stacks("stagger")
 	set(v): _set_stagger(v)
 var _launched := false   ## owner only: flying from a Launch; the shore does not stop it
+var _shown_left := 0.0   ## every peer: an attack or a hit keeps a hero in reeds visible this long (Terrain.REVEAL)
+var _terrain_tick := 0.0 ## owner only: the next spring heal / fire burn is due when this runs out
+var _geysers := {}       ## owner only: geyser index -> eruptions already seen (Terrain.eruptions)
 var _launch_fx := 0.0    ## every peer: seconds of launch streaks left (see _net_launch)
 var _launch_dir := Vector2.RIGHT
 var _recoil := Vector2.ZERO   ## sprite kicked back along the last hit (see hit_fx); decays in _apply_look
@@ -916,6 +919,7 @@ func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
 	if down:
 		return
+	_tick_terrain(delta)
 	if ai:
 		ai.think(delta)
 	var move := ai.move if ai else Input.get_vector(_p + "left", _p + "right", _p + "up", _p + "down")
@@ -1113,8 +1117,46 @@ func _apply_look() -> void:
 		var me := _local_viewer(get_tree())
 		if me and me.sees_hidden(self):
 			modulate.a = maxf(modulate.a, 0.6)   # Darkvision: the Pactknight sees through it
+	if in_reeds() and is_inside_tree():   # in the reeds: gone from far foes' screens, faded on your own
+		if is_local(self):
+			_sprite.self_modulate.a *= 0.55
+		else:
+			var viewer := _local_viewer(get_tree())
+			if viewer and hidden_from(viewer):
+				modulate.a = 0.0
 	if MatchEvent.is_on(MatchEvent.FOG) and not is_local(self) and is_inside_tree():
 		modulate.a = minf(modulate.a, FogOverlay.target_visibility(_local_viewer(get_tree()), self))
+
+func in_reeds() -> bool:
+	return not Terrain.at(global_position + Vector2(0, 14), "reeds").is_empty()
+
+## Owner only, each frame on the ground: what the terrain under the feet does (see Terrain). Quicksand slows, a spring
+## heals, fire burns, and a geyser that blows under you launches you off it.
+func _tick_terrain(delta: float) -> void:
+	if Terrain.features.is_empty():
+		return
+	var feet := global_position + Vector2(0, 14)
+	if not Terrain.at(feet, "sand").is_empty() and _dash_time <= 0.0:
+		apply_slow(Terrain.SAND_SLOW, SLOW_SHOWN + 0.05)   # refreshed every frame, so the slow badge shows while you wade
+	_terrain_tick -= delta
+	if _terrain_tick <= 0.0:
+		_terrain_tick = Terrain.FIRE_TICK
+		if not Terrain.at(feet, "fire").is_empty():
+			add_burn(1, null)
+		if not Terrain.at(feet, "spring").is_empty() and hp < max_hp:
+			heal(roundi(Terrain.SPRING_HEAL * Terrain.FIRE_TICK))
+			if online and is_inside_tree():
+				_net_hp.rpc(hp)
+	for i in Terrain.features.size():
+		var f: Dictionary = Terrain.features[i]
+		if f.kind != "geyser":
+			continue
+		var n := Terrain.eruptions(f)
+		if _geysers.get(i, n) != n and Terrain.inside(f, feet):
+			var out: Vector2 = feet - f.pos
+			knock += (out.normalized() if out.length() > 4.0 else aim_dir) * Terrain.GEYSER_KNOCK
+			_punch = 1.0
+		_geysers[i] = n
 
 ## Drowned: the owner announces the death, crediting the last player who hit us recently.
 func _fall() -> void:
@@ -1712,6 +1754,7 @@ func _tick_burn(delta: float) -> void:
 func _tick_status(delta: float) -> void:
 	mods.tick(delta)
 	_stalk_cd = maxf(_stalk_cd - delta, 0.0)
+	_shown_left = maxf(_shown_left - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
 	_lives_cd = maxf(_lives_cd - delta, 0.0)
 	_wave_cd = maxf(_wave_cd - delta, 0.0)
@@ -1768,6 +1811,8 @@ func hidden_from(viewer: Node2D) -> bool:
 	if viewer is Player and viewer != self and viewer.sees_hidden(self):
 		return false   # Darkvision
 	if veiled():
+		return true
+	if viewer != null and in_reeds() and _shown_left <= 0.0 and viewer.global_position.distance_to(global_position) > Terrain.REEDS_SEEN:
 		return true
 	return stalking() and viewer != null and viewer.global_position.distance_to(global_position) > STALK_SEEN
 
@@ -1999,6 +2044,7 @@ func _try_cast() -> void:
 ## Damage still only lands on the victim's own peer (see take_damage).
 @rpc("authority", "call_local", "reliable")
 func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path := NodePath(), cast_power := 1.0) -> void:
+	_shown_left = Terrain.REVEAL   # swinging out of the reeds gives you away
 	var weapon: FsWeapon = null
 	if slot >= WEAPON_CAST:   # the Friendslop weapon held in slot - WEAPON_CAST
 		slot -= WEAPON_CAST
@@ -2178,6 +2224,8 @@ func _run_anim(move: Vector2) -> String:
 func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
 	if down:
 		return false
+	if not silent:
+		_shown_left = Terrain.REVEAL
 	if attacker is Player and attacker != self and (pvp_off or truce or (team >= 0 and attacker.team == team and not friendly_fire)):
 		return false
 	var purify_impact := cause == PURIFY_IMPACT

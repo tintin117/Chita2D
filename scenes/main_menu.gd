@@ -122,7 +122,7 @@ func _add_footer() -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new()
 	bar.add_child(row)
-	var hints := ArenaUi.label("Arrows: select      Enter: confirm      Esc: back", 16, ArenaUi.MUTED)
+	var hints := ArenaUi.key_hints([["arrows", "select"], ["Enter", "confirm"], ["Esc", "back"]])
 	hints.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(hints)
 	_showing = ArenaUi.label("", 16, ArenaUi.SUN)

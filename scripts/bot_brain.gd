@@ -601,17 +601,22 @@ func _begin_state(next: State) -> void:
 func state_name() -> String:
 	return "%s · %s" % [STATE_NAMES[state], MOOD_NAMES[mood]]
 
-## The nearest heal drop, or INF.
+## The nearest heal (a heal drop or a healing spring the bot can walk to), or INF.
 func _heal_pickup(me: Vector2) -> Vector2:
 	var best := Vector2.INF
 	var best_distance := INF
+	var spots: Array[Vector2] = []
 	for pk: PvpPickup in _arena._pickups.values():
-		if pk.kind != "heal" or pk.is_queued_for_deletion():
-			continue
-		var distance := _route_dist(me, pk.global_position)
+		if pk.kind == "heal" and not pk.is_queued_for_deletion():
+			spots.append(pk.global_position)
+	for f: Dictionary in Terrain.features:
+		if f.kind == "spring":
+			spots.append(f.pos - Vector2(0, 14))   # stand with the feet in it
+	for at in spots:
+		var distance := _route_dist(me, at)
 		if distance < best_distance:
 			best_distance = distance
-			best = pk.global_position
+			best = at
 	return best
 
 func _holding_crown() -> bool:

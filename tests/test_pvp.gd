@@ -237,13 +237,6 @@ func test_every_pickup_kind_is_complete() -> void:
 		assert_true(PvpPickup.mystery_outcome(r) in PvpPickup.OUTCOMES)
 	assert_false("mystery" in PvpPickup.OUTCOMES, "a mystery box never yields another mystery box")
 
-func test_kill_lines_are_deterministic() -> void:
-	assert_eq(PvpMatch.kill_line("hit", "Ann", "Bo", 0), PvpMatch.kill_line("hit", "Ann", "Bo", 0))
-	assert_true("Ann" in PvpMatch.kill_line("hit", "Ann", "Bo", 3) and "Bo" in PvpMatch.kill_line("hit", "Ann", "Bo", 3))
-	assert_true("Bo" in PvpMatch.kill_line("fall", "", "Bo", 1))
-	assert_true("Ann" in PvpMatch.kill_line("fall", "Ann", "Bo", 1), "a push is credited in the line")
-	assert_true("Bo" in PvpMatch.kill_line("bomb", "", "Bo", 2))
-
 func test_crown_needs_a_strict_lead_and_three_kills() -> void:
 	assert_eq(PvpMatch.crown_holder({1: 2, 2: 0}), 0, "two kills is not enough")
 	assert_eq(PvpMatch.crown_holder({1: 3, 2: 1}), 1)
@@ -639,12 +632,6 @@ func test_match_event_roll_is_weighted_and_complete() -> void:
 	for id: String in MatchEvent.EVENTS:
 		for t in PvpPickup.TIER_COLORS:
 			assert_true(not MatchEvent.color(id).is_equal_approx(t), id + ": an event colour is never a tier colour")
-
-func test_event_kill_lines() -> void:
-	assert_true("Bo" in PvpMatch.kill_line("meteor", "", "Bo", 0))
-	var line := PvpMatch.kill_line("reflect", "Ann", "Bo", 0)
-	assert_true("Ann" in line and "Bo" in line, "a reflect kill names both: " + line)
-	assert_true("Bo" in PvpMatch.kill_line("reflect", "", "Bo", 1), "a reflect kill with no wearer still reads")
 
 func test_rares_fall_on_the_centre_circle() -> void:
 	var m := _arena()

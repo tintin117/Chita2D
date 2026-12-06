@@ -6,10 +6,12 @@
 [ext_resource type="Script" path="res://scenes/levels/arena_shore.gd" id="5_map_shore"]
 [ext_resource type="Script" path="res://scenes/levels/crown_inlay.gd" id="6_map_inlay"]
 [ext_resource type="PackedScene" path="res://scenes/levels/iso_prop.tscn" id="4_map_prop"]
+[ext_resource type="Script" path="res://scripts/world/terrain_feature.gd" id="tf_feature"]
 
 [node name="TheWheel" type="Node2D" unique_id=2046114273]
 y_sort_enabled = true
 script = ExtResource("1_aq6wn")
+skin = "desert"
 crown_hold_radius = 160.0
 
 [node name="Water" type="TileMapLayer" parent="." unique_id=1975591111]
@@ -451,6 +453,47 @@ scale = Vector2(1.04, 1.04)
 tile = 41
 self_modulate = Color(0.83, 0.89, 0.80, 1)
 
+
+[node name="Features" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Geyser1" type="Node2D" parent="Features"]
+position = Vector2(1405, 994)
+script = ExtResource("tf_feature")
+kind = "geyser"
+radius = 62
+
+[node name="Geyser2" type="Node2D" parent="Features"]
+position = Vector2(2115, 994)
+script = ExtResource("tf_feature")
+kind = "geyser"
+radius = 62
+phase = 4
+
+[node name="Geyser3" type="Node2D" parent="Features"]
+position = Vector2(1405, 1406)
+script = ExtResource("tf_feature")
+kind = "geyser"
+radius = 62
+phase = 4
+
+[node name="Geyser4" type="Node2D" parent="Features"]
+position = Vector2(2115, 1406)
+script = ExtResource("tf_feature")
+kind = "geyser"
+radius = 62
+
+[node name="Fire1" type="Node2D" parent="Features"]
+position = Vector2(1760, 655)
+script = ExtResource("tf_feature")
+kind = "fire"
+radius = 40
+
+[node name="Fire2" type="Node2D" parent="Features"]
+position = Vector2(1760, 1745)
+script = ExtResource("tf_feature")
+kind = "fire"
+radius = 40
 [node name="Center" type="Marker2D" parent="." unique_id=1365184730]
 position = Vector2(1760, 1200)
 gizmo_extents = 40.0
