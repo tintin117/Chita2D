@@ -9,3 +9,5 @@ license: use and modify in this game, never redistribute the raw files). Used by
 - props/: whole 256 x 256 canvases (the object stands on (128, 208)), named for what they are.
 - anim/fire, anim/torch, anim/windmill, ripple1, ripple2: frame folders (0001.png, 0003.png, ...).
 - npc/: the pack's NPC1-3 Idle / Idle2 / Walk sheets (8 rows of facings x 15 frames of 128 px).
+- props_atlas.png: every props/ canvas packed 10 to a row for desert_tileset.tres (source 2); props_atlas.txt lists
+  which prop is in which cell. Rebuilt by tools/art/desert_tileset.py.

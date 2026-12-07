@@ -20,6 +20,8 @@ const LIST := [
 		"blurb": "Clash at the market bend or flank through the orchard and back lane."},
 	{"name": "Forest Shrine", "scene": "res://scenes/levels/forest_shrine.tscn",
 		"blurb": "Fight across ruined stone terraces or circle through the pines."},
+	{"name": "Oasis Camp", "scene": "res://scenes/levels/oasis_camp.tscn",
+		"blurb": "Hold the camp plaza, cross the pond on the boardwalk, or heal at the springs."},
 ]
 
 static func info(index: int) -> Dictionary:

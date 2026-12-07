@@ -5,8 +5,6 @@ class_name DesertSkin extends RefCounted
 ## per arena: THEMES). Looks only: the painted Ground / Water layers stay underneath and keep deciding where you can
 ## stand, and every solid cover keeps its spot and its collision, just wearing the theme's art.
 
-const GROUND := preload("res://assets/desert/ground.png")
-const OVERLAY := preload("res://assets/desert/overlay.png")
 const CELL := 128            ## atlas cell; the tile's top-face centre sits 16 px below the cell centre
 const SEA_DROP := 10.0       ## world px the water sits below the sand, so the banks show their edge
 const SEA_TINT := Color(0.55, 1.35, 0.95)   ## the pack's water is a flat slate blue; pull it toward an oasis teal
@@ -106,26 +104,10 @@ const THEMES := {
 const FAR_SCATTER := ["cactus1", "cactus2", "cactus3", "deadtree", "roots2", "roots3", "rockspire1", "rockspire2", "boulder2",
 	"bones", "drygrass2", "drygrass6", "bush3"]
 
-static var _set: TileSet
-
-## Desert tiles at the painted 64 x 32 world size: 128 x 64 cells drawn at half scale. Source 0 = ground, 1 = overlay.
+## Desert tiles at the painted 64 x 32 world size: 128 x 64 cells drawn at half scale. Source 0 = ground, 1 = overlay,
+## 2 = props. The same TileSet artists paint with (built by tools/art/desert_tileset.py).
 static func tile_set() -> TileSet:
-	if _set:
-		return _set
-	_set = TileSet.new()
-	_set.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
-	_set.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN   # as iso_tileset.tres, so cell coordinates carry over
-	_set.tile_size = Vector2i(128, 64)
-	for tex: Texture2D in [GROUND, OVERLAY]:
-		var src := TileSetAtlasSource.new()
-		src.texture = tex
-		src.texture_region_size = Vector2i(CELL, CELL)
-		_set.add_source(src)
-		for row in tex.get_height() / CELL:
-			for col in tex.get_width() / CELL:
-				src.create_tile(Vector2i(col, row))
-				src.get_tile_data(Vector2i(col, row), 0).texture_origin = Vector2i(0, 16)
-	return _set
+	return preload("res://scenes/levels/desert_tileset.tres")
 
 ## Same cell, same pick on every peer and every load.
 static func _hash(c: Vector2i, salt := 0) -> int:

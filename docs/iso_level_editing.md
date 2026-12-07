@@ -13,6 +13,25 @@ Main menu > Practice vs Bots > Arena.
 | Colosseum | `colosseum.tscn` |
 | Brookside Village | `market_square.tscn` |
 | Forest Shrine | `forest_shrine.tscn` |
+| Oasis Camp | `oasis_camp.tscn` |
+
+Oasis Camp is painted directly with the HD desert art in `desert_tileset.tres`; it does not use the `desert` skin.
+Its layers are drawn at scale 0.5, so each 128 x 64 desert tile fills one 64 x 32 cell on the arena grid. Source 0 is
+the ground (sand, textured, dark sand, paving, water, planks; four turns of each), source 1 the overlays (dirt, dry and
+green grass with their edge and corner pieces, flowers, foam) and source 2 the props. `Ground` and `Props` keep the
+rules below; `Water`, `Foam`, `Trails`, `Decor` and `Grass` are looks only. Tents, wagons, towers and boats are
+`iso_prop.tscn` instances under `FreeProps`, with the art from `assets/desert/props`. To find a prop's tile, look it up
+in `assets/desert/props_atlas.txt`. After adding a PNG to `assets/desert/props`, run `python tools/art/desert_tileset.py`
+from the project root. `tools/art/desert_contact_sheet.py` makes labelled sheets of the whole purchased pack, for
+choosing what to cut next.
+
+The look comes from three materials. Plant tiles and the loose grass sprites use `plant_sway.tres`, so they move in the
+wind. `Water` uses `desert_water.gdshader` with `scripts/world/desert_water.gd`: deep blue water with drifting ripples,
+and lighter shallows along every edge of `Ground`, which the script works out when the level starts. The editor shows
+the ripples but not the shallows. The `Grade` CanvasLayer (layer 1, above the world and below the HUD) runs
+`desert_grade.gdshader`, which adds the warm colour grade, vignette, slight blur and colour fringing in the corners, and
+grain. Tune any of them in the material's Shader Parameters. In the 2D editor the grade shows as a screen-sized
+rectangle at the map's top-left; that is normal for a CanvasLayer.
 
 Brookside’s main fight is at the market bend. A service lane skirts the back of the shops and the orchard path wraps around the south. Keep the sprite foot and cover center on the same point when placing village props. The `GroundShadow` child follows its prop. Size the shadow to the wall, trunk or legs at ground level.
 
