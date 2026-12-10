@@ -2,6 +2,9 @@ class_name Player extends CharacterBody2D
 ## A hero: move, aim, dash (charges, passes through rocks), and two skills: basic (LMB) and one signature skill (RMB). Input actions are prefixed p1_ / p2_.
 
 signal hp_changed(hp: int, max_hp: int)
+signal refused(slot: int)   ## a press that cannot go out: a skill slot, or -1 for the dash (the kit bar shakes)
+signal ult_cast(title: String, blurb: String)   ## the local player let the ultimate go (the combat HUD slams its name)
+signal healed(amount: int)   ## health actually gained (the combat HUD's green flash)
 signal downed
 signal stats_changed   ## level, skill rank or gear changed and stats were recomputed
 signal bomb_touch(other: Player)   ## the hot-potato carrier (owner's peer only) touched `other`; the match decides the pass
@@ -74,6 +77,7 @@ var display_name := ""
 var respawn_point := Callable()   ## online: returns a Vector2; set by the match
 var water_check := Callable()     ## online: (Vector2) -> bool, true over deadly water; set by the match
 var ground_check := Callable()    ## (Vector2) -> bool, true where there is no standing ground (water or past a wall); dashes stop short of it. Falls back to water_check
+var dealt := 0                  ## damage this player has landed in the match (the owner's peer counts it; the results screen shows it)
 var last_hit_peer := 0            ## peer of the last player to hurt this one (credited if they then fall in the water)
 var last_hit_msec := 0
 var rng := RandomNumberGenerator.new()   ## reseeded from every cast so all peers roll the same AoE layout
@@ -895,21 +899,23 @@ func note(text: String, color: Color, font_size := 18) -> void:
 func float_text(text: String, color: Color, font_size := 18) -> void:
 	if not is_inside_tree():
 		return
-	var l := world_text(text, font_size, 5)
+	var l := world_text(text, font_size, 5, preload("res://scripts/ui/chita_theme.gd").DISPLAY)   # numbers in the world: Pixelify with an ink edge
 	l.modulate = color
+	l.scale = Vector2(1.6, 1.6)
 	l.z_index = 100
 	l.position = Vector2(randf_range(-22.0, 22.0), -90 + font_size)   # jitter so stacked hit numbers stay readable
 	add_child(l)
 	var t := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_parallel()   # ticked like the body, so it interpolates with it
 	t.tween_property(l, "position:y", -140.0 + font_size, 1.2)
+	t.tween_property(l, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.7)
 	t.chain().tween_callback(l.queue_free)
 
 ## Outlined text centred on its origin's x, baseline at its y. A Node2D and not a Label: Controls are not physics-
 ## interpolated, so a Label riding on a running hero jitters against the smoothly drawn sprite.
-static func world_text(text: String, font_size: int, outline: int) -> Node2D:
+static func world_text(text: String, font_size: int, outline: int, face: Font = null) -> Node2D:
 	var n := Node2D.new()
-	var font := ThemeDB.fallback_font
+	var font: Font = face if face != null else ThemeDB.fallback_font
 	n.draw.connect(func() -> void:
 		n.draw_string_outline(font, Vector2(-80, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 160, font_size, outline, Color.BLACK)
 		n.draw_string(font, Vector2(-80, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 160, font_size))
@@ -927,7 +933,7 @@ func _physics_process(delta: float) -> void:
 	_tick_bomb(delta)
 	_tick_weapons()
 	if _tag:   # Fog: name tags off for everyone but yourself
-		_tag.visible = not MatchEvent.is_on(MatchEvent.FOG) or is_local(self)
+		_tag.visible = not OverheadHpBar.nameplates and (not MatchEvent.is_on(MatchEvent.FOG) or is_local(self))   # a match draws its own nameplate
 	if channeling > 0.0 or shield_hp > 0 or buffed("warcry") or MatchEvent.current != MatchEvent.NONE:
 		queue_redraw()   # the drop / event marks animate
 	if _puppet:
@@ -981,6 +987,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		if can_start_dash() and _dash_pressed():
 			_start_dash(move)
+		elif ai == null and not down and dash_charges <= 0 and _dash_pressed():
+			refused.emit(-1)
 		if _frozen_left > 0.0:
 			chase = Vector2.ZERO   # rooted: a held attack cannot walk you anywhere either
 		velocity = (move + chase) * speed * _speed_mult() * (ATTACK_MOVE if _cast_time > 0.0 else 1.0)  # a swing slows you a little instead of rooting you (move or chase is zero)
@@ -1736,6 +1744,7 @@ func hit_blocked(attacker: Node, reflected := false) -> String:
 ## Our hit landed on `amount`. Owner of the attacker only (see take_damage): banks the ult and heals for any lifesteal
 ## (Paladin Hammer, Guardian Angel).
 func on_hit_landed(amount: int) -> void:
+	dealt += maxi(amount, 0)
 	charge_ult(amount)
 	if hero == null or down or amount <= 0:
 		return
@@ -2035,9 +2044,13 @@ func _try_cast() -> void:
 		if ai == null and i < spells.size() and not _on_ui(i) and Input.is_action_just_pressed(_p + SLOTS[i]):
 			if i == ULT_SLOT and ult_ready() and not spells[i].can_cast(self, aim_pos):
 				note("Nobody in reach", Color(0.8, 0.8, 0.8), 16)   # the charge is kept
+			elif i == ULT_SLOT and not ult_ready():
+				refused.emit(i)
 			elif cooldowns[i] > 0.0:
 				_queued = i
 				_queued_time = BUFFER_TIME
+				if cooldowns[i] > BUFFER_TIME:
+					refused.emit(i)   # too long to wait for: this press is lost
 	for i in SLOTS.size():
 		var spell := spell_in(i)
 		if i == ULT_SLOT and (not ult_ready() or spell == null or not spell.can_cast(self, aim_pos)):
@@ -2078,6 +2091,9 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		_ult_lock = spell.ult_lock()   # nothing charges the next ult until this one is over (its own ticks never pay for it)
 		if is_local(self):
 			Sfx.play("ult", global_position, -2.0)
+			if hero != null:
+				var info := ArenaUi.skill_info(hero, 3)
+				ult_cast.emit(info[0], info[1])
 	if slot == 0 and stalking():
 		_ambush_left = AMBUSH_TIME   # the opener out of the fade is a backstab
 	if slot == 0 and weapon == null and wave_ready():   # Breaker Wave rides this swing (every peer runs this)
@@ -2454,8 +2470,11 @@ func _net_hp(value: int) -> void:
 		_hit_number(hp - value)
 		if Time.get_ticks_msec() - hit_sound_msec > 500:   # a bystander's peer: nothing predicted this hit, so the sound is due now
 			hit_sound(self, hp - value)
+	var gained := value - hp
 	hp = value
 	hp_changed.emit(hp, max_hp)
+	if gained > 0:
+		healed.emit(gained)
 
 static func has_custom_impact(kind: String) -> bool:
 	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS
@@ -2531,5 +2550,8 @@ func revive(hp_fraction := 0.5) -> void:
 func heal(amount: int) -> void:
 	if down:
 		return
+	var before := hp
 	hp = mini(hp + amount, max_hp)
 	hp_changed.emit(hp, max_hp)
+	if hp > before:
+		healed.emit(hp - before)

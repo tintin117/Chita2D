@@ -25,10 +25,13 @@ var _key_nav := false      ## keys or a gamepad moved the focus last (not the mo
 var _backdrop: MenuBackdrop
 var _footer: Control
 var _showing: Label
-var _settings: MatchOverlay
+var _settings: MenuSettings
 var _status: Label
 var _id_edit: LineEdit
 var _lobbies: Array = []
+var _home: MainHome
+var _screens: MenuScreens
+var _shade: TextureRect
 var _shown := ""           ## the screen drawn last: a change slides the column in, a value change does not
 
 signal _hints_changed
@@ -60,16 +63,20 @@ func _ready() -> void:
 	_menu_frame.add_child(_box)
 	add_child(_region)
 	_add_footer()
-	_settings = MatchOverlay.new()
-	_settings.configure("Settings", Callable())
+	_add_home()
+	_screens = MenuScreens.new()
+	_screens.changed.connect(_refresh)
+	_screens.back_requested.connect(_go_back)
+	_screens.go.connect(func(_to: String) -> void: _go(Screen.JOIN))
+	add_child(_screens)
+	_settings = MenuSettings.new()
 	add_child(_settings)
 	_settings.visibility_changed.connect(func() -> void:
-		_region.visible = not _settings.visible
-		_footer.visible = not _settings.visible)
-	Net.status.connect(func(t: String) -> void:
-		if _status:
-			_status.text = t
-			_status.visible = not t.is_empty())
+		_update_home()
+		_footer.visible = false
+		if not _settings.visible and _on_home():
+			_home.focus_first())
+	Net.status.connect(func(t: String) -> void: _screens.set_status(t))
 	var chat := ChatBox.new()   # lobby chat: shows once you are in a lobby
 	chat.left_margin = 580.0
 	chat.bottom_margin = 68.0   # the input clears the footer
@@ -77,8 +84,9 @@ func _ready() -> void:
 	Net.roster_changed.connect(_refresh)
 	Net.lobby_list.connect(func(l: Array) -> void:
 		_lobbies = l
+		_screens.lobbies = l
 		if _screen == Screen.JOIN and Net.roster.is_empty():
-			_refresh())
+			_screens.rebuild())
 	resized.connect(_layout_backdrop)
 	_refresh()
 
@@ -104,8 +112,26 @@ func _add_background() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
+	_shade = shade
 
 ## Bottom strip: how to drive the menu, and which arena is behind it.
+func _add_home() -> void:
+	_home = MainHome.new()
+	_home.online_note = "" if Net.available() else "Needs Steam running"
+	_home.mode_chosen.connect(_on_mode)
+	_home.settings_pressed.connect(func() -> void: Wipe.to(_settings.open))
+	_home.quit_pressed.connect(get_tree().quit)
+	add_child(_home)
+
+func _on_mode(id: String) -> void:
+	match id:
+		"online":
+			_go(Screen.ONLINE)
+		"bots":
+			_go(Screen.SOLO)
+		"gym":
+			Wipe.scene(Net.HERO_SCENE)
+
 func _add_footer() -> void:
 	var bar := PanelContainer.new()
 	var back := StyleBoxFlat.new()
@@ -132,7 +158,22 @@ func _add_footer() -> void:
 
 ## The arena sits in what the menu column leaves free. A wide column (the lobby) tucks it partly behind the panel
 ## instead of shrinking it until the edge of the water shows.
+func _on_home() -> bool:
+	return _screen == Screen.MAIN and Net.roster.is_empty()
+
+func _update_home() -> void:
+	var home := _on_home()
+	_home.visible = home and not _settings.visible
+	_region.visible = false
+	_screens.visible = not home and not _settings.visible
+	_shade.visible = false
+	_backdrop.visible = home and not _settings.visible
+	_backdrop.process_mode = Node.PROCESS_MODE_INHERIT if _backdrop.visible else Node.PROCESS_MODE_DISABLED   # a hidden level should not keep animating
+
 func _layout_backdrop() -> void:
+	if _on_home():
+		_backdrop.frame = Rect2(0, 0, size.x, size.y)
+		return
 	var wide := maxf(size.x - _region.offset_right - 56.0, 640.0)
 	_backdrop.frame = Rect2(size.x - 32.0 - wide, 56, wide, size.y - 130.0)
 
@@ -151,7 +192,7 @@ func _button(text: String, action: Callable, disabled := false) -> Button:
 
 func _go_back() -> void:
 	if not Net.roster.is_empty():
-		Net.leave()
+		Wipe.to(Net.leave)
 	elif _screen == Screen.JOIN:
 		_go(Screen.ONLINE)
 	else:
@@ -174,6 +215,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_go_back()
 
 func _go(screen: Screen) -> void:
+	Wipe.to(_go_now.bind(screen))   # the prototype's tidal wipe
+
+func _go_now(screen: Screen) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused:
 		focused.release_focus()
@@ -186,42 +230,28 @@ func _pick_arena(index: int) -> void:
 	Net.set_arena(index)   # emits roster_changed, which redraws this screen and the backdrop
 
 func _refresh() -> void:
-	var previous := ArenaUi.focusable(_box).find(get_viewport().gui_get_focus_owner())
-	for child in _box.get_children():
-		_box.remove_child(child)
-		child.queue_free()
-
-	var in_room := not Net.roster.is_empty()
-	var screen := "room" if in_room else str(_screen)
-	_status = _label(Net.last_status, 16, ArenaUi.MUTED)
-	# the corner flourishes need room under the last row, which the tall screens do not have
-	_menu_frame.corners = not in_room and _screen != Screen.SOLO
-	_region.offset_right = LOBBY_COLUMN if in_room else COLUMN
-	if in_room:
-		_room()
+	var kind := ""
+	if not Net.roster.is_empty():
+		kind = "room"
 	else:
 		match _screen:
-			Screen.MAIN:
-				_main()
 			Screen.ONLINE:
-				_online()
+				kind = "online"
 			Screen.JOIN:
-				_join()
+				kind = "join"
 			Screen.SOLO:
-				_solo()
-
-	_box.add_child(_status)
-	_status.visible = not _status.text.is_empty()
+				kind = "solo"
+	_screens.lobbies = _lobbies
+	_screens.status_text = Net.last_status
+	_screens.show_screen(kind)
 	_layout_backdrop()
-	_backdrop.show_arena(Net.arena)
-	_showing.text = "Arena: %s" % Arenas.info(Net.arena).name
-	if screen != _shown:
-		_shown = screen
-		previous = 0
-		_enter()
-	var controls := ArenaUi.focusable(_box)
-	if not controls.is_empty() and not _settings.visible:
-		ArenaUi.defer_focus(controls[clampi(previous, 0, controls.size() - 1)])
+	if _on_home():   # the live level is only visible on the home screen; building it elsewhere just makes arena changes lag
+		_backdrop.show_arena(Net.arena)
+	_update_home()
+	_footer.visible = false
+	_home.set_arena_name(Arenas.info(Net.arena).name)
+	if _on_home() and not _settings.visible:
+		_home.focus_first()
 
 ## A new screen eases in from the left.
 func _enter() -> void:
@@ -244,8 +274,8 @@ func _main() -> void:
 	_box.add_child(_item("Online Match", online_hint, func() -> void: _go(Screen.ONLINE)))
 	_box.add_child(_item("Practice vs Bots", "Any arena, any ruleset, on your own", func() -> void: _go(Screen.SOLO)))
 	_box.add_child(_item("Gym Arena", "Try every hero on training dummies",
-		func() -> void: get_tree().change_scene_to_file(Net.HERO_SCENE)))
-	_box.add_child(_item("Settings", "", _settings.open))
+		func() -> void: Wipe.scene(Net.HERO_SCENE)))
+	_box.add_child(_item("Settings", "", func() -> void: Wipe.to(_settings.open)))
 	_box.add_child(_item("Exit", "", get_tree().quit))
 
 func _gap(height: int) -> Control:

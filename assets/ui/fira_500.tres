@@ -1,0 +1,10 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+; Author: Trieu Lai
+; Fira Sans Condensed Medium (CSS weight 500), Pixelify Sans as the fallback for glyphs Fira lacks.
+
+[ext_resource type="FontFile" path="res://assets/ui/FiraSansCondensed-Medium.ttf" id="Fira"]
+[ext_resource type="FontFile" path="res://assets/ui/PixelifySans.ttf" id="Pixelify"]
+
+[resource]
+base_font = ExtResource("Fira")
+fallbacks = Array[Font]([ExtResource("Pixelify")])

@@ -37,6 +37,11 @@ var _banner_sub: Label   ## the small line under the banner (see _say)
 var _banner_tween: Tween
 var _board: MatchHud.Board
 var _feed: MatchHud.KillFeed
+var _radar: Radar
+var _overlay: Node   ## CombatOverlay (preloaded, so it needs no editor class scan)
+const ResultsScreen := preload("res://scenes/ui/results_screen.gd")
+var _results: Control
+var _dealt := {}   ## peer -> damage landed, reported at the end
 var _match_menu: MatchOverlay
 var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the kill leader; Crown mode: whoever picked it up)
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
@@ -51,6 +56,7 @@ var _stats := {}            ## peer -> {streak, best, falls, bombs, pickups, emo
 var _killed_by := {}        ## Vector2i(killer, victim) -> times
 var _drops_open := false    ## host: the death gate (drop_after_deaths) has opened, drops fall from now on
 var _event := MatchEvent.NONE   ## the match event (MatchEvent), rolled by the host at FIGHT and sent to every peer
+var _event_clock := 0.0    ## every peer, Meteor Shower: seconds to the next strike, for the HUD chip (the host's timer decides the real one)
 var _meteor_timer := 0.0    ## host, Meteor Shower: seconds to the next strike
 var _event_card: MatchHud.EventCard
 
@@ -213,9 +219,9 @@ func _ready() -> void:
 	if _raid:
 		_board.queue_free()   # kills are not the score here: the raid brings its own HUD and minimap
 	else:
-		var radar := Radar.new()
-		radar.arena = self
-		ui.add_child(radar)
+		_radar = Radar.new()
+		_radar.arena = self
+		ui.add_child(_radar)
 	var arrows := DropArrows.new()
 	arrows.player = me
 	ui.add_child(arrows)
@@ -260,6 +266,11 @@ func _ready() -> void:
 		ui.add_child(_raid.hud)
 	ui.add_child(_match_menu)
 	add_child(ui)
+	if not _raid:
+		_overlay = preload("res://scenes/ui/combat_overlay.gd").new()
+		_overlay.arena = self
+		add_child(_overlay)
+		OverheadHpBar.nameplates = true
 
 	_set_players_active(false)
 	Net.match_go.connect(_on_go, CONNECT_ONE_SHOT)
@@ -319,6 +330,10 @@ func _set_players_active(on: bool) -> void:
 		p.set_physics_process(on)
 
 func _on_go() -> void:
+	_banner.text = ""   # the 'Waiting for players...' line; the callouts take over from here
+	_banner_sub.text = ""
+	if _overlay != null and not _rounds:   # 3, 2, 1 first: nobody can move until FIGHT! lands
+		await _overlay.count_to_fight("First to %d kills" % _kill_limit if _kill_limit > 0 and not _cm else "")
 	_running = true
 	_set_players_active(true)
 	Sfx.play("fight")
@@ -329,10 +344,11 @@ func _on_go() -> void:
 		if multiplayer.is_server():
 			_rounds.start_next()
 	elif _cm:
-		_say("FIGHT!", 1.6)
+		if _overlay == null:
+			_say("FIGHT!", 1.6)
 		if multiplayer.is_server():
 			_crown_spawn_in = _cfg.crown_delay
-	else:
+	elif _overlay == null:
 		_say("FIGHT!", 1.6)
 	if multiplayer.is_server() and bool(_cfg.get("events", false)):
 		_net_event.rpc(MatchEvent.roll(randf()))   # the host's dice; the rule itself is fixed (docs §6.4)
@@ -343,9 +359,14 @@ func _net_event(id: String) -> void:
 	_event = id if MatchEvent.valid(id) else MatchEvent.NONE
 	MatchEvent.current = _event
 	_meteor_timer = MatchEvent.METEOR_EVERY
+	_event_clock = MatchEvent.METEOR_EVERY
 	if _event != MatchEvent.NONE:
 		_event_card.show_event(_event)
 		Sfx.play("ult", Vector2.INF, -2.0, 1.0)
+
+## Seconds to the next timed event (Meteor Shower), or -1 when the event has no timer.
+func event_in() -> int:
+	return ceili(maxf(_event_clock, 0.0)) if _event == MatchEvent.METEOR else -1
 
 func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	var vid := victim.peer_id
@@ -387,6 +408,9 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		ks.streak += 1
 		ks.best = maxi(ks.best, ks.streak)
 		Sfx.play("kill")
+		var left := _kill_limit - int(_kills[killer_peer])
+		if _overlay != null and _kill_limit > 0 and not _tdm and not _cm and (left == 1 or left == 2):
+			_overlay.warn(killer_name, left, killer_peer == Net.local_id())
 		if reign:
 			_say("REGICIDE!   %s ended %s's reign" % [killer_name, _name_of(vid)], 1.8)
 		var limit: int = _kill_limit
@@ -398,7 +422,11 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 			elif _kills[killer_peer] >= limit:
 				_end.rpc(killer_peer, -1)
 	var bounty := (int(_cfg.crown_bounty) if _cm else BOUNTY) if credited and vid == _crown else 0
-	_feed.add_kill(killer_name, _color_of(killer_peer) if credited else Color.WHITE, _name_of(vid), _color_of(vid), cause, bounty)
+	_feed.add_kill(killer_name, _color_of(killer_peer) if credited else Color.WHITE, _name_of(vid), _color_of(vid), cause, bounty, killer_peer == Net.local_id() or vid == Net.local_id())
+	if _radar != null and victim != null:
+		_radar.ping(victim.global_position, "combat")   # a fight just ended there
+	if _overlay != null and cause == "fall":
+		_overlay.callout("SPLASH!", "%s went for a swim" % _name_of(vid), "splash")
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
@@ -411,7 +439,8 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id: int in _players:
 		var p: Player = _players[id]
-		out.append({"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
+		out.append({"id": id, "slot": p.player_index, "hero_id": p.hero.id if p.hero else "", "damage": int(_dealt.get(id, -1)),
+			"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
 			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "unit": "HP" if _rounds else "pts",
 			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
@@ -478,6 +507,10 @@ func _on_player_left(id: int) -> void:
 		_end.rpc(_players.keys()[0] if not _players.is_empty() else 0, -1)
 
 func _process(delta: float) -> void:
+	if _event == MatchEvent.METEOR and _running:
+		_event_clock -= delta
+		if _event_clock <= 0.0:
+			_event_clock += MatchEvent.METEOR_EVERY
 	if _running and not _over:
 		_time_left = maxf(_time_left - delta, 0.0)
 		if _crown != 0 and _stats.has(_crown):
@@ -821,20 +854,70 @@ func _end(winner: int, win_team: int) -> void:
 	for id: int in _stats:
 		var p: Player = _players.get(id)
 		names[id] = "%s (%s)" % [_name_of(id), p.hero.display_name] if p and p.hero else _name_of(id)   # awards say who on what
-	var results := MatchHud.Results.new()
+	var results: Control = ResultsScreen.new()
 	results.board = scoreboard(winner, win_team)
-	results.title = "%s wins!" % who
+	var mine: bool = winner == Net.local_id() or (_tdm and win_team >= 0 and _players.has(Net.local_id()) and _players[Net.local_id()].team == win_team)
+	results.title = "Victory" if mine else "%s wins!" % who
 	if _tdm:
-		results.title = "%s team wins!" % Net.TEAM_NAMES[win_team] if win_team >= 0 else "Draw!"
+		results.title = ("Victory" if mine else "%s team wins!" % Net.TEAM_NAMES[win_team]) if win_team >= 0 else "Draw!"
+	results.sub = "%s on %s" % [str(_cfg.name), str(Arenas.info(Net.arena).name)]
+	results.arena_index = Net.arena
 	results.rows = awards(_stats, _kills, _deaths, _killed_by, names)
+	results.can_change_hero = Net.solo and bool(_cfg.hero_pick)
 	if Net.solo or multiplayer.is_server():
-		results.next_label = "Play again" if Net.solo else "Back to lobby"
+		results.next_label = "Rematch" if Net.solo else "Back to lobby"
 		results.proceed = _continue_from_results
+	_results = results
+	for pid: int in _players:   # every peer reports what its own players dealt; the Damage column fills in as they arrive
+		if _players[pid].owns():
+			_net_dealt.rpc(pid, _players[pid].dealt)
 	_banner.get_parent().add_child(results)
 	_banner.modulate.a = 0.0
 
+@rpc("any_peer", "call_local", "reliable")
+func _net_dealt(id: int, value: int) -> void:
+	_dealt[id] = value
+	if is_instance_valid(_results):
+		_results.set_damage(id, value)
+
+## Debug builds only: F9 Results (with made-up stats), F8 Draft shop (Draft Rounds only), F7 Loading screen.
+func _debug_key(key: Key) -> bool:
+	match key:
+		KEY_F9:
+			if _over:
+				return true
+			var ids: Array = _players.keys()
+			ids.sort()
+			for i in ids.size():
+				_kills[ids[i]] = [7, 6, 3, 2, 2, 1, 1, 0][i % 8]
+				_deaths[ids[i]] = [2, 4, 5, 7, 3, 6, 4, 8][i % 8]
+				_players[ids[i]].dealt = 1840 - i * 230
+			_stats[ids[0]].crown = 48.0
+			_stats[ids[0]].best = 4
+			_stats[ids[mini(1, ids.size() - 1)]].falls = 5
+			if ids.size() > 2:
+				_killed_by[Vector2i(ids[1], ids[2])] = 3
+			_end(Net.local_id() if _players.has(Net.local_id()) else ids[0], -1)
+			return true
+		KEY_F8:
+			if _rounds == null:
+				_say("F8: the shop needs Draft Rounds", 2.0)
+			elif _rounds.shop_ui.visible:
+				_rounds.shop_ui.close()
+			else:
+				_rounds.shop.gold = maxi(_rounds.shop.gold, 24)
+				_rounds.shop_ui.open("Debug shop", 14)
+			return true
+		KEY_F7:
+			Wipe.scene(Net.LOADING_SCENE)
+			return true
+	return false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if ChatBox.typing:
+		return
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and _debug_key(event.keycode):
+		get_viewport().set_input_as_handled()
 		return
 	var menu_pressed: bool = event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
 	if menu_pressed:
@@ -845,6 +928,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_match_menu.open()
 
 func _exit_tree() -> void:
+	OverheadHpBar.nameplates = false
 	MatchEvent.current = MatchEvent.NONE   # the event is this match's; the next scene starts clean
 
 func _continue_from_results() -> void:
@@ -857,6 +941,10 @@ func _continue_from_results() -> void:
 ## line under it, so a banner never reads as a sentence.
 func _say(text: String, seconds: float) -> void:
 	var parts := text.split("   ", false, 1)
+	if _overlay != null:   # every big notice is the small strip under the score plate, like a ring-out
+		var kind := "regicide" if text.begins_with("REGICIDE") else ("drop" if text.begins_with("EPIC") else "crown")
+		_overlay.callout(parts[0].strip_edges() if not parts.is_empty() else "", parts[1].strip_edges() if parts.size() > 1 else "", kind, maxf(seconds - 0.4, 0.8))
+		return
 	_banner.text = parts[0].strip_edges() if not parts.is_empty() else ""
 	_banner_sub.text = parts[1].strip_edges() if parts.size() > 1 else ""
 	_banner.modulate.a = 1.0
@@ -868,68 +956,224 @@ func _say(text: String, seconds: float) -> void:
 	_banner_tween.tween_property(_banner, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.5).set_delay(seconds)
 
-## Bottom-right radar of the whole plateau: cover, pickups, living enemies (red) and you (white ring).
+## Bottom-right radar of the whole plateau: a framed map with a faint grid, cover, water, pickups by rarity, the crown,
+## your camera view, you (pulsing white ring) and everyone else (blue ally / red foe, a crown over the leader).
 class Radar extends Control:
-	const WIDTH := 220.0
-	const MARGIN := 20.0
+	const CU := preload("res://scripts/ui/chita_ui.gd")
+	const T := preload("res://scripts/ui/chita_theme.gd")
+	const WIDTH := 200.0
+	const MARGIN := 16.0
+	const PAD := 10.0
+	const HEAD := 26.0
 	var arena: Node
-	var _scale := WIDTH / (WorldMap.ARENA_HALF.x * 2.0 * WorldMap.TILE)
+	const PING_LIFE := 3.5
+	const FIGHT_RANGE := 260.0   ## two foes this close (world px) are in a fight
+	var _map := Rect2()
+	var _scale := 1.0
+	var _pings: Array[Dictionary] = []   ## {pos, kind, age}: popups that fade (combat, heal, item)
+	var _seen := {}                      ## pickup instance id -> true, so only new drops ping
+	var _primed := false
 
 	func _ready() -> void:
-		size = Vector2(WIDTH, WorldMap.ARENA_HALF.y * 2.0 * WorldMap.TILE * _scale)
+		var inner := WIDTH - PAD * 2.0
+		_map = Rect2(PAD, HEAD, inner, inner * WorldMap.ARENA_HALF.y / WorldMap.ARENA_HALF.x)
+		_scale = inner / (WorldMap.ARENA_HALF.x * 2.0 * WorldMap.TILE)
+		size = Vector2(WIDTH, HEAD + _map.size.y + PAD)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	func _process(_delta: float) -> void:
-		position = get_viewport_rect().size - size - Vector2(MARGIN, MARGIN)
+		position = (get_viewport_rect().size - size - Vector2(MARGIN, MARGIN)).round()
 		visible = not (arena._rounds and arena._rounds.in_yards())   # Draft creep yards are off the arena
+		for p in _pings:
+			p.age += _delta
+		_pings = _pings.filter(func(p: Dictionary) -> bool: return p.age < PING_LIFE)
+		var live := {}
+		for pk: PvpPickup in arena._pickups.values():
+			var key := pk.get_instance_id()
+			live[key] = true
+			if _primed and not _seen.has(key):
+				ping(pk.position, "heal" if pk.kind == "heal" else "item")
+		_seen = live
+		_primed = true
 		queue_redraw()
 
+	## A popup on the map: kind "combat" (crossed swords), "heal" (green cross) or "item" (gold star).
+	func ping(world: Vector2, kind: String) -> void:
+		_pings.append({"pos": world, "kind": kind, "age": 0.0})
+
 	func _to_radar(world: Vector2) -> Vector2:
-		return size / 2.0 + (world - arena._map.spawn_point) * _scale
+		var spawn: Vector2 = arena._map.spawn_point
+		var p: Vector2 = _map.get_center() + (world - spawn) * _scale
+		return Vector2(clampf(p.x, _map.position.x + 3.0, _map.end.x - 3.0), clampf(p.y, _map.position.y + 3.0, _map.end.y - 3.0))
 
 	func _draw() -> void:
-		ArenaUi.panel(self, Rect2(Vector2.ZERO, size))
-		draw_set_transform(size * 0.05, 0.0, Vector2.ONE * 0.9)   # the map sits inside the frame
+		CU.draw_plate(self, Rect2(Vector2.ZERO, size), 1.0)
+		var me_id := Net.local_id()
+		var mine: Player = arena._players.get(me_id)
+		var ev: String = MatchEvent.current
+		MatchHud.outlined(self, T.DISPLAY, Vector2(PAD + 2.0, 19.0), "ARENA", 13, T.MUTED)
+		var tag := MatchEvent.title(ev) if ev != MatchEvent.NONE else "%d players" % arena._players.size()
+		MatchHud.outlined(self, T.TEXT_600, Vector2(size.x - PAD - 2.0 - 120.0, 18.0), tag, 12, MatchEvent.color(ev) if ev != MatchEvent.NONE else T.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 120.0)
+		draw_rect(_map, T.DEEP)
+		for i in range(1, 4):   # the faint grid
+			var gx := _map.position.x + _map.size.x * i / 4.0
+			var gy := _map.position.y + _map.size.y * i / 4.0
+			draw_line(Vector2(gx, _map.position.y), Vector2(gx, _map.end.y), Color(1, 1, 1, 0.05), 1.0)
+			draw_line(Vector2(_map.position.x, gy), Vector2(_map.end.x, gy), Color(1, 1, 1, 0.05), 1.0)
 		if MatchEvent.is_on(MatchEvent.FOG):   # Fog: the radar stays (vanishing looks like a bug) but shows nothing
 			var fog := MatchEvent.color(MatchEvent.FOG)
-			draw_rect(Rect2(Vector2.ZERO, size), Color(fog, 0.12))
-			draw_string(ArenaUi.DISPLAY, Vector2(0, size.y / 2.0 + 8.0), "FOG", HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color(fog, 0.8))
+			draw_rect(_map, Color(fog, 0.14))
+			MatchHud.outlined(self, T.DISPLAY, Vector2(_map.position.x, _map.get_center().y + 8.0), "FOG", 24, Color(fog, 0.85), HORIZONTAL_ALIGNMENT_CENTER, _map.size.x)
+			draw_rect(_map, T.INK, false, 3.0)
 			return
-		var cell := maxf(WorldMap.TILE * _scale, 1.0)
+		var cell := maxf(WorldMap.TILE * _scale, 2.0)
 		for w: Vector2 in arena._map.water_spots:   # Colosseum: the deadly water
-			draw_rect(Rect2(_to_radar(w) - Vector2(cell, cell) / 2.0, Vector2(cell, cell)), Color(0.15, 0.45, 0.65, 0.9))
+			var wp := _to_radar(w)
+			draw_rect(Rect2(wp - Vector2(cell, cell) / 2.0, Vector2(cell, cell)), Color(T.ALLY, 0.55))
 		for seg in arena._map.rails:
-			draw_line(_to_radar(seg[0]), _to_radar(seg[1]), Color(0.7, 0.68, 0.62), 1.5)
+			draw_line(_to_radar(seg[0]), _to_radar(seg[1]), Color(T.MUTED, 0.7), 1.5)
 		for c: Vector2 in arena._map.cover:
-			draw_circle(_to_radar(c), 2.5, Color(0.55, 0.55, 0.5))
+			var cp := _to_radar(c)
+			draw_rect(Rect2(cp - Vector2(1.5, 1.5), Vector2(3, 3)), Color("#6f8a78"))
+		if mine != null:   # what your camera sees
+			var half := get_viewport_rect().size / 0.8 * _scale / 2.0
+			var c := _to_radar(mine.global_position)
+			draw_rect(Rect2(c - half, half * 2.0).intersection(_map), Color(T.CREAM, 0.4), false, 1.0)
 		for pk: PvpPickup in arena._pickups.values():
 			var p := _to_radar(pk.position)
 			var col: Color = PvpPickup.COLORS[pk.kind]
 			var tier := PvpPickup.tier_of(pk.kind)
-			var r := 5.0 + tier * 2.5   # bigger = rarer; epics also get a gold ring
+			if pk.kind == "heal":   # a healing place reads as a plus
+				_plus(p, 4.5, col)
+				continue
+			var r := 3.5 + tier * 1.5   # bigger = rarer; epics also get a gold ring
 			var pts := PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)])
 			draw_colored_polygon(pts, col)
-			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.BLACK, 1.5)
-			if tier >= PvpPickup.Tier.RARE:
-				draw_arc(p, r + 3.0, 0.0, TAU, 20, PvpPickup.TIER_COLORS[tier], 1.5)
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), T.INK, 1.0)
 			if tier == PvpPickup.Tier.EPIC:
-				draw_arc(p, r + 6.0, 0.0, TAU, 24, PvpPickup.TIER_COLORS[tier], 1.5)
+				draw_arc(p, r + 2.5, 0.0, TAU, 20, PvpPickup.TIER_COLORS[tier], 1.0)
 		if arena._crown_obj != null:   # Crown mode: the crown on the ground is the objective, so it is the loudest mark
-			var cp := _to_radar(arena._crown_obj.position)
-			draw_circle(cp, 5.0, CrownPickup.GOLD)
-			draw_arc(cp, 8.0 + 2.0 * sin(Time.get_ticks_msec() * 0.006), 0.0, TAU, 24, CrownPickup.GOLD, 2.0)
-		var me_id := Net.local_id()
+			var kp := _to_radar(arena._crown_obj.position)
+			draw_texture_rect(ArenaUi.CROWN, Rect2(kp - Vector2(7, 7), Vector2(14, 14)), false)
+			draw_arc(kp, 8.0 + 2.0 * sin(Time.get_ticks_msec() * 0.006), 0.0, TAU, 24, CrownPickup.GOLD, 1.5)
+		_draw_fights(mine)
 		for id: int in arena._players:
 			var pl: Player = arena._players[id]
-			if pl.down or (id != me_id and pl.hidden_from(arena._players.get(me_id))):
+			if id == me_id or pl.down or pl.hidden_from(mine):
 				continue   # a Smoke Screen / Stalk fade hides him from the radar too
 			var p := _to_radar(pl.global_position)
-			if id == me_id:
-				draw_arc(p, 5.0, 0.0, TAU, 20, Color.BLACK, 3.5)
-				draw_arc(p, 5.0, 0.0, TAU, 20, Color.WHITE, 1.8)
-			else:
-				var mine: Player = arena._players.get(me_id)
-				var ally: bool = mine != null and mine.team >= 0 and pl.team == mine.team
-				draw_circle(p, 3.5, Color(0.35, 0.8, 1.0) if ally else Color(1.0, 0.25, 0.2))
+			var ally: bool = mine != null and mine.team >= 0 and pl.team == mine.team
+			draw_circle(p, 4.5, T.INK)
+			draw_circle(p, 3.0, T.ALLY if ally else T.HP)
 			if id == arena._crown:
-				draw_arc(p, 8.0, 0.0, TAU, 24, Color(1.0, 0.85, 0.3), 2.5)
+				draw_texture_rect(ArenaUi.CROWN, Rect2(p + Vector2(-5, -13), Vector2(10, 10)), false)
+		if mine != null and not mine.down:   # you, last so nobody hides you
+			var p := _to_radar(mine.global_position)
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+			draw_arc(p, 6.5 + pulse * 2.0, 0.0, TAU, 24, Color(1, 1, 1, 0.5 * (1.0 - pulse)), 1.5)
+			draw_circle(p, 5.0, T.INK)
+			draw_circle(p, 3.5, T.CREAM)
+			if mine.player_index >= 0 and arena._crown == me_id:
+				draw_texture_rect(ArenaUi.CROWN, Rect2(p + Vector2(-5, -14), Vector2(10, 10)), false)
+		for pg in _pings:
+			_draw_ping(pg)
+		draw_rect(_map, T.INK, false, 3.0)   # the inset frame over the edge markers
+		for corner in [_map.position, Vector2(_map.end.x, _map.position.y), Vector2(_map.position.x, _map.end.y), _map.end]:   # gold corner pegs
+			draw_rect(Rect2(corner - Vector2(2, 2), Vector2(4, 4)), T.GOLD)
+
+	func _plus(c: Vector2, r: float, col: Color) -> void:
+		draw_rect(Rect2(c - Vector2(r + 1.0, r / 2.0 + 1.0), Vector2(r * 2.0 + 2.0, r + 2.0)), T.INK)
+		draw_rect(Rect2(c - Vector2(r / 2.0 + 1.0, r + 1.0), Vector2(r + 2.0, r * 2.0 + 2.0)), T.INK)
+		draw_rect(Rect2(c - Vector2(r, r / 2.0), Vector2(r * 2.0, r)), col)
+		draw_rect(Rect2(c - Vector2(r / 2.0, r), Vector2(r, r * 2.0)), col)
+
+	func _swords(c: Vector2, r: float, col: Color) -> void:
+		for sgn in [-1.0, 1.0]:
+			draw_line(c + Vector2(-r, -r * sgn), c + Vector2(r, r * sgn), T.INK, 4.0)
+		for sgn in [-1.0, 1.0]:
+			draw_line(c + Vector2(-r, -r * sgn), c + Vector2(r, r * sgn), col, 2.0)
+
+	func _star(c: Vector2, r: float, col: Color) -> void:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var a := -PI / 2.0 + i * TAU / 8.0
+			pts.append(c + Vector2.from_angle(a) * (r if i % 2 == 0 else r * 0.45))
+		draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		draw_polyline(pts, T.INK, 1.0)
+
+	## Foes close to each other are mid-fight: crossed swords at the midpoint, pulsing.
+	func _draw_fights(mine: Player) -> void:
+		var ids: Array = arena._players.keys()
+		for i in ids.size():
+			var a: Player = arena._players[ids[i]]
+			if a.down:
+				continue
+			for j in range(i + 1, ids.size()):
+				var b: Player = arena._players[ids[j]]
+				if b.down or (a.team >= 0 and a.team == b.team) or a.hidden_from(mine) or b.hidden_from(mine):
+					continue
+				if a.global_position.distance_to(b.global_position) < FIGHT_RANGE:
+					var c := _to_radar((a.global_position + b.global_position) / 2.0)
+					var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+					draw_arc(c, 7.0 + pulse * 3.0, 0.0, TAU, 20, Color(T.HP, 0.6 * (1.0 - pulse)), 1.5)
+					_badge(c, "combat", 0.8, 1.0, Time.get_ticks_msec() / 1000.0)
+
+	## A popup: a map pin that pops in with a bounce, a burst of sparks, two rings and then fades.
+	func _draw_ping(pg: Dictionary) -> void:
+		var age: float = pg.age
+		var kind: String = pg.kind
+		var k := age / PING_LIFE
+		var c := _to_radar(pg.pos)
+		var col := _kind_color(kind)
+		var a := clampf((1.0 - k) / 0.2, 0.0, 1.0)
+		for i in 2:   # two rings, one after the other
+			var rk := fposmod(age * 1.1 - i * 0.35, 1.0)
+			if age * 1.1 - i * 0.35 > 0.0:
+				draw_arc(c, 3.0 + 16.0 * rk, 0.0, TAU, 28, Color(col, 0.85 * (1.0 - rk) * a), 2.0)
+		if age < 0.55:   # sparks fly off the spot
+			for i in 8:
+				var ang := i * TAU / 8.0 + 0.3
+				var d := 4.0 + 16.0 * (age / 0.55)
+				draw_rect(Rect2(c + Vector2.from_angle(ang) * d - Vector2(1.5, 1.5), Vector2(3, 3)), Color(T.CREAM if i % 2 == 0 else col, 1.0 - age / 0.55))
+		var t := clampf(age / 0.28, 0.0, 1.0)
+		var pop := 1.0 + 2.2 * pow(t - 1.0, 3.0) + 1.2 * pow(t - 1.0, 2.0)   # overshoots, then settles at 1
+		_badge(c, kind, pop, a, age)
+
+	func _kind_color(kind: String) -> Color:
+		if kind == "heal":
+			return Color("#59f08a")
+		if kind == "item":
+			return T.GOLD_HI
+		return T.HP
+
+	func _badge_centre(c: Vector2, t: float) -> Vector2:
+		var b := c + Vector2(0, -17.0 + 1.6 * sin(t * 7.0))   # a gentle bob
+		return Vector2(b.x, maxf(b.y, _map.position.y + 11.0))
+
+	## The pin: a pointed tail to the spot, a notched ink-edged badge in the kind's colour with a lit top edge and its icon.
+	func _badge(c: Vector2, kind: String, s: float, a: float, t: float) -> void:
+		var col := _kind_color(kind)
+		var b := _badge_centre(c, t)
+		var r := 9.0 * s
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-4.0 * s, r - 2.0), b + Vector2(4.0 * s, r - 2.0), c + Vector2(0, -1.0)]), Color(T.INK, a))
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-2.5 * s, r - 2.0), b + Vector2(2.5 * s, r - 2.0), c + Vector2(0, -3.0)]), Color(col, a))
+		var outer := PackedVector2Array([b + Vector2(-r + 3, -r - 2), b + Vector2(r - 3, -r - 2), b + Vector2(r + 2, -r + 3), b + Vector2(r + 2, r - 3), b + Vector2(r - 3, r + 2), b + Vector2(-r + 3, r + 2), b + Vector2(-r - 2, r - 3), b + Vector2(-r - 2, -r + 3)])
+		draw_colored_polygon(outer, Color(T.INK, a))
+		draw_rect(Rect2(b - Vector2(r, r), Vector2(r * 2.0, r * 2.0)).grow(-0.5), Color(col, a))
+		draw_rect(Rect2(b - Vector2(r, r), Vector2(r * 2.0, r * 0.45)), Color(1, 1, 1, 0.35 * a))   # the lit top edge
+		draw_rect(Rect2(b + Vector2(-r, r * 0.55), Vector2(r * 2.0, r * 0.45)), Color(0, 0, 0, 0.22 * a))
+		var ink := Color(T.INK, a)
+		match kind:
+			"heal":   # a bold plus
+				draw_rect(Rect2(b - Vector2(r * 0.18, r * 0.62), Vector2(r * 0.36, r * 1.24)), Color.WHITE * Color(1, 1, 1, a))
+				draw_rect(Rect2(b - Vector2(r * 0.62, r * 0.18), Vector2(r * 1.24, r * 0.36)), Color.WHITE * Color(1, 1, 1, a))
+			"item":   # a four-point sparkle
+				var q := r * 0.7
+				draw_colored_polygon(PackedVector2Array([b + Vector2(0, -q), b + Vector2(q * 0.3, -q * 0.3), b + Vector2(q, 0), b + Vector2(q * 0.3, q * 0.3), b + Vector2(0, q), b + Vector2(-q * 0.3, q * 0.3), b + Vector2(-q, 0), b + Vector2(-q * 0.3, -q * 0.3)]), ink)
+			_:   # crossed swords
+				var q := r * 0.58
+				for sgn in [-1.0, 1.0]:
+					draw_line(b + Vector2(-q, -q * sgn), b + Vector2(q, q * sgn), Color(1, 1, 1, a), 2.0)
+				draw_rect(Rect2(b - Vector2(1.2, 1.2), Vector2(2.4, 2.4)), ink)

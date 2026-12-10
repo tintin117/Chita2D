@@ -1,7 +1,7 @@
 class_name ArenaUi extends RefCounted
 
-const THEME := preload("res://assets/ui/arena_theme.tres")
-const BODY := preload("res://assets/ui/alagard_ui.tres")
+static var THEME: Theme = ChitaTheme.build()
+const BODY := preload("res://assets/ui/fira_ui.tres")   ## UI font test (Fira Sans Condensed); alagard_ui.tres is the original
 const DISPLAY := BODY
 const SHEET := preload("res://assets/ui/ornate/charcoal_sheet.png")
 const BACKDROP := preload("res://assets/ui/arena-diorama.png")
@@ -18,16 +18,16 @@ const CROWN := preload("res://assets/ui/crown.png")
 const SWORDS := preload("res://assets/ui/crossed-swords.png")
 # A charcoal ramp (the sheet's) plus bone text. Colour is kept for what means something in a fight:
 # GOLD is reward (crown, level, money), MOSS ready, DANGER danger; the world and the heroes supply the rest.
-const INK := Color("#dcdad4")
-const MUTED := Color("#a0a0a8")
-const SHADE := Color("#202026")
-const SLATE := Color("#3a3a44")
-const EDGE := Color("#4a4a52")
-const NIGHT := Color("#0b0b13")
+const INK := Color("#f1ead0")
+const MUTED := Color("#9fb2ba")
+const SHADE := Color("#1a2c3a")
+const SLATE := Color("#233a4c")
+const EDGE := Color("#0b141b")
+const NIGHT := Color("#081820")
 const SUN := Color("#ffffff")   ## headings and the current selection
-const GOLD := Color("#f2c14e")
-const MOSS := Color("#a8d86a")
-const DANGER := Color("#e5604d")
+const GOLD := Color("#f0b545")
+const MOSS := Color("#9fdc6f")
+const DANGER := Color("#ff6a4d")
 
 # Pieces of the sheet. Left and right arrows: the outlined pair reads on both the dark and the lit button.
 const ARROWS := [Rect2(394, 46, 20, 16), Rect2(362, 46, 20, 16)]
@@ -98,7 +98,7 @@ static func label(text: String, px: int = 20, shade := INK) -> Label:
 	return node
 
 static func button(text: String, action: Callable, primary := false) -> Button:
-	var node := Button.new()
+	var node := ChitaButton.new()
 	node.text = text
 	node.custom_minimum_size.y = 42
 	if primary:

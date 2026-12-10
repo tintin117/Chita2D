@@ -1,0 +1,15 @@
+[gd_resource type="FontVariation" load_steps=2 format=3]
+; Author: Trieu Lai
+; Pixelify Sans at weight 700: the prototype's display face (--display) is set in bold everywhere.
+
+[ext_resource type="FontFile" path="res://assets/ui/PixelifySans.ttf" id="Pixelify"]
+
+[resource]
+base_font = ExtResource("Pixelify")
+variation_opentype = {
+2003265652: 700.0
+}
+opentype_features = {
+1818847073: 0,
+1668049255: 0
+}

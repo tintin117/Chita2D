@@ -71,6 +71,9 @@ func _ready() -> void:
 	_panel.keyboard_toggle_requested.connect(_toggle_keyboard_panel)
 	ui.add_child(_panel)
 	add_child(ui)
+	var overlay: Node = preload("res://scenes/ui/combat_overlay.gd").new()   # the ult burst, ready tag and the glows, so they can be tried here
+	overlay.arena = self
+	add_child(overlay)
 	_panel.show_hero(_hero_i)
 
 ## A mouse button over the panel is a click on it, not an attack.

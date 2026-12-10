@@ -1,0 +1,12 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+; Author: Trieu Lai
+; UI font test: Fira Sans Condensed Medium (SIL OFL 1.1, see FiraSansCondensed-OFL.txt), a free stand-in for the
+; Witcher-style humanist UI caps. Pixelify Sans stays as the fallback for any glyph Fira lacks.
+
+[ext_resource type="FontFile" path="res://assets/ui/FiraSansCondensed-Medium.ttf" id="Fira"]
+[ext_resource type="FontFile" path="res://assets/ui/PixelifySans.ttf" id="Pixelify"]
+
+[resource]
+base_font = ExtResource("Fira")
+fallbacks = Array[Font]([ExtResource("Pixelify")])
+spacing_glyph = 1

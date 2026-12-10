@@ -24,6 +24,7 @@ const BOT_NAMES := ["Ann", "Bo", "Cy", "Dee", "Eli", "Fay", "Gus"]
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const HERO_SCENE := "res://scenes/hero_pick.tscn"
 const MATCH_SCENE := "res://scenes/pvp_match.tscn"
+const LOADING_SCENE := "res://scenes/loading.tscn"   ## shown on the way into MATCH_SCENE, which it then loads
 
 const DEFAULT_SETTINGS := {"mode": "ffa", "time_limit": 300, "kill_limit": 15, "friendly_fire": false, "rounds": 5, "map_seed": 0}   ## time/kill limit 0 = off; rounds: Draft Rounds only; map_seed: Extraction's map, rolled per match
 const TEAM_NAMES := ["Red", "Blue"]
@@ -146,7 +147,7 @@ func _lock_heroes() -> void:
 			r.ready = true
 
 func _first_scene() -> String:
-	return HERO_SCENE if GameMode.cfg(mode).hero_pick else MATCH_SCENE
+	return HERO_SCENE if GameMode.cfg(mode).hero_pick else LOADING_SCENE
 
 ## Host only: choose the mode in the lobby; every peer follows.
 func set_mode(m: String) -> void:
@@ -438,7 +439,7 @@ func enter_arena() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _enter_arena() -> void:
-	get_tree().change_scene_to_file(MATCH_SCENE)
+	get_tree().change_scene_to_file(LOADING_SCENE)
 
 ## The match scene calls this once its players exist. RPCs sent before every peer has them would hit missing nodes,
 ## so the host releases everyone together with match_go.
