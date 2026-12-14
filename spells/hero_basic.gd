@@ -1,4 +1,6 @@
 class_name HeroBasic extends Spell
+const KnightHunFx := preload("res://spells/knight_hunfx.gd")
+const RogueHunFx := preload("res://spells/rogue_hunfx.gd")
 ## Every hero's basic, shaped per archetype by Hero.make_basic(). mode "arc": a cone sweep (Knight cleave, Rogue stab).
 ## mode "bolt": a projectile (Ranger arrow); with `splash` > 0 it is an orb that flies to the cursor and bursts there
 ## (Mage). With `combo` on, the 3rd cast in a row is a finisher (bigger hit, a launch, extra bolts for spread heroes);
@@ -8,15 +10,11 @@ const FINISHER_SHOVE := 250.0   ## extra launch on the melee finisher (~50-100 p
 const COMBO_WINDOW_MSEC := 900
 const ROGUE_STAB_HIT := "rogue_stab"
 const ROGUE_RUSH_HIT := "rogue_rush"
+const RANGER_HIT := "ranger_arrow"        ## the hit kind of a Ranger arrow: its victim impact is hun0fx (RangerHunFx.hit)
+const RANGER_POWER_HIT := "ranger_power"   ## ... of a drawn Power Arrow (bigger)
 
 static func rogue_impact(victim: Node2D, direction: Vector2, rush: bool) -> void:
-	var sprite := SheetFrames.play_once(victim.get_parent(), victim.global_position + Vector2(0, -16),
-		SheetFrames.FX + "Spells/Rogue/SilverImpact.png", 5, 38.0, 1.5)
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.z_index = 20
-	sprite.rotation = direction.angle()
-	if rush:
-		sprite.modulate = Color(0.62, 0.82, 1.0)
+	RogueHunFx.hit(victim.get_parent(), victim.global_position + Vector2(0, -16), rush)
 
 @export var mode := "bolt"
 @export var radius := 115.0          ## arc reach
@@ -117,6 +115,10 @@ class Sweep extends Node2D:
 			return
 		if not _lunged:
 			_lunged = true
+			if basic and basic.knight_cleave_fx:
+				KnightHunFx.cleave(get_parent(), global_position, dir, finisher)
+			elif basic and basic.rogue_stab_art:
+				RogueHunFx.stab(get_parent(), global_position, dir)
 			if is_instance_valid(lock) and not lock.down:
 				dir = (lock.global_position - caster.global_position).normalized()   # it moved during the windup
 				if caster is Player and basic and (basic.chaos_cleave_fx or basic.knight_cleave_fx or basic.rogue_stab_art) and caster._cast_time > 0.0:
@@ -172,8 +174,7 @@ class Sweep extends Node2D:
 			ChaosFx.draw_boundary(self, dir, angle, reach, _age, windup, active, chaos_power)
 			return
 		if basic and basic.knight_cleave_fx:
-			KnightFx.draw_cleave(self, dir, angle, reach, _age, windup, finisher, pose == &"cast")
-			return
+			return   # the swing is drawn by hun0fx (KnightHunFx.cleave)
 		var base := dir.angle() - angle / 2.0
 		var pts := PackedVector2Array([Vector2.ZERO])
 		if _age < windup:   # telegraph: faint outline growing toward full reach
@@ -306,6 +307,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 			p.life = bolt_life
 			p.pierce = bolt_pierce
 			p.arrow_tex = arrow_tex
+			p.ranger_fx = arrow_tex != "" and caster is Player and caster.hero != null and caster.hero.id == "ranger"
 			p.color = fx_color
 			if empowered:   # Tumble: a big piercing shot
 				p.damage = roundi(dmg * EMPOWER_MULT)

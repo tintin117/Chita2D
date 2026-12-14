@@ -41,7 +41,12 @@ static func shield_depth(caster: Node2D) -> int:
 static func is_impact(kind: String) -> bool:
 	return kind in [CLEAVE, FINISHER, SHIELD, SLAM]
 
+const KnightHunFx := preload("res://spells/knight_hunfx.gd")
+
 static func victim_impact(victim: Node2D, kind: String, direction: Vector2) -> void:
+	KnightHunFx.hit(victim.get_parent(), victim.global_position + Vector2(0, -26))
+	if true:
+		return
 	var blade := kind == CLEAVE or kind == FINISHER
 	var size := 0.82 if blade else 0.64
 	var path := "SteelHit.png" if blade else "ShieldHit.png"
@@ -59,13 +64,8 @@ static func victim_impact(victim: Node2D, kind: String, direction: Vector2) -> v
 	if blade:
 		fx.rotation = direction.y * (0.30 if fx.flip_h else -0.30)
 
-static func shield_glint(caster: Node2D, at: Vector2, returning: bool) -> void:
-	var fx := SheetFrames.play_once(caster.get_parent(), Vector2.ZERO, ART + "ShieldHit.png", 8, 46.0, 0.27)
-	fx.global_position = at
-	fx.z_index = shield_depth(caster)
-	fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if returning:
-		fx.modulate = STEEL
+static func shield_glint(caster: Node2D, at: Vector2, _returning: bool) -> void:
+	KnightHunFx.hit(caster.get_parent(), at, 7.0)   # a small stylized flash instead of the pixel sheet
 
 static func draw_disc(canvas: CanvasItem, at: Vector2, direction: Vector2, spin: float) -> void:
 	var cell := Vector2(72, 72)

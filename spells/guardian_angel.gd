@@ -5,18 +5,19 @@ class_name GuardianAngel extends Spell
 
 const DURATION := 3.0
 const FEATHERS := preload("res://assets/isometric_projecttile/Spells/Paladin/GuardianFeathers.png")
+const PaladinHunFx := preload("res://spells/paladin_hunfx.gd")
 const SPARK := preload("res://assets/isometric_projecttile/Spells/Paladin/HolySpark.png")
 
 static func show_mantle(caster: Player, duration: float) -> void:
-	var mantle := caster.get_node_or_null(^"GuardianMantle") as Mantle
-	if mantle == null:
-		mantle = Mantle.new()
-		mantle.name = "GuardianMantle"
-		mantle.caster = caster
-		mantle.duration = duration
-		caster.add_child(mantle)
-	else:
-		mantle.duration = duration
+	# The painted wings and guard (class Mantle below) are retired: Guardian Grace is Skill_DivineShield now.
+	var held := caster.get_node_or_null(^"GuardianShield")
+	if held != null:
+		held.queue_free()
+	var marker := Node.new()
+	marker.name = "GuardianShield"
+	caster.add_child(marker)
+	PaladinHunFx.shield(caster, duration)
+	caster.get_tree().create_timer(duration).timeout.connect(marker.queue_free)
 
 ## Bots: save it for when it saves you (hurt, with a foe close).
 func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:

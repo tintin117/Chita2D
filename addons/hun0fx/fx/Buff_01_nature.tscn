@@ -1,0 +1,613 @@
+[gd_scene load_steps=59 format=3]
+
+[ext_resource type="Script" path="res://addons/hun0fx/hunfx_effect.gd" id="1_hunfxeff"]
+[ext_resource type="Shader" path="res://addons/hun0fx/hunfx_common.gdshader" id="2_hunfxcom"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Noise_60.webp" id="3_txnoise6"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Smoke_09.webp" id="4_txsmoke0"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Noise_08.webp" id="5_txnoise0"]
+[ext_resource type="ArrayMesh" path="res://addons/hun0fx/meshes/ME_Cylinder_01.obj" id="6_mecylind"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Noise_48.webp" id="7_txnoise4"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Mask_12.webp" id="8_txmask12"]
+[ext_resource type="ArrayMesh" path="res://addons/hun0fx/meshes/ME_Cylinder_02.obj" id="9_mecylind"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Fire_directional_13.webp" id="10_txfiredi"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Leaves_01.webp" id="11_txleaves"]
+[ext_resource type="Shader" path="res://addons/hun0fx/hunfx_simple.gdshader" id="12_hunfxsim"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Ember_01.webp" id="13_txember0"]
+[ext_resource type="Texture2D" path="res://addons/hun0fx/textures/Tx_Fire_Radial_08.webp" id="14_txfirera"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_1"]
+size = Vector2(1, 1)
+
+[sub_resource type="Curve" id="Curve_2"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_3"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_4"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 1.0), 0.0, 0.0, 0, 0, Vector2(1.0, 1.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveXYZTexture" id="CurveXYZTexture_5"]
+curve_x = SubResource("Curve_2")
+curve_y = SubResource("Curve_3")
+curve_z = SubResource("Curve_4")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6"]
+render_priority = -3
+shader = ExtResource("2_hunfxcom")
+shader_parameter/tex_diss = ExtResource("3_txnoise6")
+shader_parameter/tex_mask = ExtResource("4_txsmoke0")
+shader_parameter/tex_dist = ExtResource("5_txnoise0")
+shader_parameter/srgb = Vector4(0.0, 1.0, 1.0, 1.0)
+shader_parameter/clamp_uv = Vector4(0.0, 0.0, 1.0, 0.0)
+shader_parameter/main_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/diss_uv = Vector4(0.0, 0.0, 1.2, 1.0)
+shader_parameter/dist_uvs = Vector4(0.7, 0.7, 0.0, -0.1)
+shader_parameter/color1 = Vector4(4.59479, 4.59479, 4.59479, 1.0)
+shader_parameter/color2 = Vector4(0.0, 0.0, 0.0, 1.0)
+shader_parameter/udrl = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/flags = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/sub = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/main_spd = Vector2(0.0, 0.0)
+shader_parameter/diss_spd = Vector2(0.0, -0.83)
+shader_parameter/smooth_step = Vector2(0.0, 1.0)
+shader_parameter/dcs = Vector2(0.0, 1.0)
+shader_parameter/mask_tile = Vector2(1.0, 1.0)
+shader_parameter/mask_off = Vector2(0.0, 0.0)
+shader_parameter/mask_spd = Vector2(0.0, 0.0)
+shader_parameter/color_intensity = 1.0
+shader_parameter/mask_mult = 1.0
+shader_parameter/dist_intensity = 0.365
+shader_parameter/fresnel_pow = 2.0
+shader_parameter/use_color = true
+shader_parameter/depth_fade = 1.0
+shader_parameter/render_kind = 0
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.0)
+shader_parameter/axis_scale = Vector3(1.0, 1.66667, 0.333333)
+shader_parameter/custom_tex = SubResource("CurveXYZTexture_5")
+shader_parameter/use_custom = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_7"]
+lifetime_randomness = 0.0
+direction = Vector3(0.0, 0.0, -1.0)
+spread = 0.0
+initial_velocity_min = 0.0
+initial_velocity_max = 0.0
+gravity = Vector3(0.0, -0.0, 0.0)
+scale_min = 3.0
+scale_max = 3.0
+angle_min = -0.0
+angle_max = -0.0
+color = Color(0.0379723, 1.0, 0.00609654, 1.0)
+
+[sub_resource type="Curve" id="Curve_8"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_9"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_10"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 1.0), 0.0, 0.0, 0, 0, Vector2(1.0, 1.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveXYZTexture" id="CurveXYZTexture_11"]
+curve_x = SubResource("Curve_8")
+curve_y = SubResource("Curve_9")
+curve_z = SubResource("Curve_10")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_12"]
+render_priority = -2
+shader = ExtResource("2_hunfxcom")
+shader_parameter/tex_diss = ExtResource("7_txnoise4")
+shader_parameter/tex_mask = ExtResource("8_txmask12")
+shader_parameter/tex_dist = ExtResource("5_txnoise0")
+shader_parameter/srgb = Vector4(0.0, 1.0, 1.0, 1.0)
+shader_parameter/clamp_uv = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/main_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/diss_uv = Vector4(0.0, 0.0, 2.0, 0.5)
+shader_parameter/dist_uvs = Vector4(1.0, 0.5, 0.0, -0.1)
+shader_parameter/color1 = Vector4(4.59479, 4.59479, 4.59479, 1.0)
+shader_parameter/color2 = Vector4(0.0, 0.0, 0.0, 1.0)
+shader_parameter/udrl = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/flags = Vector4(0.0, 1.0, 0.0, 1.0)
+shader_parameter/sub = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/main_spd = Vector2(0.0, 0.0)
+shader_parameter/diss_spd = Vector2(0.0, -0.5)
+shader_parameter/smooth_step = Vector2(0.0, 0.5)
+shader_parameter/dcs = Vector2(0.0, 1.0)
+shader_parameter/mask_tile = Vector2(1.0, 1.0)
+shader_parameter/mask_off = Vector2(0.0, 0.0)
+shader_parameter/mask_spd = Vector2(0.0, 0.0)
+shader_parameter/color_intensity = 1.0
+shader_parameter/mask_mult = 1.0
+shader_parameter/dist_intensity = 0.172
+shader_parameter/fresnel_pow = 1.0
+shader_parameter/use_color = true
+shader_parameter/use_fresnel = true
+shader_parameter/depth_fade = 1.0
+shader_parameter/render_kind = 2
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.015)
+shader_parameter/life = 5.0
+shader_parameter/mesh_euler = Vector2(-1.5708, 0.0)
+shader_parameter/custom_tex = SubResource("CurveXYZTexture_11")
+shader_parameter/use_custom = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_13"]
+lifetime_randomness = 0.0
+direction = Vector3(0.0, 0.0, -1.0)
+spread = 0.0
+initial_velocity_min = 0.0
+initial_velocity_max = 0.0
+gravity = Vector3(0.0, -0.0, 0.0)
+scale_min = 100.0
+scale_max = 100.0
+angle_min = 0.0
+angle_max = 0.0
+color = Color(0.0379723, 1.0, 0.00609654, 1.0)
+
+[sub_resource type="Curve" id="Curve_14"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_15"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_16"]
+min_value = 0.0
+max_value = 1.5
+_data = [Vector2(0.0, 1.5), -1.5, -1.5, 0, 0, Vector2(1.0, 0.0), -1.5, -1.5, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveXYZTexture" id="CurveXYZTexture_17"]
+curve_x = SubResource("Curve_14")
+curve_y = SubResource("Curve_15")
+curve_z = SubResource("Curve_16")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_18"]
+render_priority = -1
+shader = ExtResource("2_hunfxcom")
+shader_parameter/tex_main = ExtResource("10_txfiredi")
+shader_parameter/srgb = Vector4(1.0, 0.0, 0.0, 0.0)
+shader_parameter/clamp_uv = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/main_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/diss_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/dist_uvs = Vector4(1.0, 1.0, 0.0, 0.0)
+shader_parameter/color1 = Vector4(1.0, 1.0, 1.0, 1.0)
+shader_parameter/color2 = Vector4(0.13687, 0.13687, 0.13687, 1.0)
+shader_parameter/udrl = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/flags = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/sub = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/main_spd = Vector2(0.0, 0.0)
+shader_parameter/diss_spd = Vector2(0.0, 0.0)
+shader_parameter/smooth_step = Vector2(0.0, 1.0)
+shader_parameter/dcs = Vector2(0.0, 1.0)
+shader_parameter/mask_tile = Vector2(1.0, 1.0)
+shader_parameter/mask_off = Vector2(0.0, 0.0)
+shader_parameter/mask_spd = Vector2(0.0, 0.0)
+shader_parameter/color_intensity = 1.0
+shader_parameter/mask_mult = 1.0
+shader_parameter/dist_intensity = 0.0
+shader_parameter/fresnel_pow = 5.0
+shader_parameter/use_color = true
+shader_parameter/render_kind = 2
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.0)
+shader_parameter/axis_scale = Vector3(1.0, 1.0, 0.4)
+shader_parameter/life = 0.8
+shader_parameter/mesh_euler = Vector2(1.5708, 1.5708)
+shader_parameter/mesh_euler_rng = Vector2(0.698132, 0.698132)
+shader_parameter/anim_frames = Vector2(2, 4)
+shader_parameter/custom_tex = SubResource("CurveXYZTexture_17")
+shader_parameter/use_custom = true
+
+[sub_resource type="Curve" id="Curve_19"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.115704), 0.0, 0.0, 0, 0, Vector2(1.0, 0.84091), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_20"]
+curve = SubResource("Curve_19")
+
+[sub_resource type="Gradient" id="Gradient_21"]
+offsets = PackedFloat32Array(0.0, 0.358831, 0.779416, 1.0)
+colors = PackedColorArray(0.761932, 1.0, 0.00854038, 1.0, 0.0217364, 1.0, 0.0, 1.0, 0.00657583, 0.294439, 0.0, 1.0, 0.00239938, 0.105311, 0.0, 0.0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_22"]
+gradient = SubResource("Gradient_21")
+use_hdr = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_23"]
+lifetime_randomness = 0.375
+emission_shape = 3
+emission_box_extents = Vector3(0.2, 0.725, 0.2)
+direction = Vector3(0.0, 0.0, -1.0)
+spread = 0.0
+initial_velocity_min = 0.0
+initial_velocity_max = 0.0
+gravity = Vector3(0.0, -0.0, 0.0)
+scale_min = 200.0
+scale_max = 200.0
+scale_curve = SubResource("CurveTexture_20")
+angle_min = 0.0
+angle_max = 360.0
+color = Color(1.0, 1.0, 1.0, 1.0)
+color_ramp = SubResource("GradientTexture1D_22")
+anim_speed_min = 0.9999
+anim_speed_max = 0.9999
+anim_offset_min = 0.0
+anim_offset_max = 0.0
+
+[sub_resource type="QuadMesh" id="QuadMesh_24"]
+size = Vector2(1, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_25"]
+render_priority = 0
+shader = ExtResource("2_hunfxcom")
+shader_parameter/tex_main = ExtResource("11_txleaves")
+shader_parameter/srgb = Vector4(1.0, 0.0, 0.0, 0.0)
+shader_parameter/clamp_uv = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/main_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/diss_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/dist_uvs = Vector4(1.0, 1.0, 0.0, 0.0)
+shader_parameter/color1 = Vector4(1.0, 1.0, 1.0, 1.0)
+shader_parameter/color2 = Vector4(0.0, 0.0, 0.0, 1.0)
+shader_parameter/udrl = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/flags = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/sub = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/main_spd = Vector2(0.0, 0.0)
+shader_parameter/diss_spd = Vector2(0.0, 0.0)
+shader_parameter/smooth_step = Vector2(0.0, 1.0)
+shader_parameter/dcs = Vector2(0.0, 1.0)
+shader_parameter/mask_tile = Vector2(1.0, 1.0)
+shader_parameter/mask_off = Vector2(0.0, 0.0)
+shader_parameter/mask_spd = Vector2(0.0, 0.0)
+shader_parameter/color_intensity = 1.0
+shader_parameter/mask_mult = 1.0
+shader_parameter/dist_intensity = 0.0
+shader_parameter/fresnel_pow = 5.0
+shader_parameter/use_color = true
+shader_parameter/render_kind = 1
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.0)
+shader_parameter/stretch_len = 1.5
+shader_parameter/anim_frames = Vector2(2, 2)
+
+[sub_resource type="Curve" id="Curve_26"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.00889587), 8.15406, 8.15406, 0, 0, Vector2(0.300346, 0.974688), 0.128937, 0.128937, 0, 0, Vector2(1.0, 0.0), -1.3931, -1.3931, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_27"]
+curve = SubResource("Curve_26")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_28"]
+lifetime_randomness = 0.583333
+emission_shape = 1
+emission_sphere_radius = 1.53
+direction = Vector3(0.0, 0.0, -1.0)
+radial_velocity_min = 1.0
+radial_velocity_max = 5.0
+initial_velocity_min = 0.0
+initial_velocity_max = 0.0
+spread = 180.0
+gravity = Vector3(0.0, 2.943, 0.0)
+scale_min = 0.1
+scale_max = 0.4
+scale_curve = SubResource("CurveTexture_27")
+angle_min = -0.0
+angle_max = -0.0
+color = Color(0.00926431, 1.0, 0.0, 1.0)
+orbit_velocity_min = 0.716197
+orbit_velocity_max = 0.716197
+damping_min = 1.25
+damping_max = 1.25
+anim_speed_min = 0.0
+anim_speed_max = 0.0
+anim_offset_min = 0.49995
+anim_offset_max = 0.49995
+particle_flag_align_y = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_29"]
+size = Vector2(1, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_30"]
+render_priority = 1
+shader = ExtResource("12_hunfxsim")
+shader_parameter/tex_main = ExtResource("13_txember0")
+shader_parameter/srgb_main = 1.0
+shader_parameter/tint = Vector4(16.3869, 16.3869, 16.3869, 0.00392157)
+shader_parameter/uvs = Vector4(1.0, 1.0, 0.0, 0.0)
+shader_parameter/pan = Vector2(0.0, 0.0)
+shader_parameter/gas_alpha = true
+shader_parameter/render_kind = 1
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.0)
+shader_parameter/stretch_len = 1.5
+shader_parameter/axis_scale = Vector3(1.0, 10.0, 6.66667)
+shader_parameter/anim_frames = Vector2(2, 2)
+
+[sub_resource type="Curve" id="Curve_31"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 1.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), -2.0, -2.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_32"]
+curve = SubResource("Curve_31")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_33"]
+lifetime_randomness = 0.5
+emission_shape = 3
+emission_box_extents = Vector3(1.0, 0.765, 1.0)
+direction = Vector3(0.0, 1.0, -6.12323e-17)
+spread = 0.0
+initial_velocity_min = 2.0
+initial_velocity_max = 4.0
+gravity = Vector3(0.0, 2.943, 0.0)
+scale_min = 0.1
+scale_max = 0.2
+scale_curve = SubResource("CurveTexture_32")
+angle_min = -0.0
+angle_max = -0.0
+color = Color(0.750337, 1.0, 0.0, 1.0)
+anim_speed_min = 0.0
+anim_speed_max = 0.0
+anim_offset_min = 0.49995
+anim_offset_max = 0.49995
+particle_flag_align_y = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_34"]
+size = Vector2(1, 1)
+
+[sub_resource type="Curve" id="Curve_35"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_36"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.0), 0.0, 0.0, 0, 0, Vector2(1.0, 0.0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_37"]
+min_value = 0.0
+max_value = 1.5
+_data = [Vector2(0.0, 1.5), -1.5, -1.5, 0, 0, Vector2(1.0, 0.0), -1.5, -1.5, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveXYZTexture" id="CurveXYZTexture_38"]
+curve_x = SubResource("Curve_35")
+curve_y = SubResource("Curve_36")
+curve_z = SubResource("Curve_37")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_39"]
+render_priority = 2
+shader = ExtResource("2_hunfxcom")
+shader_parameter/tex_main = ExtResource("14_txfirera")
+shader_parameter/srgb = Vector4(1.0, 0.0, 0.0, 0.0)
+shader_parameter/clamp_uv = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/main_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/diss_uv = Vector4(0.0, 0.0, 1.0, 1.0)
+shader_parameter/dist_uvs = Vector4(1.0, 1.0, 0.0, 0.0)
+shader_parameter/color1 = Vector4(1.0, 1.0, 1.0, 1.0)
+shader_parameter/color2 = Vector4(0.172949, 0.172949, 0.172949, 1.0)
+shader_parameter/udrl = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/flags = Vector4(0.0, 0.0, 0.0, 0.0)
+shader_parameter/sub = Vector4(0.0, 1.0, 0.0, 0.0)
+shader_parameter/main_spd = Vector2(0.0, 0.0)
+shader_parameter/diss_spd = Vector2(0.0, 0.0)
+shader_parameter/smooth_step = Vector2(0.0, 1.0)
+shader_parameter/dcs = Vector2(0.0, 1.0)
+shader_parameter/mask_tile = Vector2(1.0, 1.0)
+shader_parameter/mask_off = Vector2(0.0, 0.0)
+shader_parameter/mask_spd = Vector2(0.0, 0.0)
+shader_parameter/color_intensity = 1.0
+shader_parameter/mask_mult = 1.0
+shader_parameter/dist_intensity = 0.0
+shader_parameter/fresnel_pow = 5.0
+shader_parameter/use_color = true
+shader_parameter/render_kind = 2
+shader_parameter/pivot = Vector3(0.0, 0.0, 0.0)
+shader_parameter/life = 0.8
+shader_parameter/mesh_euler = Vector2(1.5708, 1.5708)
+shader_parameter/anim_frames = Vector2(3, 3)
+shader_parameter/custom_tex = SubResource("CurveXYZTexture_38")
+shader_parameter/use_custom = true
+
+[sub_resource type="Curve" id="Curve_40"]
+min_value = 0.0
+max_value = 1.0
+_data = [Vector2(0.0, 0.115704), 0.0, 0.0, 0, 0, Vector2(1.0, 0.84091), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_41"]
+curve = SubResource("Curve_40")
+
+[sub_resource type="Gradient" id="Gradient_42"]
+offsets = PackedFloat32Array(0.0, 0.0617685, 0.335302, 1.0)
+colors = PackedColorArray(0.761932, 1.0, 0.00854038, 1.0, 0.527034, 1.0, 0.0063814, 1.0, 0.0217364, 1.0, 0.0, 0.708459, 0.00239938, 0.105311, 0.0, 0.0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_43"]
+gradient = SubResource("Gradient_42")
+use_hdr = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_44"]
+lifetime_randomness = 0.375
+emission_shape = 3
+emission_box_extents = Vector3(0.2, 0.0, 0.2)
+emission_shape_offset = Vector3(0.0, -1.17, 0.0)
+direction = Vector3(0.0, 0.0, -1.0)
+spread = 0.0
+initial_velocity_min = 0.0
+initial_velocity_max = 0.0
+gravity = Vector3(0.0, -0.0, 0.0)
+scale_min = 5.0
+scale_max = 5.0
+scale_curve = SubResource("CurveTexture_41")
+angle_min = -360.0
+angle_max = -0.0
+color = Color(1.0, 1.0, 1.0, 1.0)
+color_ramp = SubResource("GradientTexture1D_43")
+anim_speed_min = 0.9999
+anim_speed_max = 0.9999
+anim_offset_min = 0.0
+anim_offset_max = 0.0
+
+[node name="Buff_01_nature" type="Node3D"]
+script = ExtResource("1_hunfxeff")
+effect_id = "Buff_01_nature"
+duration = -1.0
+timeline = Array[Dictionary]([{"layer": "Smoke", "life": 5.0, "node": NodePath("Smoke_Burst1"), "role": "smoke", "start": 0.0, "stop": -1.0}, {"layer": "Energy_Mesh_A", "life": 5.0, "node": NodePath("Energy_Mesh_A_Burst1"), "role": "energy_mesh", "start": 0.0, "stop": -1.0}, {"layer": "Energy_Mesh_B", "life": 0.8, "node": NodePath("Energy_Mesh_B"), "role": "energy_mesh", "start": 0.2, "stop": -1.0}, {"layer": "Energy_Mesh_B", "life": 0.8, "node": NodePath("Energy_Mesh_B_Burst1"), "role": "energy_mesh", "start": 0.0, "stop": -1.0}, {"layer": "Leaves", "life": 1.2, "node": NodePath("Leaves"), "role": "debris_leaves", "start": 0.0, "stop": -1.0}, {"layer": "Embers", "life": 0.8, "node": NodePath("Embers"), "role": "sparks", "start": 0.0, "stop": -1.0}, {"layer": "Glow", "life": 0.8, "node": NodePath("Glow"), "role": "glow", "start": 0.2, "stop": -1.0}, {"layer": "Glow", "life": 0.8, "node": NodePath("Glow_Burst1"), "role": "glow", "start": 0.0, "stop": -1.0}])
+
+[node name="Smoke_Burst1" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 1
+lifetime = 5.0
+one_shot = false
+explosiveness = 1.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_6")
+process_material = SubResource("ParticleProcessMaterial_7")
+draw_pass_1 = SubResource("QuadMesh_1")
+cast_shadow = 0
+
+[node name="Energy_Mesh_A_Burst1" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 1
+lifetime = 5.0
+one_shot = false
+explosiveness = 1.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_12")
+process_material = SubResource("ParticleProcessMaterial_13")
+draw_pass_1 = ExtResource("6_mecylind")
+cast_shadow = 0
+
+[node name="Energy_Mesh_B" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 4
+lifetime = 0.8
+one_shot = false
+explosiveness = 0.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_18")
+process_material = SubResource("ParticleProcessMaterial_23")
+draw_pass_1 = ExtResource("9_mecylind")
+cast_shadow = 0
+
+[node name="Energy_Mesh_B_Burst1" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 2
+lifetime = 0.8
+one_shot = false
+explosiveness = 1.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_18")
+process_material = SubResource("ParticleProcessMaterial_23")
+draw_pass_1 = ExtResource("9_mecylind")
+cast_shadow = 0
+
+[node name="Leaves" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 18
+lifetime = 1.2
+one_shot = false
+explosiveness = 0.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_25")
+process_material = SubResource("ParticleProcessMaterial_28")
+draw_pass_1 = SubResource("QuadMesh_24")
+cast_shadow = 0
+preprocess = 5.0
+
+[node name="Embers" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 12
+lifetime = 0.8
+one_shot = false
+explosiveness = 0.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_30")
+process_material = SubResource("ParticleProcessMaterial_33")
+draw_pass_1 = SubResource("QuadMesh_29")
+cast_shadow = 0
+preprocess = 5.0
+
+[node name="Glow" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 4
+lifetime = 0.8
+one_shot = false
+explosiveness = 0.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_39")
+process_material = SubResource("ParticleProcessMaterial_44")
+draw_pass_1 = SubResource("QuadMesh_34")
+cast_shadow = 0
+
+[node name="Glow_Burst1" type="GPUParticles3D" parent="."]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.17, 0.0)
+emitting = false
+amount = 2
+lifetime = 0.8
+one_shot = false
+explosiveness = 1.0
+fixed_fps = 60
+local_coords = true
+draw_order = 0
+visibility_aabb = AABB(-5.3, -5.3, -5.3, 10.6, 10.6, 10.6)
+material_override = SubResource("ShaderMaterial_39")
+process_material = SubResource("ParticleProcessMaterial_44")
+draw_pass_1 = SubResource("QuadMesh_34")
+cast_shadow = 0

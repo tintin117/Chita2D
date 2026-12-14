@@ -14,6 +14,8 @@ const ART_SCALE := 0.92
 const HAMMER := preload("res://assets/isometric_projecttile/Spells/Paladin/Hammer.png")
 const SPARK_PATH := "res://assets/isometric_projecttile/Spells/Paladin/HolySpark.png"
 const SPARK := preload(SPARK_PATH)
+const PaladinHunFx := preload("res://spells/paladin_hunfx.gd")
+const IMPACT := "paladin_hammer"   ## the hit kind: its victim impact is hun0fx (PaladinHunFx.hammer_hit)
 
 var range_px := 260.0
 var might := 0.0
@@ -37,11 +39,13 @@ class Hammer extends Node2D:
 	var _hit_out: Array[Node] = []
 	var _hit_back: Array[Node] = []
 	var _spin := 0.0
+	var _fx: HunFX2D
 
 	func _ready() -> void:
 		z_index = 6
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_start = global_position
+		_fx = PaladinHunFx.hammer(self)
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -61,7 +65,8 @@ class Hammer extends Node2D:
 				return
 			global_position += to.normalized() * BACK_SPEED * delta
 		_hit(_hit_back if _back else _hit_out)
-		queue_redraw()
+		if _fx != null:
+			_fx.rotation = _spin
 
 	## One hit per foe per pass (out, then back).
 	func _hit(done: Array[Node]) -> void:
@@ -70,15 +75,8 @@ class Hammer extends Node2D:
 				continue
 			done.append(e)
 			Player.basic_hit = true
-			e.take_damage(dmg, caster.global_position if not _back else global_position + dir * -10.0, false, caster)
+			e.take_damage(dmg, caster.global_position if not _back else global_position + dir * -10.0, false, caster, HammerThrow.IMPACT)
 			Player.basic_hit = false
-
-	func _draw() -> void:
-		var radiance := 0.22 + 0.15 * (0.5 + 0.5 * sin(_spin))
-		var flare_size := SPARK.get_size() * ART_SCALE
-		draw_texture_rect(SPARK, Rect2(-flare_size * 0.5, flare_size), false, Color(1.0, 1.0, 1.0, radiance))
-		draw_set_transform(Vector2.ZERO, _spin, Vector2.ONE * ART_SCALE)
-		draw_texture(HAMMER, -HAMMER.get_size() * 0.5)
 
 func _init() -> void:
 	display_name = "Hammer"

@@ -1,4 +1,5 @@
 class_name FocusFire extends Spell
+const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
 ## Ranger ult (Windranger): pick the foe nearest the cursor. For DURATION seconds the Ranger's basic auto-fires at it,
 ## RATE times as fast, each arrow DAMAGE_MULT as hard (Player.focus_fire_on / _try_focus_fire). You can still walk,
 ## dodge and use Power Shot; the arrows only fly while it is in range. Losing it (death, out of range) pauses the
@@ -35,4 +36,6 @@ func ult_lock() -> float:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if lock and caster.has_method("focus_fire_on"):
 		caster.focus_fire_on(lock, DURATION)
+		if caster is Player and caster.hero != null and caster.hero.id == "ranger":
+			RangerHunFx.mark(lock, DURATION)
 	return cooldown

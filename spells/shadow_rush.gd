@@ -1,4 +1,5 @@
 class_name ShadowRush extends Spell
+const RogueHunFx := preload("res://spells/rogue_hunfx.gd")
 ## Rogue right click: blink in a straight line toward the cursor. Every foe the line passes through takes a light hit and
 ## is Frozen (Player.freeze): it cannot move, dash or turn, but can still attack the way it was facing.
 ## The trick it teaches: rush THROUGH someone who is looking at you, and you land at their back while they cannot turn:
@@ -57,9 +58,7 @@ class Trail extends Node2D:
 				var strength := (0.29 + 0.10 * i) * k * k
 				draw_texture_rect(afterimage, Rect2(point + sprite_offset - size * 0.5, size), false,
 					Color(0.67, 0.76, 1.0, strength))
-		draw_line(a + Vector2(0, 18), b + Vector2(0, 18), Color(0.42, 0.53, 0.78, 0.35 * k), 2.0)
-		for p in caught:
-			draw_arc(p + Vector2(0, 14), 30.0 + 20.0 * (1.0 - k), 0.0, TAU, 24, Color(ShadowRush.ICE, k), 4.0)
+		# the line and the rings on the caught foes are hun0fx now (RogueHunFx.blink, and the hit flash on each foe)
 
 func _init() -> void:
 	display_name = "Shadow Rush"
@@ -99,4 +98,5 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 		if not caught.is_empty():
 			caster.aim_dir = (caught.back().global_position - caster.global_position).normalized()   # turn to face the backs
 	caster.get_parent().add_child(trail)
+	RogueHunFx.blink(caster.get_parent(), from, to)
 	return cooldown

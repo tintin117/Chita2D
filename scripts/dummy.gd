@@ -128,7 +128,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, _attacker: Nod
 		var custom_impact := Player.has_custom_impact(cause)
 		if custom_impact:
 			Player.play_custom_impact(self, cause, (global_position - from_pos).normalized(), impact_power)
-		Player.hit_fx(self, amount, true, false, false, null, cause != Player.PURIFY_IMPACT and not custom_impact)
+		Player.hit_fx(self, amount, true, false, false, null, cause != Player.PURIFY_IMPACT and not custom_impact, Vector2.ZERO, not Player.is_hunfx_impact(cause))
 	var l := Label.new()
 	l.text = str(amount)
 	l.modulate = Color(1, 0.85, 0.3)

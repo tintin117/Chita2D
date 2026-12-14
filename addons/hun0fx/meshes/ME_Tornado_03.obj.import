@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b61tongwva8tq"
+path="res://.godot/imported/ME_Tornado_03.obj-951ef5364d04a935215a8f1d5b0a898a.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ME_Tornado_03.obj-951ef5364d04a935215a8f1d5b0a898a.mesh"]
+
+source_file="res://addons/hun0fx/meshes/ME_Tornado_03.obj"
+dest_files=["res://.godot/imported/ME_Tornado_03.obj-951ef5364d04a935215a8f1d5b0a898a.mesh", "res://.godot/imported/ME_Tornado_03.obj-951ef5364d04a935215a8f1d5b0a898a.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=false
+generate_shadow_mesh=false
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=true

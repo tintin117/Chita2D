@@ -1,4 +1,5 @@
 class_name Judgement extends Spell
+const KnightHunFx := preload("res://spells/knight_hunfx.gd")
 ## Knight ult: leap toward the cursor (over rocks, not walls), land after LEAP seconds and slam: everyone within RADIUS of
 ## the landing spot takes a heavy hit, is stunned and shoved outward. Untouchable in the air.
 ## The projected landing boundary is drawn from the moment of the jump: that is the counterplay, walk out of it.
@@ -67,6 +68,7 @@ class Slam extends Node2D:
 	var _cast_frame := Engine.get_physics_frames()
 	var _age := 0.0
 	var _done := false
+	var _spawned := false
 	var _floor := Node2D.new()
 
 	func _ready() -> void:
@@ -83,6 +85,9 @@ class Slam extends Node2D:
 		# The Knight's travel starts on the next tick.
 		if Engine.get_physics_frames() == _cast_frame:
 			return
+		if not _spawned and caster is Player and caster.hero and caster.hero.id == "knight":
+			_spawned = true
+			KnightHunFx.slam(get_parent(), global_position + GROUND_OFFSET, LEAP)   # starts with the leap, lands with the Knight
 		_age += delta
 		if not _done and _age + 0.00001 >= LEAP:
 			_age = maxf(_age, LEAP)
@@ -116,8 +121,7 @@ class Slam extends Node2D:
 
 	func _draw_floor() -> void:
 		if _done:
-			KnightFx.draw_slam(_floor, KnightFx.FLOOR, HIT_RADIUS, (_age - LEAP) / AFTERSHOCK)
-			return
+			return   # the landing is the hun0fx burst (KnightHunFx.slam); the painted pixel dust and floor are gone
 		var charge := clampf(_age / LEAP, 0.0, 1.0)
 		var boundary := PackedVector2Array()
 		for i in 65:
@@ -143,9 +147,7 @@ class Slam extends Node2D:
 			_floor.draw_line(diamond[i] * 0.34, diamond[i] * 0.90, Color(KnightFx.GOLD, charge * 0.6), 2)
 
 	func _draw() -> void:
-		if _done:
-			draw_set_transform(GROUND_OFFSET)
-			KnightFx.draw_slam(self, KnightFx.DEBRIS, HIT_RADIUS, (_age - LEAP) / AFTERSHOCK)
+		pass
 
 func _init() -> void:
 	display_name = "Judgement"

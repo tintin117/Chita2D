@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dxxwbfajw13uk"
+path="res://.godot/imported/ME_Curve_06.obj-a22a7ea523b6d378a9f91ddb8e3d2bd2.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ME_Curve_06.obj-a22a7ea523b6d378a9f91ddb8e3d2bd2.mesh"]
+
+source_file="res://addons/hun0fx/meshes/ME_Curve_06.obj"
+dest_files=["res://.godot/imported/ME_Curve_06.obj-a22a7ea523b6d378a9f91ddb8e3d2bd2.mesh", "res://.godot/imported/ME_Curve_06.obj-a22a7ea523b6d378a9f91ddb8e3d2bd2.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=false
+generate_shadow_mesh=false
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=true

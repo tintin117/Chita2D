@@ -12,6 +12,8 @@ const SHOVE := 950.0       ## at the centre; LAUNCH_EDGE of it at the rim
 const LAUNCH_EDGE := 0.55
 const FIRE := Color(1.0, 0.45, 0.15)
 const FirePx := preload("res://spells/fire_px.gd")
+const MageFx := preload("res://spells/mage_fx.gd")
+const DROP := Vector2(-280.0, -520.0)   ## where the rock comes in from, relative to the target
 const TAIL := 2.5          ## seconds of crater and smoke after the impact (visual only): the sheet runs 3.5 s
 
 ## Where it lands for a cast from `from` aimed at `aim_pos`.
@@ -22,13 +24,13 @@ static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
 static func caught(at: Vector2, foes: Array[Node2D]) -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	for e in foes:
-		if e.global_position.distance_to(at) <= RADIUS + 14.0:
+		if ((e.global_position - at) / KnightFx.GROUND_SCALE).length() <= RADIUS + 14.0:   # the ground is 2:1
 			out.append(e)
 	return out
 
 ## Launch for a foe `off` away from the centre: strongest dead centre, LAUNCH_EDGE of that at the rim, always outward.
 static func launch(off: Vector2) -> Vector2:
-	var k := clampf(off.length() / RADIUS, 0.0, 1.0)
+	var k := clampf((off / KnightFx.GROUND_SCALE).length() / RADIUS, 0.0, 1.0)
 	var dir := off.normalized() if off.length() > 1.0 else Vector2.RIGHT
 	return dir * SHOVE * lerpf(1.0, LAUNCH_EDGE, k)
 
@@ -43,8 +45,11 @@ class Strike extends Node2D:
 	var _hit := false
 	var _hit_at := 0.0
 	var _drawn := -1
+	var _rock: Node2D
 
 	func _ready() -> void:
+		_rock = MageFx.rock(self)
+		_rock.position = Meteor.DROP
 		add_to_group("zones")   # bots keep out of it like an Ember Field
 		Sfx.play("ult", global_position, -4.0, 1.2)   # a low toll: something is coming
 
@@ -59,10 +64,10 @@ class Strike extends Node2D:
 		if _age >= DELAY + TAIL:
 			queue_free()
 			return
-		var d := _drawing()
-		if d != _drawn:
-			_drawn = d
-			queue_redraw()
+		if not _hit and is_instance_valid(_rock):   # the rock falls: slow at first, fast at the end
+			var k := clampf(_age / DELAY, 0.0, 1.0)
+			_rock.position = Meteor.DROP * (1.0 - k * k)
+		queue_redraw()
 
 	## Held drawings: before the hit counted from the cast, after it re-phased so drawing 100 is the impact tick.
 	func _drawing() -> int:
@@ -71,6 +76,9 @@ class Strike extends Node2D:
 		return 100 + int((_age - _hit_at) * FirePx.STEP)
 
 	func _impact() -> void:
+		if is_instance_valid(_rock):
+			_rock.queue_free()
+		MageFx.impact(self)
 		Sfx.play("bomb_boom", global_position, 0.0, 0.8)
 		var cam := get_tree().get_first_node_in_group("camera") as GameCamera
 		if cam:
@@ -81,13 +89,22 @@ class Strike extends Node2D:
 			if e.take_damage(dmg, global_position, false, caster, FirePx.METEOR_IMPACT):
 				Spell.shove(e, Meteor.launch(e.global_position - global_position))
 
-	## One pixelfx sheet for the whole ult (derived from its fire/meteor), landing on the damage tick at DELAY.
+	## The circle is the telegraph (the real hit radius): it fills and a ring closes in on it while the hun0fx rock
+	## falls; the impact is MageFx.impact on the damage tick, and a fading ring marks the edge afterwards.
 	func _draw() -> void:
-		FirePx.frame(self, "meteor", int(_age * FirePx.STEP), Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO, 0.0, KnightFx.GROUND_SCALE)   # the circle lies on the 2:1 ground
+		if _hit:
+			draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 64, Color(1.0, 0.5, 0.15, clampf(1.0 - (_age - _hit_at) / 0.6, 0.0, 1.0) * 0.5), 2.0)
+			return
+		var grow := clampf(_age / DELAY, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, RADIUS, Color(1.0, 0.35, 0.1, 0.06 + 0.12 * grow))
+		draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 64, Color(1.0, 0.6, 0.2, 0.9), 3.0)
+		draw_arc(Vector2.ZERO, RADIUS * (1.0 - grow) + 6.0, 0.0, TAU, 64, Color(1.0, 0.9, 0.5, 0.8), 2.0)
 
 func _init() -> void:
 	display_name = "Meteor"
 	FirePx.warm()   # the kit's sheets, loaded before the first cast
+	MageFx.warm()
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 40
 	sfx = "fire"

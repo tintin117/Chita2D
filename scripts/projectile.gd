@@ -30,6 +30,15 @@ var stun_dist := 1.0
 var target: Node2D           ## lock-on: steers at this foe until it dashes, phases or goes down. Cover still blocks the shot
 var _flown := 0.0
 var arrow_tex := ""
+const MageFx := preload("res://spells/mage_fx.gd")
+const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
+var ranger_fx := false      ## the Ranger's arrow: drawn by hun0fx (RangerHunFx), not the painted shaft
+var fx_power := 0.0         ## Power Arrow: how full the draw was (0..1), sizes the hun0fx arrow and its hit
+var _arrow_fx: HunFX2D
+const ARROW_DROP_G := 140.0    ## px/s^2 of the arrow's visual sag
+const ARROW_LIFT := 28.0       ## px: the arrow leaves from the bow's height, above the body centre
+const ARROW_DROP_MAX := 18.0   ## px: it settles onto its shadow
+var _orb_fx: Node2D   ## splash orbs: the hun0fx fireball riding on this projectile
 var splash := 0.0           ## > 0: an orb. No direct hit: it bursts (this radius) on the first body it touches or when its life runs out
 var trail := 0.0            ## length of a glowing streak drawn behind it (Power Shot), 0 = none
 var tex_scale := 1.0
@@ -67,6 +76,11 @@ func _ready() -> void:
 	add_to_group("projectiles")   # bots dodge these
 	_life0 = maxf(life, 0.01)
 	_side = 1.0 if int(absf(position.x) * 7.0 + absf(position.y) * 13.0) % 2 == 0 else -1.0   # the same on every peer
+	if splash > 0.0:
+		_orb_fx = MageFx.orb(self)
+	if ranger_fx:
+		_arrow_fx = RangerHunFx.arrow(self, fx_power)
+		_arrow_fx.rotation = velocity.angle() + PI / 2.0
 	collision_layer = 8 if from_player else 16
 	collision_mask = 4 | 2 | 1   # creeps, players and walls (what it flies through: see passes)
 	var shape := CollisionShape2D.new()
@@ -77,20 +91,13 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 func _draw() -> void:
+	if ranger_fx:
+		return   # the arrow and its streak are the hun0fx child
 	if trail > 0.0:   # the streak sits behind the tip, along the flight
 		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
 		draw_line(Vector2(-trail, 0), Vector2.ZERO, Color(color, 0.25), radius * 2.2)
 		draw_line(Vector2(-trail * 0.6, 0), Vector2.ZERO, Color(1, 1, 1, 0.6), 3.0)
-	if splash > 0.0:   # an orb: pixelfx's fireball, a churning white-hot head trailing torn flame (PoE2 Fireball)
-		# It winds in the air: the drawn ball swings off the straight line and snakes a little, back on the line at
-		# the landing spot. Only the drawing curves; the hitbox flies straight, so aim and the burst point hold.
-		var u := clampf(1.0 - life / _life0, 0.0, 1.0)
-		var ahead := clampf(u + 0.03, 0.0, 1.0)
-		var dir := velocity.normalized()
-		var off := _orb_swing(u, dir)
-		var heading := dir * velocity.length() * _life0 * (ahead - u) + _orb_swing(ahead, dir) - off
-		draw_set_transform(off, heading.angle() if heading.length() > 0.01 else velocity.angle(), Vector2.ONE)
-		FirePx.frame(self, "fireball", int(_anim_t * FirePx.STEP) % FirePx.frames("fireball"), Vector2.ZERO)
+	if splash > 0.0:   # an orb: drawn by its hun0fx child (MageFx.orb), nothing to draw here
 		return
 	draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
 	var glow := minf(_flown, 70.0 * tex_scale)   # a short streak in the shooter's colour: every bolt reads at a glance
@@ -139,7 +146,16 @@ func _physics_process(delta: float) -> void:
 		tex_scale *= 1.3
 		radius += 4.0
 		SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 40.0, 0.18)
-	queue_redraw()   # next animation frame / the streak grows / the orb pulses
+	queue_redraw()   # next animation frame / the streak grows
+	if _arrow_fx != null:
+		# Bullet drop (visual only): the shaft sags along a falling curve and noses down;
+		# the hit point and hitbox stay where they were.
+		var fall := minf(0.5 * ARROW_DROP_G * _anim_t * _anim_t, ARROW_DROP_MAX)
+		var vy := ARROW_DROP_G * _anim_t if fall < ARROW_DROP_MAX else 0.0
+		_arrow_fx.position = Vector2(0.0, fall - ARROW_LIFT)
+		_arrow_fx.rotation = (velocity + Vector2(0.0, vy)).angle() + PI / 2.0   # a locked arrow steers
+	if _orb_fx != null:   # the winding ball: the effect rides the same swing the burst point uses
+		_orb_fx.position = _orb_swing(clampf(1.0 - life / _life0, 0.0, 1.0), velocity.normalized())
 	life -= delta
 	if life <= 0.0:
 		if splash > 0.0:
@@ -201,9 +217,16 @@ func _on_body_entered(body: Node) -> void:
 
 func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
 	var by: Node = source if is_instance_valid(source) else null   # a creep can die while its arrow flies
-	return body.take_damage(amount, from, silent and from_player, by, "" if from_player else "creep")
+	var kind := "" if from_player else "creep"
+	if ranger_fx:
+		kind = HeroBasic.RANGER_POWER_HIT if fx_power >= 0.5 else HeroBasic.RANGER_HIT
+	return body.take_damage(amount, from, silent and from_player, by, kind)
 
-func _finish_impact(_landed: bool) -> void:
+func _finish_impact(landed: bool) -> void:
+	if ranger_fx:
+		if not landed:   # a rock or the end of the line: a foe it hit already got its flash (the victim impact)
+			RangerHunFx.hit(get_parent(), global_position, fx_power)
+		return
 	SheetFrames.play_once(get_parent(), global_position, SheetFrames.FX + "AoE/FireAoE/", 0, 40.0, impact_scale).modulate = color.lightened(0.25)
 
 ## Orb burst: everyone hostile within `splash` takes `damage` once (the one it touched included). Runs on every peer;

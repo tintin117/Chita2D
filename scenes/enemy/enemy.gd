@@ -413,7 +413,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		var custom := Player.has_custom_impact(cause)
 		if custom:
 			Player.play_custom_impact(self, cause, (global_position - from_pos).normalized(), impact_power)
-		Player.hit_fx(self, amount, Player.is_local(attacker), false, false, attacker, not custom and cause != Player.PURIFY_IMPACT)
+		Player.hit_fx(self, amount, Player.is_local(attacker), false, false, attacker, not custom and cause != Player.PURIFY_IMPACT, Vector2.ZERO, not Player.is_hunfx_impact(cause))
 	if _state != "windup":
 		_sprite.modulate = Color(2, 2, 2)
 		create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.12)

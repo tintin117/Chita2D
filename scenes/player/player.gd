@@ -85,6 +85,7 @@ var net_pos := Vector2.ZERO   ## replicated; puppets ease toward it
 @export var max_hp := 100
 @export var speed := 260.0
 @export var spells: Array[Spell] = []
+const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
 var hero: Hero              ## set before add_child; defaults to the Wizard
 var prog: Progression       ## XP, level, skill ranks; created by init_loadout()
 var equipment := {}         ## Item.SLOTS entry -> Item
@@ -310,7 +311,7 @@ static func is_local(n: Node) -> bool:
 ## camera shake only when `shaken` (the local human is the victim: shake means "you were hit", and landing a hit
 ## confirms with the freeze, spark, number and sound instead, so the shake never spoils your aim). `felt` (the local
 ## human dealt or took it) adds a beat to the freeze. Also used by the gym dummy.
-static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, shaken := false, attacker: Node = null, show_impact := true, dir := Vector2.ZERO) -> void:
+static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, shaken := false, attacker: Node = null, show_impact := true, dir := Vector2.ZERO, sparks := true) -> void:
 	if not victim.is_inside_tree():
 		return
 	var heavy := amount > KNOCK_LIGHT_DMG
@@ -324,7 +325,8 @@ static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, sha
 		var spark := SheetFrames.play_once(victim.get_parent(), victim.global_position + Vector2(0, -8), fx, 0, 40.0, 0.25 if heavy else 0.4)
 		spark.z_index = 20
 		spark.modulate = tint
-	ImpactFx.sparks(victim.get_parent(), victim.global_position + Vector2(0, -14), dir, tint, heavy or killed)   # debris flies on, away from the hitter
+	if sparks:
+		ImpactFx.sparks(victim.get_parent(), victim.global_position + Vector2(0, -14), dir, tint, heavy or killed)   # debris flies on, away from the hitter
 	if killed:
 		ImpactFx.ring(victim.get_parent(), victim.global_position + Vector2(0, 14), Color(1, 1, 1, 0.8), 80.0)
 	if victim is Player:
@@ -2286,7 +2288,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		if not silent and is_local(attacker):
 			_punch = 1.0
 			_flash()
-			hit_fx(self, amount, true, false, false, attacker, shared_impact, (global_position - from_pos).normalized())
+			hit_fx(self, amount, true, false, false, attacker, shared_impact, (global_position - from_pos).normalized(), not is_hunfx_impact(custom_impact))
 		if attacker is Player and attacker != self and attacker.owns() and not reflected:
 			attacker.on_hit_landed(amount)   # predicted like the impact above: the attacker's peer is the only one that banks it
 			_reflect(attacker, amount)
@@ -2372,7 +2374,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			else:
 				_net_custom_impact(custom_impact, impact_direction, impact_power)
 		if hp > 0 or not online:   # an online kill gets its bigger impact from _net_died, on every peer
-			hit_fx(self, amount, is_local(self) or is_local(attacker), hp == 0, is_local(self), attacker, shared_impact, (global_position - from_pos).normalized())
+			hit_fx(self, amount, is_local(self) or is_local(attacker), hp == 0, is_local(self), attacker, shared_impact, (global_position - from_pos).normalized(), not is_hunfx_impact(custom_impact))
 	if reflected:   # Blademail: a grey number and a tink, so the attacker reads what just bit him
 		_hit_number(amount, MatchEvent.color(MatchEvent.BLADEMAIL))
 		Sfx.play("hit", global_position, -10.0, 1.7)
@@ -2477,10 +2479,18 @@ func _net_hp(value: int) -> void:
 		healed.emit(gained)
 
 static func has_custom_impact(kind: String) -> bool:
-	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS
+	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS or kind == HammerThrow.IMPACT
+
+## Impacts drawn by hun0fx (Knight, Mage, Rogue, Ranger): the old spark debris that every shared hit adds is dropped for them.
+static func is_hunfx_impact(kind: String) -> bool:
+	return kind != "" and (KnightFx.is_impact(kind) or kind in FirePx.IMPACTS or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HammerThrow.IMPACT, PURIFY_IMPACT])
 
 static func play_custom_impact(victim: Node2D, kind: String, direction: Vector2, power: float) -> void:
-	if KnightFx.is_impact(kind):
+	if kind == HammerThrow.IMPACT:
+		HammerThrow.PaladinHunFx.hammer_hit(victim.get_parent(), victim.global_position + Vector2(0, -26))
+	elif kind in [HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT]:
+		RangerHunFx.hit(victim.get_parent(), victim.global_position + Vector2(0, -14), 1.0 if kind == HeroBasic.RANGER_POWER_HIT else 0.0)
+	elif KnightFx.is_impact(kind):
 		KnightFx.victim_impact(victim, kind, direction)
 	elif ChaosFx.is_impact(kind):
 		ChaosFx.victim_impact(victim, kind, direction, power)

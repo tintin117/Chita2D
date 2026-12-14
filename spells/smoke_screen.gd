@@ -1,4 +1,6 @@
 class_name SmokeScreen extends Spell
+const RogueHunFx := preload("res://spells/rogue_hunfx.gd")
+const KnightFx := preload("res://spells/knight_fx.gd")
 ## Rogue ult (Riki-style): drop a cloud of smoke at the cursor for DURATION seconds.
 ##  - Foes inside swing blind: each of their hits has Player.SMOKE_MISS chance to miss.
 ##  - The Rogue inside is veiled: gone from everyone else's screen (sprite, name, bar), nothing can lock onto it, bots
@@ -17,24 +19,23 @@ static func spot(from: Vector2, aim_pos: Vector2) -> Vector2:
 	return from + (aim_pos - from).limit_length(MAX_RANGE)
 
 static func inside(at: Vector2, pos: Vector2) -> bool:
-	return pos.distance_to(at) <= RADIUS
+	return ((pos - at) / KnightFx.GROUND_SCALE).length() <= RADIUS   # the ground is drawn 2:1, so the cloud is an ellipse like the other zones
 
 class Cloud extends Node2D:
-	const SOOT := preload("res://assets/isometric_projecttile/Spells/Rogue/SmokeScreen.png")
-	const SOOT_CELL := Vector2(176, 176)
-	const SOOT_COLUMNS := 8
-	const SOOT_FRAMES := 56
-	const SOOT_FPS := 12.0
 	var caster: Node2D
 	var _age := 0.0
+	var _fx: HunFX2D
 
 	func _ready() -> void:
 		z_index = 8   # above the players: you cannot see who is in there
-		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_to_group("zones")
+		_fx = RogueHunFx.smoke(self, SmokeScreen.RADIUS)
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
+		if _fx and _age >= SmokeScreen.DURATION - 0.6:
+			_fx.stop()   # let it thin out instead of cutting off
+			_fx = null
 		if _age >= SmokeScreen.DURATION:
 			queue_free()
 			return
@@ -45,15 +46,6 @@ class Cloud extends Node2D:
 				if SmokeScreen.inside(global_position, e.global_position) and e.has_method("smoke"):
 					e.smoke(SmokeScreen.REFRESH)
 		queue_redraw()
-
-	func _draw() -> void:
-		var frame := mini(int(_age * SOOT_FPS), SOOT_FRAMES - 1)
-		var column := frame % SOOT_COLUMNS
-		@warning_ignore("integer_division")
-		var row := frame / SOOT_COLUMNS
-		var cell := Rect2(Vector2(column, row) * SOOT_CELL, SOOT_CELL)
-		var half_extent := Vector2.ONE * SmokeScreen.RADIUS
-		draw_texture_rect_region(SOOT, Rect2(-half_extent, half_extent * 2.0), cell)
 
 ## Bots: drop it on a fight, not on empty ground (a foe near the spot it lands).
 func worth_casting(caster: Node2D, aim_pos: Vector2) -> bool:

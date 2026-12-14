@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://beak4kh6hsfyx"
+path="res://.godot/imported/ME_Cylinder_08_invert.obj-c6a3045d0c0d292e19eeb36f80c7c033.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ME_Cylinder_08_invert.obj-c6a3045d0c0d292e19eeb36f80c7c033.mesh"]
+
+source_file="res://addons/hun0fx/meshes/ME_Cylinder_08_invert.obj"
+dest_files=["res://.godot/imported/ME_Cylinder_08_invert.obj-c6a3045d0c0d292e19eeb36f80c7c033.mesh", "res://.godot/imported/ME_Cylinder_08_invert.obj-c6a3045d0c0d292e19eeb36f80c7c033.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=false
+generate_shadow_mesh=false
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=true

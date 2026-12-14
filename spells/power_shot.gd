@@ -1,4 +1,5 @@
 class_name PowerShot extends Spell
+const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
 ## Ranger right click: HOLD to draw the bow, RELEASE to loose. The aim stays free the whole time: track a target, swing
 ## onto a new one, fake one way and fire the other. Everyone sees the aim line grow, so a full draw is a warning too.
 ## The longer the draw (up to CHARGE), the more damage, speed, range and knockback; a full draw pierces everyone on the
@@ -62,7 +63,9 @@ func draw_charge(canvas: CanvasItem, dir: Vector2, p: float) -> void:
 	# feet: a ring that fills clockwise
 	canvas.draw_arc(Vector2(0, 14), 36.0, 0.0, TAU, 32, Color(0, 0, 0, 0.35), 6.0)
 	canvas.draw_arc(Vector2(0, 14), 36.0, -PI / 2.0, -PI / 2.0 + TAU * p, 32, Color(c, 0.95), 5.0)
-	if full:   # the aura: this one hurts, let go
+	if full and canvas is Player and canvas.hero != null and canvas.hero.id == "ranger":   # the aura: this one hurts, let go
+		RangerHunFx.aura(canvas)
+	elif full:
 		canvas.draw_circle(Vector2(0, 14), 44.0 + 6.0 * pulse, Color(FULL, 0.18 + 0.12 * pulse))
 		canvas.draw_arc(Vector2(0, -20), 52.0 + 4.0 * pulse, 0.0, TAU, 40, Color(FULL, 0.6 * pulse), 3.0)
 	# head: bar + label
@@ -89,6 +92,8 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	arrow.trail = lerpf(40.0, 260.0, p)    # a longer streak for a longer draw, so everyone sees which shot is dangerous
 	arrow.color = FULL if p >= 1.0 else LINE
 	arrow.impact_scale = lerpf(0.15, 0.45, p)
+	arrow.ranger_fx = caster is Player and caster.hero != null and caster.hero.id == "ranger"
+	arrow.fx_power = p
 	caster.get_tree().current_scene.add_child(arrow)
 	cast_pitch = lerpf(1.3, 0.75, p)   # a full draw thumps lower
 	cast_vol = lerpf(-4.0, 2.0, p)
