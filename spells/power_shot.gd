@@ -35,6 +35,7 @@ static func pierce_at(p: float) -> int:
 
 func _init() -> void:
 	display_name = "Power Arrow"
+	RangerHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 6.0
 	damage = 42
 	sfx = "bow"

@@ -14,14 +14,16 @@ signal keyboard_toggle_requested
 const WIDTH := 264.0
 const FONT := 16
 const ROW := 26   ## button height
+const FACE := 36.0   ## side of a hero card's picture
 
 var _portrait: TextureRect
 var _name: Label
 var _role: Label
 var _fold: Button
 var _body: VBoxContainer
-var _cards: Array[Button] = []
+var _cards: Array[ChitaButton] = []
 var controller_navigation := false
+var _sheet: Image   ## the portrait atlas, read once for the crops
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -61,17 +63,18 @@ func _ready() -> void:
 	_body.add_child(grid)
 	var group := ButtonGroup.new()
 	for i in heroes.size():
-		var card := ArenaUi.button("", func() -> void: hero_picked.emit(i))
+		var card := ArenaUi.button("", func() -> void: hero_picked.emit(i)) as ChitaButton
 		card.theme_type_variation = &"SmallCard"
 		card.toggle_mode = true
 		card.button_group = group
 		card.tooltip_text = heroes[i].display_name
-		card.icon = _face(heroes[i])
-		card.expand_icon = true
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card.glyph = _face(heroes[i])   # ChitaButton paints over the native icon
+		card.glyph_scale = FACE / card.glyph.get_width()
+		card.pad_x = 0.0
+		card.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # shrunk by an uneven factor: nearest would drop pixels
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if heroes[i].base_id != "":
-			card.self_modulate = heroes[i].tint.lerp(Color.WHITE, 0.4)
+			card.glyph_tint = heroes[i].tint.lerp(Color.WHITE, 0.4)
 		grid.add_child(card)
 		_cards.append(card)
 
@@ -134,6 +137,8 @@ func show_hero(i: int) -> void:
 	_name.text = hero.display_name
 	_role.text = hero.archetype
 	_cards[i].button_pressed = true   # the group lets go of the old card; `pressed` is not emitted
+	for card in _cards:
+		card.look = "gold" if card.button_pressed else ""
 
 func toggle() -> void:
 	_body.visible = not _body.visible
@@ -169,10 +174,16 @@ func _set_controller_focus(node: Node, enabled: bool) -> void:
 	for child in node.get_children():
 		_set_controller_focus(child, enabled)
 
-## The hero's portrait with the empty border of its atlas cell cut off, so it reads at this size.
+## The hero's portrait with the empty border of its atlas cell cut off, so it reads at this size: the smallest square
+## around what is painted (the heroes fill their cells differently, a fixed crop took the Paladin's head off).
 func _face(hero: Hero) -> Texture2D:
 	var face := ArenaUi.portrait(hero, Player.COLORS[0]) as AtlasTexture
-	face.region = face.region.grow(-face.region.size.x * 0.18)
+	if _sheet == null:
+		_sheet = face.atlas.get_image()
+	var used := Rect2(_sheet.get_region(Rect2i(face.region)).get_used_rect())
+	var side := maxf(used.size.x, used.size.y)
+	var at := (used.get_center() - Vector2(side, side) / 2.0).clamp(Vector2.ZERO, face.region.size - Vector2(side, side)).round()
+	face.region = Rect2(face.region.position + at, Vector2(side, side))
 	return face
 
 func _section(title: String) -> void:

@@ -45,11 +45,13 @@ const DISCOVERY_SUB_EXPIRED := "DISCOVERY_EXPIRED"
 ## Local to the job: a cancelled job's result is never delivered, so this
 ## never reaches the caller or telemetry.
 const DISCOVERY_SUB_CANCELLED := "DISCOVERY_CANCELLED"
-## The project walk passed MAX_ENTRIES.
+## The project walk passed MAX_ENTRIES (folders, owner-extension files and the
+## mutation's members) or MAX_WALKED_ENTRIES (every entry).
 const DISCOVERY_SUB_ENTRY_LIMIT := "DISCOVERY_ENTRY_LIMIT"
 ## Owner bytes read across the pass passed MAX_TOTAL_BYTES.
 const DISCOVERY_SUB_BYTE_LIMIT := "DISCOVERY_BYTE_LIMIT"
-## A script or text-resource owner is larger than MAX_FILE_BYTES.
+## A script or text-resource owner is larger than MAX_FILE_BYTES and names a
+## target (or a target's name is not ASCII, so the owner could not be cleared).
 const DISCOVERY_SUB_OWNER_TOO_LARGE := "DISCOVERY_OWNER_TOO_LARGE"
 ## A project directory could not be opened or listed.
 const DISCOVERY_SUB_DIRECTORY_UNREADABLE := "DISCOVERY_DIRECTORY_UNREADABLE"
@@ -61,8 +63,10 @@ const DISCOVERY_SUB_BINARY_UNREADABLE := "DISCOVERY_BINARY_UNREADABLE"
 const DISCOVERY_SUB_LINKED_ENTRY := "DISCOVERY_LINKED_ENTRY"
 ## Entries or owner bytes changed between discovery and revalidation.
 const DISCOVERY_SUB_CHANGED := "DISCOVERY_CHANGED"
-## An owner refers to a target by a UID the UID cache does not map to it.
+## An owner refers to a target by a UID the UID cache maps to another path.
 const DISCOVERY_SUB_UID_UNRESOLVED := "DISCOVERY_UID_UNRESOLVED"
+## An owner refers to a target by a UID the UID cache has no entry for.
+const DISCOVERY_SUB_UID_UNKNOWN := "DISCOVERY_UID_UNKNOWN"
 ## #1120: why a filesystem mutation refused the request, in `error.data.sub_code`
 ## of an INVALID_PARAMS error from handlers/filesystem_mutation.gd, never as the
 ## top-level `error.code` (which stays INVALID_PARAMS so history compares).
@@ -121,8 +125,10 @@ const MUTATION_SUB_DESTINATION_EXISTS := "MUTATION_DESTINATION_EXISTS"
 const MUTATION_SUB_PROJECT_SETTING_REFERENCE := "MUTATION_PROJECT_SETTING_REFERENCE"
 ## An affected scene is open in an editor tab.
 const MUTATION_SUB_SCENE_OPEN := "MUTATION_SCENE_OPEN"
-## An affected resource's UID no longer maps to it in the UID cache.
+## An affected resource's UID maps to another path in the UID cache.
 const MUTATION_SUB_UID_NOT_AUTHORITATIVE := "MUTATION_UID_NOT_AUTHORITATIVE"
+## An affected resource's UID has no entry in the UID cache.
+const MUTATION_SUB_UID_UNKNOWN := "MUTATION_UID_UNKNOWN"
 ## Python-originated transport/attach bridge codes. GDScript has no emit path,
 ## but the public registry intentionally mirrors protocol/errors.py.
 const TRANSPORT_OUTCOME_UNKNOWN := "TRANSPORT_OUTCOME_UNKNOWN"

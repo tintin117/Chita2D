@@ -15,7 +15,7 @@ const PPM_IMPACT := 28.0    ## Meteor impact (radius 170)
 const FIELD_SHIFT := Vector2(2, -5)    ## see lay_on_ground
 const IMPACT_SHIFT := Vector2.ZERO
 
-## Loads the scenes up front so the first cast does not hitch on disk.
+## Gets the effects ready in the background, so the first cast does not freeze on loading and shader compiles.
 static func warm() -> void:
 	HunFXEffect.preload_effects(IDS)
 

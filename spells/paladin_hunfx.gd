@@ -84,15 +84,12 @@ static func shield(caster: Node2D, secs: float) -> void:
 	ring.scale.y *= GROUND_SQUASH
 	ring.z_as_relative = false
 	ring.z_index = -1
-	var t := caster.get_tree().create_timer(maxf(secs - 0.5, 0.1))
-	t.timeout.connect(func() -> void:
-		for f in [fx, ring]:
-			if is_instance_valid(f):
-				f.stop()
-		caster.get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			for f in [fx, ring]:
-				if is_instance_valid(f):
-					f.queue_free()))
+	for f: HunFX2D in [fx, ring]:   # a tween of its own: it goes with the effect when the caster is freed mid-ult
+		var t := f.create_tween()
+		t.tween_interval(maxf(secs - 0.5, 0.1))
+		t.tween_callback(f.stop)
+		t.tween_interval(1.0)
+		t.tween_callback(f.queue_free)
 
 ## Keeps the wings turned with the hero's side. Yaw 0 shows the wings face-on to the camera (they are symmetric), so the
 ## effect is swung TURN degrees toward the side he looks to: looking right turns it one way, looking left the other, and

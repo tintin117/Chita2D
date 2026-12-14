@@ -137,6 +137,7 @@ class Disc extends Node2D:
 
 func _init() -> void:
 	display_name = "Rebound Shield"
+	KnightFx.KnightHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 6.0
 	damage = 18
 	sfx = "swing"

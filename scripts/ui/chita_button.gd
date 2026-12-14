@@ -3,7 +3,11 @@ class_name ChitaButton extends Button
 ## and brightens it, a glint sweeps across in 8 steps, a press sinks it. Variants: "" (slate), "gold", "coral".
 ## Draws itself (text and glyph included) so the lift moves everything; the native text is hidden.
 
-var look := ""                       ## "", "gold", "coral"
+var look := "":                      ## "", "gold", "coral"
+	set(v):
+		look = v
+		if _skin:
+			_skin.queue_redraw()
 var glyph: Texture2D                 ## optional pixel icon drawn left of the text
 var glyph_tint := Color.WHITE
 var glyph_scale := 3.0
@@ -28,7 +32,7 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = false
 	var empty := StyleBoxEmpty.new()
-	empty.content_margin_left = pad_x + ((glyph.get_width() * glyph_scale + 10.0) if glyph else 0.0)   # room for the glyph the skin draws
+	empty.content_margin_left = pad_x + ((glyph.get_width() * glyph_scale + (10.0 if text != "" else 0.0)) if glyph else 0.0)   # room for the glyph the skin draws
 	empty.content_margin_right = pad_x
 	empty.content_margin_top = 0
 	empty.content_margin_bottom = 6

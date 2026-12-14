@@ -85,7 +85,7 @@ class Slam extends Node2D:
 		# The Knight's travel starts on the next tick.
 		if Engine.get_physics_frames() == _cast_frame:
 			return
-		if not _spawned and caster is Player and caster.hero and caster.hero.id == "knight":
+		if not _spawned and is_instance_valid(caster) and caster is Player and caster.hero and caster.hero.id == "knight":
 			_spawned = true
 			KnightHunFx.slam(get_parent(), global_position + GROUND_OFFSET, LEAP)   # starts with the leap, lands with the Knight
 		_age += delta
@@ -151,6 +151,7 @@ class Slam extends Node2D:
 
 func _init() -> void:
 	display_name = "Judgement"
+	KnightHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 26
 	sfx = "swing"

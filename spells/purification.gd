@@ -24,6 +24,7 @@ static func ground_distance(at: Vector2, point: Vector2) -> float:
 
 func _init() -> void:
 	display_name = "Purify"
+	PaladinHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 8.0
 	damage = HEAL
 	sfx = "heal"

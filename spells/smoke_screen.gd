@@ -57,6 +57,7 @@ func worth_casting(caster: Node2D, aim_pos: Vector2) -> bool:
 
 func _init() -> void:
 	display_name = "Smoke Cloud"
+	RogueHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
 	sfx = "dash"

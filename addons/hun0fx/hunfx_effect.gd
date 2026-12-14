@@ -41,6 +41,9 @@ static var fx_dir := ""
 static var pool_size := 8
 static var _scenes := {}
 static var _pool := {}
+static var _queue: Array[String] = []   ## waiting to be made ready, see preload_effects
+static var _warming := false
+const WARM_MS := 4   ## time per frame spent on it (one material can take longer)
 
 static func _dir() -> String:
 	if fx_dir == "":
@@ -61,10 +64,48 @@ static func get_scene(id: String) -> PackedScene:
 		_scenes[id] = sc
 	return _scenes[id]
 
-## Load these effects now (e.g. on a loading screen) so spawn() never reads from disk during play.
+## Chita: get these effects ready while the game runs, so the first cast does not freeze it. Returns at once.
+## Loading the scene is the small part; what hurts is the first use of each material, which compiles its shader (an effect
+## has dozens: up to 0.6 s in one go on a cold shader cache). So the files load on Godot's loader threads and the
+## materials are compiled here one by one, WARM_MS per frame. A cast that comes first just does the rest itself.
+## Do not move the compiling to a worker thread: it was tried, and Godot's particle shader compiler crashes or deadlocks
+## there as soon as the main thread casts, swaps hero or quits.
 static func preload_effects(ids: Array) -> void:
-	for id in ids:
-		get_scene(id)
+	if DisplayServer.get_name() == "headless":
+		return   # nothing to draw
+	for id: String in ids:
+		if not _scenes.has(id) and not _queue.has(id):
+			_queue.append(id)
+	if not _warming:
+		_warm()
+
+static func _warm() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	_warming = true
+	await tree.process_frame   # not in the middle of building the hero
+	var t := Time.get_ticks_msec()
+	while not _queue.is_empty():
+		var id: String = _queue.pop_front()
+		var path := _dir() + id + ".tscn"
+		ResourceLoader.load_threaded_request(path)
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await tree.process_frame
+			t = Time.get_ticks_msec()
+		var sc := ResourceLoader.load_threaded_get(path) as PackedScene
+		if sc == null:
+			continue   # get_scene reports it if it is ever played
+		_scenes[id] = sc
+		var state := sc.get_state()
+		for n in state.get_node_count():
+			for p in state.get_node_property_count(n):
+				var m: Variant = state.get_node_property_value(n, p)
+				if not m is Material:
+					continue
+				m.get_rid()   # compiles
+				if Time.get_ticks_msec() - t >= WARM_MS:
+					await tree.process_frame
+					t = Time.get_ticks_msec()
+	_warming = false
 
 ## Instance an effect by catalog id, add it under `parent` and place it (global transform). Plays immediately.
 ## Reuses a finished instance of the same effect when one is pooled; tuning (tempo, intensity, hue, saturation,

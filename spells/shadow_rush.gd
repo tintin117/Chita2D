@@ -62,6 +62,7 @@ class Trail extends Node2D:
 
 func _init() -> void:
 	display_name = "Shadow Rush"
+	RogueHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 6.0
 	damage = 8         # light: a flinch, not a launch; the freeze is the point
 	sfx = "dash"

@@ -271,6 +271,29 @@ func test_ranger_kit_is_power_shot_steady_aim_arrow_rain() -> void:
 	assert_true(kit[Player.ULT_SLOT] is FocusFire, "Arrow Rain moved to the Scout; Focus Fire is the WR ult")
 	assert_eq(kit[0].charge_time(), 0.0, "the basic is still press to fire")
 
+func test_full_draw_aura_comes_back_after_the_last_one_freed_itself() -> void:
+	var fx := preload("res://spells/ranger_hunfx.gd")
+	var p := _ranger()
+	var gone := Node2D.new()
+	p.set_meta("pw_aura", gone)
+	gone.free()
+	fx.aura(p)
+	var a: Variant = p.get_meta("pw_aura")
+	assert_true(is_instance_valid(a), "a second full draw gets a new aura")
+	if is_instance_valid(a):
+		track(a)
+
+func test_guardian_shields_loop_without_a_jump_and_fade_only_at_the_ends() -> void:
+	assert_eq(GuardianAngel.Orbit.frames().get_frame_count("fx"), 15, "the shield frames are imported")
+	for secs: float in [0.5, GuardianAngel.DURATION, 8.0]:
+		var last := 0
+		for i in range(1, 2000):
+			var f := GuardianAngel.Orbit.frame_at(secs * i / 2000.0, secs)
+			if f != last:
+				assert_true(f == last + 1 or (last == 13 and f == 1), "%d -> %d" % [last, f])
+			last = f
+		assert_eq(last, 14, "ends on the fade-out")
+
 func test_power_shot_grows_with_the_draw() -> void:
 	assert_gt(PowerShot.reach_at(1.0), PowerShot.reach_at(0.2))
 	assert_gt(PowerShot.speed_at(1.0), PowerShot.speed_at(0.2))

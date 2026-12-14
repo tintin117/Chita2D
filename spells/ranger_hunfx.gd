@@ -99,11 +99,12 @@ class Aura extends Node2D:
 			get_tree().create_timer(0.8).timeout.connect(queue_free)
 
 static func aura(canvas: Node2D) -> void:
-	var a: Aura = canvas.get_meta("pw_aura", null)
-	if a != null and is_instance_valid(a) and a.is_processing():
-		a.seen = Time.get_ticks_msec()
+	# untyped on purpose: the last charge's aura frees itself, and a freed object can't go in a typed variable
+	var old: Variant = canvas.get_meta("pw_aura") if canvas.has_meta("pw_aura") else null
+	if is_instance_valid(old) and old.is_processing():
+		old.seen = Time.get_ticks_msec()
 		return
-	a = Aura.new()
+	var a := Aura.new()
 	a.seen = Time.get_ticks_msec()
 	canvas.set_meta("pw_aura", a)
 	canvas.add_child.call_deferred(a)

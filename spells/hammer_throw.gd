@@ -80,6 +80,7 @@ class Hammer extends Node2D:
 
 func _init() -> void:
 	display_name = "Hammer"
+	PaladinHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 0.85
 	damage = 12
 	sfx = "swing"

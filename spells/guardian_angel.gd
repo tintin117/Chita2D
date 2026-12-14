@@ -12,12 +12,13 @@ static func show_mantle(caster: Player, duration: float) -> void:
 	# The painted wings and guard (class Mantle below) are retired: Guardian Grace is Skill_DivineShield now.
 	var held := caster.get_node_or_null(^"GuardianShield")
 	if held != null:
-		held.queue_free()
-	var marker := Node.new()
-	marker.name = "GuardianShield"
-	caster.add_child(marker)
+		held.free()
+	var orbit := Orbit.new()
+	orbit.name = "GuardianShield"
+	orbit.caster = caster
+	orbit.duration = duration
+	caster.add_child(orbit)
 	PaladinHunFx.shield(caster, duration)
-	caster.get_tree().create_timer(duration).timeout.connect(marker.queue_free)
 
 ## Bots: save it for when it saves you (hurt, with a foe close).
 func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:
@@ -30,6 +31,8 @@ func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:
 
 func _init() -> void:
 	display_name = "Guardian Grace"
+	PaladinHunFx.warm()   # the kit's effects, made ready before the first cast
+	Orbit.frames()
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 0
 	sfx = "heal"
@@ -42,6 +45,53 @@ func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	if caster.has_method("guardian"):
 		caster.guardian(DURATION)
 	return cooldown
+
+## Four gold shields circling the Paladin while nothing can hurt him (Buff7 in the SmallScaleInt desert pack). They dissolve in as the ult
+## starts and out on the frame it ends, so the last shields going means the protection is going.
+class Orbit extends Node2D:
+	const ART := SheetFrames.FX + "Spells/Paladin/GuardianShields/"
+	const FPS := 12.0                  ## the pack's own speed
+	const LOOP := 13                   ## frames 1..13 are a quarter turn: with four shields, 14 is in the same place as 1
+	const PIVOT := Vector2(62, 59)     ## centre of the circle in the 124 px frame
+	const AT := Vector2(0, -20)        ## the Paladin's chest
+
+	var caster: Player
+	var duration := DURATION
+	var _age := 0.0
+	var _frames := frames()
+	var _back := Node2D.new()          ## the far half, behind him
+
+	static func frames() -> SpriteFrames:
+		return SheetFrames.seq(ART, FPS)
+
+	## The frame to show at `age`: 0, then whole quarter turns, then 14. The speed is nudged so that they fill `secs`.
+	static func frame_at(age: float, secs: float) -> int:
+		var turns := maxi(1, roundi((secs * FPS - 2.0) / LOOP))
+		var total := turns * LOOP + 2
+		var i := clampi(int(age / secs * total), 0, total - 1)
+		return 0 if i == 0 else (LOOP + 1 if i == total - 1 else (i - 1) % LOOP + 1)
+
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		position = AT
+		scale = Vector2.ONE * Player.SPRITE_SCALE
+		z_index = 4
+		_back.z_index = -5
+		add_child(_back)
+		_back.draw.connect(func() -> void: _half(_back, 0.0, PIVOT.y))
+		draw.connect(func() -> void: _half(self, PIVOT.y, 124.0 - PIVOT.y))
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= duration or caster.down:
+			queue_free()
+			return
+		queue_redraw()
+		_back.queue_redraw()
+
+	func _half(canvas: Node2D, top: float, height: float) -> void:
+		var tex := _frames.get_frame_texture("fx", frame_at(_age, duration))
+		canvas.draw_texture_rect_region(tex, Rect2(Vector2(0, top) - PIVOT, Vector2(124, height)), Rect2(0, top, 124, height))
 
 class Mantle extends Node2D:
 	const SPREAD_END := 0.18
