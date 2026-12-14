@@ -1,14 +1,10 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://dtqebmq1kdju3"]
 
-[ext_resource type="Texture2D" path="res://assets/isometric_tileset/spritesheet.png" id="1_hiaro"]
-
-[ext_resource type="Texture2D" path="res://assets/isometric_tileset/arena_surfaces.png" id="2_arena_surfaces"]
-
-[ext_resource type="Texture2D" path="res://assets/isometric_tileset/market_square/cobbles.png" id="3_market_cobbles"]
-
-[ext_resource type="Texture2D" path="res://assets/isometric_tileset/forest_shrine/paving.png" id="4_shrine_paving"]
-
-[ext_resource type="Texture2D" path="res://assets/isometric_tileset/colosseum/sandstone.png" id="5_colosseum_floor"]
+[ext_resource type="Texture2D" uid="uid://3qt5wi7vjjw8" path="res://assets/isometric_tileset/spritesheet.png" id="1_hiaro"]
+[ext_resource type="Texture2D" uid="uid://bumym56hip4q1" path="res://assets/isometric_tileset/arena_surfaces.png" id="2_arena_surfaces"]
+[ext_resource type="Texture2D" uid="uid://dr703yt00p72q" path="res://assets/isometric_tileset/market_square/cobbles.png" id="3_market_cobbles"]
+[ext_resource type="Texture2D" uid="uid://ctp4j1b83yep3" path="res://assets/isometric_tileset/forest_shrine/paving.png" id="4_shrine_paving"]
+[ext_resource type="Texture2D" uid="uid://b5mnshr02jmsh" path="res://assets/isometric_tileset/colosseum/sandstone.png" id="5_colosseum_floor"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_gcb47"]
 texture = ExtResource("1_hiaro")

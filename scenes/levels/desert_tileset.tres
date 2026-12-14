@@ -1,8 +1,8 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://404eqkj21idd"]
 
-[ext_resource type="Texture2D" path="res://assets/desert/ground.png" id="0"]
-[ext_resource type="Texture2D" path="res://assets/desert/overlay.png" id="1"]
-[ext_resource type="Texture2D" path="res://assets/desert/props_atlas.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://m1j0ipmh3vme" path="res://assets/desert/ground.png" id="0"]
+[ext_resource type="Texture2D" uid="uid://ca5hyd54wmf4k" path="res://assets/desert/overlay.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://d3ealivkn6tyt" path="res://assets/desert/props_atlas.png" id="2"]
 [ext_resource type="Material" path="res://scenes/levels/plant_sway.tres" id="sway"]
 
 [sub_resource type="TileSetAtlasSource" id="src0"]

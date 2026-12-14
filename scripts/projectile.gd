@@ -35,6 +35,12 @@ const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
 var ranger_fx := false      ## the Ranger's arrow: drawn by hun0fx (RangerHunFx), not the painted shaft
 var fx_power := 0.0         ## Power Arrow: how full the draw was (0..1), sizes the hun0fx arrow and its hit
 var _arrow_fx: HunFX2D
+const ShadeHunFx := preload("res://spells/shade_hunfx.gd")
+var shade_fx := false       ## the Shade's dagger / fan knife: drawn by hun0fx (ShadeHunFx), not the painted streak
+var shade_size := 1.0       ## 1 = a dagger, smaller for a fan knife, bigger for a crit
+var shade_crit := false
+var shade_fan := false       ## a Fan of Knives blade: Dark Spear art and hit
+var _blade_fx: HunFX2D
 const ARROW_DROP_G := 140.0    ## px/s^2 of the arrow's visual sag
 const ARROW_LIFT := 28.0       ## px: the arrow leaves from the bow's height, above the body centre
 const ARROW_DROP_MAX := 18.0   ## px: it settles onto its shadow
@@ -81,6 +87,10 @@ func _ready() -> void:
 	if ranger_fx:
 		_arrow_fx = RangerHunFx.arrow(self, fx_power)
 		_arrow_fx.rotation = velocity.angle() + PI / 2.0
+	if shade_fx:
+		_blade_fx = ShadeHunFx.dagger(self, shade_size, shade_fan)
+		_blade_fx.rotation = velocity.angle() + PI / 2.0
+		_blade_fx.position = Vector2(0.0, -6.0)
 	collision_layer = 8 if from_player else 16
 	collision_mask = 4 | 2 | 1   # creeps, players and walls (what it flies through: see passes)
 	var shape := CollisionShape2D.new()
@@ -91,7 +101,7 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 func _draw() -> void:
-	if ranger_fx:
+	if ranger_fx or shade_fx:
 		return   # the arrow and its streak are the hun0fx child
 	if trail > 0.0:   # the streak sits behind the tip, along the flight
 		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)
@@ -154,6 +164,8 @@ func _physics_process(delta: float) -> void:
 		var vy := ARROW_DROP_G * _anim_t if fall < ARROW_DROP_MAX else 0.0
 		_arrow_fx.position = Vector2(0.0, fall - ARROW_LIFT)
 		_arrow_fx.rotation = (velocity + Vector2(0.0, vy)).angle() + PI / 2.0   # a locked arrow steers
+	if _blade_fx != null:
+		_blade_fx.rotation = velocity.angle() + PI / 2.0   # a locked dagger steers
 	if _orb_fx != null:   # the winding ball: the effect rides the same swing the burst point uses
 		_orb_fx.position = _orb_swing(clampf(1.0 - life / _life0, 0.0, 1.0), velocity.normalized())
 	life -= delta
@@ -220,9 +232,15 @@ func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
 	var kind := "" if from_player else "creep"
 	if ranger_fx:
 		kind = HeroBasic.RANGER_POWER_HIT if fx_power >= 0.5 else HeroBasic.RANGER_HIT
+	if shade_fx:
+		kind = ShadeHunFx.CRIT_HIT if shade_crit else (ShadeHunFx.FAN_HIT if shade_fan else ShadeHunFx.HIT)
 	return body.take_damage(amount, from, silent and from_player, by, kind)
 
 func _finish_impact(landed: bool) -> void:
+	if shade_fx:
+		if not landed:   # a rock or the end of the line: a foe it hit already got its flash (the victim impact)
+			ShadeHunFx.hit(get_parent(), global_position, shade_size, shade_fan)
+		return
 	if ranger_fx:
 		if not landed:   # a rock or the end of the line: a foe it hit already got its flash (the victim impact)
 			RangerHunFx.hit(get_parent(), global_position, fx_power)

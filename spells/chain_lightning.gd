@@ -11,6 +11,7 @@ const JUMP := 230.0
 const CHAINS := 3
 const FALLOFF := 0.75        ## each jump deals this much of the one before
 const BOLT := Color(0.55, 0.75, 1.0)   ## the kit's old smooth tint (Ball Lightning still uses it)
+const SorcererHunFx := preload("res://spells/sorcerer_hunfx.gd")
 const StormPx := preload("res://spells/storm_px.gd")
 const LightningPx := preload("res://spells/lightning_px.gd")
 const FRAME := 30.0                      ## Arc drawings per second: one link per drawing
@@ -45,65 +46,21 @@ static func link_damage(base: int, i: int) -> int:
 	return maxi(roundi(base * pow(FALLOFF, i)), 1)
 
 class Arc extends Node2D:
-	## Pixel bolts along the chain points (world positions), inked like the pixelfx library's chain lightning: a deep
-	## violet halo, a pale body and a white core, finely jagged, re-jagged every other drawing so it crackles. The
-	## chain jumps: link i lights up FRAME-th of a second after link i-1, a white hero drawing, a bright one, two thin
-	## ones, then it breaks up. Each foe gets the baked zap knot (LightningBolt.victim_impact): the first from its confirmed
-	## hit, the silent jumps as their links land.
-	## Damage is already dealt (instantly) when this draws; the whole chain is gone in about 0.23 s.
+	## One hun0fx beam per link (SorcererHunFx.beam), link i lighting up i/FRAME seconds after the one before so the chain
+	## jumps. Damage is already dealt (instantly) when this is made; the whole chain is gone in about a second.
 	var points: PackedVector2Array
 	var big := false
 	var fizzle := false   ## no foe: the last point is just where the zap died
-	var _age := 0.0
-	var _drawn := -1
-	var _seed := 0
 
 	func _ready() -> void:
 		z_index = 6
-		_seed = randi()
-
-	func _process(delta: float) -> void:
-		_age += delta
-		var f := int(_age * FRAME)
-		if f >= points.size() + 4:
-			queue_free()
-			return
-		if f != _drawn:
-			_drawn = f
-			queue_redraw()
-
-	func _draw() -> void:
-		var f := int(_age * FRAME)
-		var art := PackedVector2Array()
-		for p in points:
-			art.append((to_local(p) / StormPx.PX).round())
-		if f < 3:   # the spark leaving the hand
-			StormPx.blob(self, art[0], 3 - f, 3 - f, LightningBolt.C2)
-			StormPx.blob(self, art[0], 2 - f, 2 - f, LightningBolt.WHITE)
-		for i in range(1, art.size()):
-			var age := f - (i - 1)
-			if age < 0:
-				break
-			var rng := RandomNumberGenerator.new()
-			rng.seed = _seed + i * 13 + (age >> 1)
-			var path := StormPx.jag(rng, art[i - 1], art[i], 6.0, 4)
-			var thin := 0 if i == 1 or big else 2   # later links a touch thinner: the falloff
-			if age < 2:
-				for k in StormPx.forks(rng, path, 2 - (thin >> 1)):
-					StormPx.layered(self, k, [3, 1], [LightningBolt.C5, LightningBolt.C2])
-			match age:
-				0:   # the hero drawing: the body goes white
-					StormPx.layered(self, path, [5 - thin, 3 - (thin >> 1), 1], [LightningBolt.C4, LightningBolt.WHITE, LightningBolt.WHITE])
-				1:
-					StormPx.layered(self, path, [5 - thin, 3 - (thin >> 1), 1], [LightningBolt.C5, LightningBolt.C2, LightningBolt.WHITE])
-				2, 3:
-					StormPx.layered(self, path, [3, 1], [LightningBolt.C5, LightningBolt.C2 if age == 2 else LightningBolt.C3])
-				4:
-					StormPx.broken(self, path, LightningBolt.C4)
-			if age < 5:
-				if fizzle and i == art.size() - 1:   # where a miss dies: a little pop
-					StormPx.blob(self, art[i], maxf(0.0, 3.0 - age), maxf(0.0, 3.0 - age), LightningBolt.C2)
-				StormPx.burst(self, art[i], age / 5.0, _seed + i, 8, 9.0)
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			get_tree().create_timer((i - 1) / FRAME).timeout.connect(func() -> void:
+				if is_inside_tree():
+					SorcererHunFx.beam(self, to_local(a), to_local(b)))
+		get_tree().create_timer(points.size() / FRAME + 1.2).timeout.connect(queue_free)
 
 ## The jump's hit knot, `delay` seconds from now (when its link lands in the Arc).
 static func knot_later(caster: Node2D, delay: float, victim: Node2D) -> void:
@@ -112,7 +69,7 @@ static func knot_later(caster: Node2D, delay: float, victim: Node2D) -> void:
 			LightningBolt.victim_impact(victim, true))
 
 func _init() -> void:
-	LightningPx.warm()   # the kit's sheets (the hit knot), loaded before the first cast
+	SorcererHunFx.warm()
 	display_name = "Chain Lightning"
 	cooldown = 0.55
 	damage = 11

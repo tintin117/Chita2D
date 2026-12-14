@@ -28,6 +28,9 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	for k in directions(d):
 		var p := Projectile.new().setup(caster.global_position + k * 24.0 + Vector2(0, 8), k * SPEED, damage, true, caster)
 		p.radius = 11.0
+		p.shade_fx = true
+		p.shade_size = 0.8
+		p.shade_fan = true
 		p.life = RANGE / SPEED
 		p.color = COLOR
 		p.trail = 50.0

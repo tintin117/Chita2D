@@ -61,6 +61,10 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var crit := focus_mult(at)
 	var p := Projectile.new().setup(caster.global_position + d * 26.0 + Vector2(0, 8), d * SPEED, roundi(damage * crit), true, caster)
 	p.basic = true
+	p.shade_fx = true
+	p.shade_fan = true   # the same Dark Spear as the Fan of Knives
+	p.shade_crit = crit > 1.0
+	p.shade_size = 1.4 if crit > 1.0 else 1.0
 	p.radius = 12.0
 	p.life = range_px / SPEED
 	p.color = CRIT_COLOR if crit > 1.0 else COLOR

@@ -86,6 +86,7 @@ var net_pos := Vector2.ZERO   ## replicated; puppets ease toward it
 @export var speed := 260.0
 @export var spells: Array[Spell] = []
 const RangerHunFx := preload("res://spells/ranger_hunfx.gd")
+const ShadeHunFx := preload("res://spells/shade_hunfx.gd")
 var hero: Hero              ## set before add_child; defaults to the Wizard
 var prog: Progression       ## XP, level, skill ranks; created by init_loadout()
 var equipment := {}         ## Item.SLOTS entry -> Item
@@ -2479,15 +2480,17 @@ func _net_hp(value: int) -> void:
 		healed.emit(gained)
 
 static func has_custom_impact(kind: String) -> bool:
-	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS or kind == HammerThrow.IMPACT
+	return ChaosFx.is_impact(kind) or KnightFx.is_impact(kind) or kind in [HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or kind in FirePx.IMPACTS or kind == HammerThrow.IMPACT or ShadeHunFx.is_impact(kind)
 
 ## Impacts drawn by hun0fx (Knight, Mage, Rogue, Ranger): the old spark debris that every shared hit adds is dropped for them.
 static func is_hunfx_impact(kind: String) -> bool:
-	return kind != "" and (KnightFx.is_impact(kind) or kind in FirePx.IMPACTS or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HammerThrow.IMPACT, PURIFY_IMPACT])
+	return kind != "" and (KnightFx.is_impact(kind) or kind in FirePx.IMPACTS or kind in [HeroBasic.ROGUE_STAB_HIT, HeroBasic.ROGUE_RUSH_HIT, HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT, HammerThrow.IMPACT, PURIFY_IMPACT, LightningBolt.IMPACT, ChainLightning.IMPACT, Thunderstorm.IMPACT] or ShadeHunFx.is_impact(kind))
 
 static func play_custom_impact(victim: Node2D, kind: String, direction: Vector2, power: float) -> void:
 	if kind == HammerThrow.IMPACT:
 		HammerThrow.PaladinHunFx.hammer_hit(victim.get_parent(), victim.global_position + Vector2(0, -26))
+	elif ShadeHunFx.is_impact(kind):
+		ShadeHunFx.hit(victim.get_parent(), victim.global_position + Vector2(0, -16), 1.3 if kind == ShadeHunFx.CRIT_HIT else (0.7 if kind == ShadeHunFx.RING_HIT else 1.0), kind != ShadeHunFx.RING_HIT)
 	elif kind in [HeroBasic.RANGER_HIT, HeroBasic.RANGER_POWER_HIT]:
 		RangerHunFx.hit(victim.get_parent(), victim.global_position + Vector2(0, -14), 1.0 if kind == HeroBasic.RANGER_POWER_HIT else 0.0)
 	elif KnightFx.is_impact(kind):
