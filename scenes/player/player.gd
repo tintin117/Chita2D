@@ -95,6 +95,17 @@ var cooldown_mult := 1.0
 var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
+var auto_spells: Array[Spell] = []   ## Draft Rounds: the bag's weapons and skills in no hand; they fire by themselves
+var auto_cd: Array[float] = []       ## seconds until each of auto_spells may fire again
+var _hand_ids: Array[String] = ["", ""]   ## Draft Rounds: the bag item in each hand ("" = the bare Bonk / Hook)
+var _auto_ids: Array[String] = []    ## the bag item of each of auto_spells
+var _gifts := {}                     ## bag item -> the gifts it gets from its links (Draft.gifts_to)
+var _links := {}                     ## bag item -> the items linked to it (Draft.linked)
+var _volleyed := {}                  ## items a volley just made ready: their own cast sets nothing else off (no loops)
+var _gift_burn_left := 0.0           ## a "burn" gift: hits burn while this runs (hero.kindling, every peer)
+var _kindling_base := false          ## hero.kindling from the build itself, restored when the burn gift runs out
+const GIFT_SHIELD := 12              ## HP a "shield" gift's bubble absorbs
+const GIFT_ECHO := 0.4               ## an echo's share of the damage
 var no_respawn := false     ## Draft Rounds: dead until the next round
 var pvp_off := false        ## Draft Rounds creep round: players cannot hurt, target or be hit by each other's attacks
 var ui_open := false        ## local human only: a panel over the game (the creep-round shop) holds the controls
@@ -476,12 +487,27 @@ func apply_build(new_build: Dictionary) -> void:
 	_sync_basic_passive()
 	recalc_stats()
 	clear_weapons()
-	var id := Draft.owned_of_kind(build, "w")
-	if id != "":
-		var base: Array = Draft.WEAPONS[Draft.key(id)]
-		var level: int = build[id] - 1
-		weapons[0] = FsWeapon.make_permanent(Draft.key(id), roundi(base[0] * Draft.LEVEL_DAMAGE[level] * damage_mult),
-			base[1] * Draft.LEVEL_COOLDOWN[level])
+	for hand in 2:
+		var id := Draft.in_hand(build, hand)
+		if Draft.kind(id) == "w":
+			weapons[hand] = Draft.item_spell(build, id, damage_mult)
+			weapons[hand].slot = hand
+	auto_spells.clear()
+	auto_cd.clear()
+	_auto_ids = Draft.auto_items(build)
+	for id in _auto_ids:
+		auto_spells.append(Draft.item_spell(build, id, damage_mult))
+		auto_cd.append(0.5 + auto_cd.size() * 0.3)   # staggered, so a full bag does not all go off on the first frame
+	_hand_ids = [Draft.in_hand(build, 0), Draft.in_hand(build, 1)]
+	_gifts.clear()
+	_links.clear()
+	_volleyed.clear()
+	for id in _auto_ids + _hand_ids:
+		if id != "":
+			_gifts[id] = Draft.gifts_to(build, id)
+			_links[id] = Draft.linked(build, id)
+	_kindling_base = hero.kindling
+	_gift_burn_left = 0.0
 	cooldowns.fill(0.0)
 	dash_charges = MAX_DASH
 	dash_recharge = 0.0
@@ -933,6 +959,10 @@ func _input(event: InputEvent) -> void:
 		_mouse_aim = false
 
 func _physics_process(delta: float) -> void:
+	if _gift_burn_left > 0.0:   # a burn gift running out (every peer: the victims read hero.kindling)
+		_gift_burn_left -= delta
+		if _gift_burn_left <= 0.0:
+			hero.kindling = _kindling_base
 	_tick_bomb(delta)
 	_tick_weapons()
 	if _tag:   # Fog: name tags off for everyone but yourself
@@ -997,6 +1027,7 @@ func _physics_process(delta: float) -> void:
 		velocity = (move + chase) * speed * _speed_mult() * (ATTACK_MOVE if _cast_time > 0.0 else 1.0)  # a swing slows you a little instead of rooting you (move or chase is zero)
 		velocity = shore_guard(velocity)   # you never walk into the water yourself: only a knockback (added below) puts you in
 		_try_cast()
+		_tick_auto(get_physics_process_delta_time())
 		_try_emote()
 	_check_launch()
 	knock = knock_guard(knock)
@@ -2077,6 +2108,91 @@ func _try_cast() -> void:
 			_net_cast.rpc(i + (WEAPON_CAST if weapon_active(i) else 0), dir, aim_pos, randi(), foe.get_path() if foe else NodePath(), 1.0)
 			return
 
+## Draft Rounds, owner only: each bag weapon or skill in no hand fires at the nearest foe in its reach when ready.
+func _tick_auto(delta: float) -> void:
+	if auto_spells.is_empty() or peaceful or _chat_locked() or buffed("chicken") or _hex_left > 0.0 or _vanish_left > 0.0:
+		return
+	var foes := Spell.foes(self)
+	for i in auto_spells.size():
+		auto_cd[i] -= delta
+		if auto_cd[i] > 0.0:
+			continue
+		var spell := auto_spells[i]
+		var reach: float = (spell as FsWeapon).max_range if spell is FsWeapon else Draft.AUTO_RANGE
+		var foe: Node2D = null
+		for f in foes:
+			if global_position.distance_to(f.global_position) <= reach and (foe == null \
+					or global_position.distance_squared_to(f.global_position) < global_position.distance_squared_to(foe.global_position)):
+				foe = f
+		if foe == null:
+			continue
+		auto_cd[i] = 0.25   # until the cast comes back with its real cooldown (it is local, so right away offline)
+		_net_auto_cast.rpc(i, (foe.global_position - global_position).normalized(), foe.global_position, randi(), foe.get_path())
+
+## A bag spell going off by itself, on every peer: no cast lock, no animation, no slot cooldown.
+@rpc("authority", "call_local", "reliable")
+func _net_auto_cast(i: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path: NodePath) -> void:
+	if i < 0 or i >= auto_spells.size():
+		return
+	var spell := auto_spells[i]
+	rng.seed = seed_value
+	spell.lock = get_node_or_null(lock_path) as Node2D
+	var cd := spell.cast(self, dir, pos)
+	spell.lock = null
+	auto_cd[i] = cd * cooldown_mult * Draft.AUTO_CD
+	_item_cast(_auto_ids[i], spell, dir, pos, seed_value)
+
+## Draft Rounds, every peer: bag item `id` just cast `spell`. Runs the gifts it gets from its links, then the ones it
+## gives on its own cast (volley, refund).
+func _item_cast(id: String, spell: Spell, dir: Vector2, pos: Vector2, seed_value: int) -> void:
+	if id == "":
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	for gift: String in _gifts.get(id, []):
+		match gift:
+			"echo":
+				get_tree().create_timer(0.25).timeout.connect(_echo.bind(spell, dir, pos, seed_value))
+			"burn":
+				_gift_burn_left = 1.5
+				hero.kindling = true
+			"shield":
+				shield_hp = maxi(shield_hp, GIFT_SHIELD)
+				buffs["shield"] = maxf(buffs.get("shield", 0.0), now + 1.0)
+			"haste":
+				buffs["speed"] = maxf(buffs.get("speed", 0.0), now + 1.0)
+			"heal":
+				if owns():
+					heal(int(max_hp * 0.03))
+					_net_hp.rpc(hp)
+	if _volleyed.erase(id):
+		return   # it fired because of a volley: it sets nothing else off
+	var mine: String = Draft.GIFTS.get(id, "")
+	if mine in ["volley", "refund"]:
+		for other: String in _links.get(id, []):
+			if mine == "volley":
+				_volleyed[other] = true
+			_hurry(other, INF if mine == "volley" else 1.5)
+
+## Takes `secs` off bag item `id`'s cooldown (INF: ready now).
+func _hurry(id: String, secs: float) -> void:
+	var hand := _hand_ids.find(id)
+	if hand >= 0:
+		cooldowns[hand] = maxf(cooldowns[hand] - secs, 0.0)
+	var i := _auto_ids.find(id)
+	if i >= 0:
+		auto_cd[i] = maxf(auto_cd[i] - secs, 0.0)
+
+## An echo gift: the same spell again, weaker, a beat later.
+## ponytail: its rng is reseeded, but the timer may land between other casts on another peer: spread can differ a little.
+func _echo(spell: Spell, dir: Vector2, pos: Vector2, seed_value: int) -> void:
+	if down or not is_inside_tree():
+		return
+	var full := spell.damage
+	spell.damage = roundi(full * GIFT_ECHO)
+	rng.seed = seed_value + 7
+	spell.cast(self, dir, pos)
+	spell.damage = full
+
 ## Runs on every peer (offline: just here), so every screen gets the same projectiles / sweeps / explosions.
 ## Damage still only lands on the victim's own peer (see take_damage).
 @rpc("authority", "call_local", "reliable")
@@ -2133,6 +2249,8 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		cd /= FocusFire.RATE   # Focus Fire: the bow sings
 	cooldowns[slot] = cd
 	cooldown_max[slot] = cd
+	if slot < _hand_ids.size():
+		_item_cast(_hand_ids[slot], spell, dir, pos, seed_value)
 	_cast_time = clampf(cd, 0.25, SWING_TIME)  # cover fast-attack cooldowns so tapping never unlocks movement
 	if ai:
 		ai.on_spell_cast(slot)

@@ -18,17 +18,156 @@ func test_every_item_has_a_name_text_and_price() -> void:
 	for k: String in Draft.WEAPONS:
 		assert_true(FsWeapon.DEFS.has(k), k)
 
-func test_buying_levels_up_and_swaps() -> void:
-	var b := Draft.bought({}, "w:hammer")
-	assert_eq(b, {"w:hammer": 1})
+## A build from an empty bag of `rows` rows, each id bought once in order.
+static func _bag(ids: Array, rows := Draft.BAG_ROWS) -> Dictionary:
+	var b := {Draft.BAG: {"rows": rows, "at": {}}}
+	for id: String in ids:
+		b = Draft.bought(b, id)
+	return b
+
+func test_buying_places_and_levels() -> void:
+	var start := Draft.start_build()
+	assert_eq(Draft.in_hand(start, 1), Draft.HOOK, "everyone starts with the Hook on RMB")
+	assert_eq(Draft.in_hand(start, 0), "", "and a bare Bonk on LMB")
+	var b := Draft.bought(start, "w:hammer")
+	assert_eq(Draft.in_hand(b, 0), "w:hammer", "a first weapon goes in the empty LMB hand")
 	b = Draft.bought(b, "w:hammer")
-	assert_eq(b["w:hammer"], 2)
-	assert_eq(Draft.replaces(b, "w:rocket"), "w:hammer")
-	b = Draft.bought(b, "w:rocket")
-	assert_eq(b, {"w:rocket": 1}, "one weapon: the new one throws the old away, level and all")
-	assert_eq(Draft.level_of({}, Draft.HOOK), 1, "everyone starts with the Hook")
-	assert_eq(Draft.bought({}, Draft.HOOK), {Draft.HOOK: 2}, "so buying it levels it")
-	assert_eq(Draft.replaces({}, "s:ember_field"), Draft.HOOK)
+	assert_eq(b["w:hammer"], 2, "buying it again levels it, no second copy")
+	assert_eq(Draft.replaces(b, "w:rocket"), "", "weapons no longer swap: the bag is the limit")
+	b = Draft.bought(b, "u:meteor")
+	var spot := Draft.at_of(b, "u:meteor")
+	assert_eq(Draft.replaces(b, "u:storm"), "u:meteor", "one ult at a time")
+	b = Draft.bought(b, "u:storm")
+	assert_false(b.has("u:meteor"))
+	assert_eq(Draft.at_of(b, "u:storm"), spot, "the new ult takes the old one's spot")
+	var full := _bag(["w:hammer", "w:rocket", "w:slingshot", "w:firecracker", "w:frost_gun", "w:boomerang", "w:bomb_launcher",
+		"w:gatling", "p:vampire"])
+	assert_eq(Draft.in_hand(full, 0), "w:hammer")
+	assert_eq(Draft.in_hand(full, 1), "w:rocket", "a weapon takes RMB too when LMB is full")
+	assert_eq(Draft.grid(full).size(), 20, "six bars and a passive fill the 5 x 4 grid")
+	assert_false(Draft.has_room(full, "x:hp"))
+	assert_eq(Draft.bought(full, "x:hp"), full, "no room: nothing changes")
+	assert_true(Draft.has_room(full, "w:hammer"), "a level always fits")
+
+func test_shapes_turn_and_stay_in_the_bag() -> void:
+	assert_eq(Draft.cells("w:hammer", Vector3i(0, 0, 0)), [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)] as Array[Vector2i])
+	assert_eq(Draft.cells("w:hammer", Vector3i(1, 0, 1)), [Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 2)] as Array[Vector2i], "a quarter turn stands it up")
+	for k: String in Draft.SHAPES:
+		for r in 4:
+			var cs := Draft.cells(k + ":x", Vector3i(2, 2, r))
+			assert_eq(cs.size(), Draft.SHAPES[k].size())
+			assert_true(cs.has(Vector2i(2, 2)) or cs.all(func(c: Vector2i) -> bool: return c.x >= 2 and c.y >= 2), "(x, y) is the top-left corner")
+	var b := Draft.start_build()
+	assert_false(Draft.fits(b, "w:hammer", Vector3i(3, 0, 0)), "out of the bag")
+	assert_true(Draft.fits(b, "w:hammer", Vector3i(0, 2, 0)))
+	assert_true(Draft.fits(b, "w:hammer", Draft.hand_spot(0)), "any weapon fits a hand, whatever its shape")
+	assert_false(Draft.fits(b, "w:hammer", Draft.hand_spot(1)), "the Hook holds RMB")
+	assert_false(Draft.fits(b, "x:hp", Draft.hand_spot(0)), "only weapons and skills go in a hand")
+	assert_eq(Draft.grid(b), {}, "hands are not grid cells")
+
+func test_hands_auto_and_boosts() -> void:
+	var b := _bag(["w:hammer", "s:ember_field"], 4)
+	assert_eq(Draft.auto_items(b), [] as Array[String], "both in a hand")
+	var s := Draft.Shop.new()
+	s.build = b
+	assert_true(s.move("w:hammer", Vector3i(0, 3, 0)), "to the bottom row")
+	assert_eq(Draft.in_hand(s.build, 0), "", "LMB is bare again")
+	assert_eq(Draft.auto_items(s.build), ["w:hammer"] as Array[String], "off the hands: it fires by itself")
+	assert_false(s.move("w:hammer", Vector3i(3, 3, 0)), "would hang out of the bag")
+	s.build = Draft.bought(s.build, "x:power")
+	assert_true(s.move("x:power", Vector3i(0, 2, 0)), "a Whetstone right above the hammer")
+	assert_true("x:power" in Draft.neighbours(s.build, "w:hammer"))
+	assert_true(absf(Draft.boosts(s.build, "w:hammer")[1] - 1.2) < 0.001, "+20% damage from the touching Whetstone")
+	s.build = Draft.bought(s.build, "x:banner")
+	assert_true(s.move("x:banner", Vector3i(3, 3, 0)), "a Banner in the hammer's row")
+	assert_eq(Draft.boosts(s.build, "w:hammer")[0], 2, "counts as one level more")
+	assert_eq(Draft.boosts(s.build, "s:ember_field")[0], 1, "a hand is in no banner row")
+	s.build = Draft.bought(s.build, "x:haste")
+	assert_true(s.move("x:haste", Vector3i(4, 0, 0)), "a Battery right under the RMB hand")
+	assert_true("x:haste" in Draft.neighbours(s.build, "s:ember_field"), "a hand touches the cells under it")
+	assert_true("s:ember_field" in Draft.neighbours(s.build, "x:haste"))
+	assert_true(absf(Draft.boosts(s.build, "s:ember_field")[2] - 0.88) < 0.001, "-12% cooldown")
+	s.build = Draft.bought(s.build, "w:rocket")
+	assert_eq(Draft.in_hand(s.build, 0), "w:rocket", "the empty LMB hand")
+	var spot := Draft.at_of(s.build, "w:hammer")
+	assert_true(s.swap("w:hammer", "w:rocket"), "dropped on a full hand: they trade places")
+	assert_eq(Draft.in_hand(s.build, 0), "w:hammer")
+	assert_eq(Draft.at_of(s.build, "w:rocket"), spot)
+	assert_false(s.swap("w:rocket", "s:ember_field"), "an L does not fit a bar's spot on the bottom row")
+	var gold := s.gold
+	assert_true(s.sell("x:banner"))
+	assert_eq(s.gold, gold + Draft.cost("x:banner") / 2, "selling pays half back")
+	assert_false(Draft.bag_of(s.build).at.has("x:banner"))
+	assert_eq(Draft.sanitize(s.build), s.build)
+
+## A build placed by hand: id -> [level, Vector3i spot].
+static func _placed(spots: Dictionary, rows := Draft.BAG_ROWS) -> Dictionary:
+	var b := {Draft.BAG: {"rows": rows, "at": {}}}
+	for id: String in spots:
+		b[id] = spots[id][0]
+		b[Draft.BAG].at[id] = spots[id][1]
+	var clean := Draft.sanitize(b)
+	assert(clean == b, "every spot is legal")
+	return b
+
+func test_stars_turn_with_the_item() -> void:
+	assert_eq(Draft.stars("s:x", Vector3i(0, 0, 0)), [Vector2i(1, 0), Vector2i(2, 1)] as Array[Vector2i], "an L: its notch and its tip")
+	assert_eq(Draft.stars("w:x", Vector3i(1, 0, 0)), [Vector2i(0, 0), Vector2i(4, 0)] as Array[Vector2i], "a bar: both ends")
+	assert_eq(Draft.stars("w:x", Vector3i(0, 0, 1)), [Vector2i(0, -1), Vector2i(0, 3)] as Array[Vector2i], "stood up: above and below")
+	assert_eq(Draft.stars("x:power", Vector3i(0, 0, 0)), [] as Array[Vector2i], "supports have no stars")
+	assert_eq(Draft.stars("s:x", Draft.hand_spot(0)), [] as Array[Vector2i], "nor anything in a hand")
+	for id in Draft.SKILLS:
+		assert_true(Draft.GIFTS.has("s:" + id), id + " gives something")
+	for id in Draft.WEAPONS:
+		assert_true(Draft.GIFTS.has("w:" + id), id + " gives something")
+	for gift: String in Draft.GIFTS.values():
+		assert_true(Draft.GIFT_TEXT.has(gift), gift)
+
+func test_a_star_links_both_ways() -> void:
+	var b := _placed({"s:hook": [1, Draft.hand_spot(1)], "s:ember_field": [1, Vector3i(0, 1, 0)], "w:slingshot": [1, Vector3i(1, 1, 0)]})
+	assert_eq(Draft.linked(b, "s:ember_field"), ["w:slingshot"] as Array[String], "the Ember Field's notch star is on the slingshot")
+	assert_eq(Draft.linked(b, "w:slingshot"), ["s:ember_field"] as Array[String], "and the link goes both ways")
+	assert_eq(Draft.gifts_to(b, "w:slingshot"), ["burn"] as Array[String])
+	assert_eq(Draft.gifts_to(b, "s:ember_field"), ["cd"] as Array[String])
+	assert_true(absf(Draft.boosts(b, "s:ember_field")[2] - (1.0 - Draft.GIFT_COOLDOWN)) < 0.001, "a number gift folds into boosts")
+	var apart := _placed({"s:ember_field": [1, Vector3i(0, 1, 0)], "w:slingshot": [1, Vector3i(2, 0, 0)]})
+	assert_eq(Draft.linked(apart, "w:slingshot"), [] as Array[String], "touching is not enough: a star has to land on it")
+	var hand := _placed({"s:lightning_bolt": [1, Draft.hand_spot(0)], "w:hammer": [1, Vector3i(0, 0, 1)]})
+	assert_eq(Draft.linked(hand, "w:hammer"), ["s:lightning_bolt"] as Array[String], "a star right under a hand links to it")
+	assert_eq(Draft.gifts_to(hand, "s:lightning_bolt"), ["dmg"] as Array[String])
+	assert_true(absf(Draft.boosts(hand, "s:lightning_bolt")[1] - (1.0 + Draft.GIFT_DAMAGE)) < 0.001)
+
+func test_gifts_go_off_on_cast() -> void:
+	var p := Player.new()
+	p.hero = Hero.bonker()
+	p.init_loadout()
+	# Arrow Rain's notch star on the slingshot (Volley); the slingshot's end star on the turned Ember Field (Burn)
+	p.apply_build(_placed({"s:arrow_rain": [1, Vector3i(0, 1, 0)], "w:slingshot": [1, Vector3i(1, 1, 0)],
+		"s:ember_field": [1, Vector3i(3, 0, 2)]}))
+	assert_eq(p._gifts["w:slingshot"].size(), 2, "volley and burn")
+	assert_false(p.hero.kindling)
+	p.auto_cd.fill(5.0)
+	var rain := p._auto_ids.find("s:arrow_rain")
+	var sling := p._auto_ids.find("w:slingshot")
+	p._item_cast("s:arrow_rain", p.auto_spells[rain], Vector2.RIGHT, Vector2.ZERO, 1)
+	assert_eq(p.auto_cd[sling], 0.0, "Volley: the slingshot fires with the Arrow Rain")
+	p._item_cast("w:slingshot", p.auto_spells[sling], Vector2.RIGHT, Vector2.ZERO, 2)
+	assert_eq(p.auto_cd[rain], 5.0, "a volleyed shot sets nothing else off (no loops)")
+	assert_true(p.hero.kindling, "Burn: the slingshot's hits burn for a while")
+	p.free()
+
+func test_rows_are_bought() -> void:
+	var s := Draft.Shop.new()
+	s.gold = 100
+	for n in Draft.ROW_COSTS.size():
+		assert_true(s.buy_row())
+	assert_eq(Draft.rows_of(s.build), Draft.BAG_ROWS + Draft.ROW_COSTS.size())
+	assert_eq(s.row_cost(), -1, "as big as it gets")
+	assert_false(s.buy_row())
+	var spent := 0
+	for c: int in Draft.ROW_COSTS:
+		spent += c
+	assert_eq(s.gold, 100 - spent)
 
 func test_level_and_passive_caps() -> void:
 	assert_false(Draft.can_take({"w:hammer": 3}, "w:hammer"))
@@ -37,8 +176,22 @@ func test_level_and_passive_caps() -> void:
 	assert_false(Draft.can_take(full, "p:vampire"), "passives have one level")
 
 func test_sanitize_drops_what_a_shop_never_sells() -> void:
-	var dirty := {"w:hammer": 99, "w:rocket": 1, "x:hp": 2, "x:nope": 1, "p:vampire": "lots", 7: 1}
-	assert_eq(Draft.sanitize(dirty), {"w:hammer": 3, "x:hp": 2})
+	var at := {"w:hammer": Vector3i(0, 0, 0), "w:rocket": Vector3i(1, 0, 1), "x:hp": Vector3i(3, 2, 0), "x:swift": Vector3i(9, 0, 0)}
+	var dirty := {"w:hammer": 99, "w:rocket": 1, "x:hp": 2, "x:swift": 1, "x:armor": 1, "x:nope": 1, "p:vampire": "lots", 7: 1,
+		Draft.BAG: {"rows": 99, "at": at}}
+	var clean := Draft.sanitize(dirty)
+	assert_eq(clean.get("w:hammer"), 3)
+	assert_eq(clean.get("x:hp"), 2)
+	assert_false(clean.has("w:rocket"), "overlaps the hammer")
+	assert_false(clean.has("x:swift"), "outside the bag")
+	assert_false(clean.has("x:armor"), "not in the bag at all")
+	assert_eq(Draft.rows_of(clean), Draft.BAG_ROWS + Draft.ROW_COSTS.size())
+	assert_eq(Draft.sanitize({Draft.BAG: "junk", "x:hp": 1}), {Draft.BAG: {"rows": Draft.BAG_ROWS, "at": {}}})
+	var hands := Draft.sanitize({"s:hook": 1, "x:power": 1, "w:hammer": 1,
+		Draft.BAG: {"rows": 4, "at": {"s:hook": Draft.hand_spot(1), "x:power": Draft.hand_spot(0), "w:hammer": Vector3i(7, -1, 0)}}})
+	assert_true(hands.has("s:hook"), "a skill in a hand is fine")
+	assert_false(hands.has("x:power"), "a stat in a hand is not")
+	assert_false(hands.has("w:hammer"), "there is no third hand")
 
 func test_shop_spends_and_pays_interest() -> void:
 	var s := Draft.Shop.new()
@@ -133,7 +286,7 @@ func test_big_rewards() -> void:
 	for run in 30:
 		var s := Draft.Shop.new()
 		s.rng.seed = run
-		s.build = {"w:hammer": 3, "x:hp": 4, "p:vampire": 1}
+		s.build = _bag(["w:hammer", "w:hammer", "w:hammer", "x:hp", "p:vampire"])
 		s.offer_rewards(run % 3)
 		assert_eq(s.rewards.size(), Draft.REWARD_CHOICES)
 		for r: Dictionary in s.rewards:
@@ -308,17 +461,27 @@ func test_build_shapes_the_fighter() -> void:
 	var p := Player.new()
 	p.hero = Hero.bonker()
 	p.init_loadout()
-	p.apply_build({"w:hammer": 2, "s:ember_field": 1, "u:meteor": 1, "p:vampire": 1, "x:hp": 2, "x:power": 1})
+	var b := _bag(["w:hammer", "w:hammer", "s:ember_field", "u:meteor", "p:vampire", "x:hp", "x:hp", "s:lightning_bolt"], 5)
+	assert_eq(Draft.auto_items(b), ["s:lightning_bolt"] as Array[String])
+	p.apply_build(b)
 	assert_eq(p.max_hp, plain.max_hp + 50)
 	assert_true(p.spells[1] is EmberField)
 	assert_true(p.spells[Player.ULT_SLOT] is Meteor)
 	assert_eq(p.hero.lifesteal, 0.25)
 	assert_true(p.weapons[0] != null and p.weapons[0].permanent() and p.weapon_active(0))
-	assert_eq(p.weapons[0].damage, roundi(Draft.WEAPONS["hammer"][0] * Draft.LEVEL_DAMAGE[1] * 1.12))
+	assert_eq(p.weapons[0].damage, roundi(Draft.WEAPONS["hammer"][0] * Draft.boosts(b, "w:hammer")[1]))
+	assert_eq(p.auto_spells.size(), 1)
+	assert_true(p.auto_spells[0] is LightningBolt)
 	assert_eq(Hero.bonker().lifesteal, 0.0, "the shared Bonker is untouched")
+	var lmb := _bag([Draft.HOOK, "s:lightning_bolt", "w:hammer"], 4)   # the Hook takes RMB, the bolt LMB, the hammer neither
+	assert_eq(Draft.in_hand(lmb, 0), "s:lightning_bolt", "a skill can take the LMB hand")
+	p.apply_build(lmb)
+	assert_true(p.spells[0] is LightningBolt, "and then it is the basic attack")
+	assert_true(p.weapons[0] == null)
+	assert_true(p.auto_spells[0] is FsWeapon, "the hammer fires by itself now")
 	p.apply_build({})
 	assert_eq(p.max_hp, plain.max_hp, "an empty build is the plain Bonker again")
-	assert_true(p.spells[1] is Hook and p.spells.size() == 2 and p.weapons[0] == null)
+	assert_true(p.spells[1] is Hook and p.spells.size() == 2 and p.weapons[0] == null and p.auto_spells.is_empty())
 	plain.free()
 	p.free()
 

@@ -226,7 +226,7 @@ func _draw_progression() -> void:
 ## Draft Rounds: everything bought, as small chips above the bar (initials, with the level in gold).
 func _draw_build() -> void:
 	var x := PAD_L
-	for id: String in player.build:
+	for id in Draft.items(player.build):
 		var r := Rect2(x, -CHIP - 6.0 - (28.0 if not player.online else 0.0), CHIP, CHIP)
 		var color := Draft.color(id)
 		draw_rect(r, Color(T.INK, 0.9))
