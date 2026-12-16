@@ -35,6 +35,11 @@ func generate_arena(build_visuals := true) -> void:
 	gate_pos = spawn_point
 	for m: Node2D in $Spawns.get_children():
 		spawn_points.append($Spawns.transform * m.position)
+	checkpoints.clear()   # a race track (the Gauntlet): its course, in order
+	if has_node("Checkpoints"):
+		for m: Node2D in $Checkpoints.get_children():
+			checkpoints.append({"pos": $Checkpoints.transform * m.position, "r": float(m.get_meta("radius", 200.0))})
+	race_start = $Start.position if has_node("Start") else Vector2.INF
 
 	_radii.clear()
 	var props: TileMapLayer = $Props

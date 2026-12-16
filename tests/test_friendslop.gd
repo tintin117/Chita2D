@@ -261,3 +261,58 @@ func test_race_course_is_reachable_and_spaced() -> void:
 		assert_true(m.is_reachable(course[i]) and not m.is_water(course[i]))
 		if i > 0:
 			assert_gt(course[i].distance_to(course[i - 1]), Minigame.GATE_MIN * 0.5 - 1.0, "gates are spread out")
+
+func _gauntlet() -> WorldMap:
+	for i in Arenas.LIST.size():
+		if Arenas.LIST[i].name == "Gauntlet":
+			var m := Arenas.create(i)
+			track(m)
+			m.generate_arena(false)
+			return m
+	return null
+
+func test_gauntlet_checkpoints_are_an_ordered_reachable_track() -> void:
+	var m := _gauntlet()
+	assert_true(m != null, "the Gauntlet is in Arenas.LIST")
+	assert_gt(m.checkpoints.size(), 2)
+	assert_true(m.race_start != Vector2.INF and not m.is_water(m.race_start), "the start grid is on ground")
+	var length := 0.0
+	var prev := m.race_start
+	for cp: Dictionary in m.checkpoints:
+		assert_false(m.is_water(cp.pos), "checkpoint on ground")
+		assert_gt(m.nav_path(m.race_start, cp.pos, false).size(), 1, "bots can walk from the start to every checkpoint")
+		length += prev.distance_to(cp.pos)
+		prev = cp.pos
+	assert_gt(length, 6000.0, "a long track, not an arena")
+
+class FakeArena extends Node:
+	var _cfg := {"score_limit": 8}
+	var _map: WorldMap
+	var _score := {}
+	var _players := {}
+
+func test_racer_respawns_at_the_last_cleared_checkpoint() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	fake._map = _gauntlet()
+	var mg := Minigame.new()
+	mg.arena = fake
+	mg.game = "race"
+	fake.add_child(mg)
+	if not mg.is_inside_tree():
+		mg._ready()   # the fake arena is not in the tree
+	assert_eq(mg.limit, fake._map.checkpoints.size(), "a track's checkpoints set the length")
+	var pts := PackedVector2Array()
+	for cp: Dictionary in fake._map.checkpoints:
+		pts.append(cp.pos)
+	mg._net_course(pts)
+	for slot in 8:   # every place on the start grid has dry feet, with room to stand
+		var at := mg.start_spot(slot) + Vector2(0, 14)
+		for d: Vector2 in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0), Vector2(0, 15), Vector2(0, -15)]:
+			assert_false(fake._map.is_water(at + d), "start slot %d is on dry ground" % slot)
+	fake._score[7] = 0.0
+	assert_true(mg.respawn_for(7).distance_to(fake._map.race_start) < 400.0, "before the first gate: the start grid")
+	fake._score[7] = 2.0
+	assert_true(mg.respawn_for(7).distance_to(pts[1]) <= 61.0, "after gate 2: back at gate 2")
+	mg.game = "gold"
+	assert_eq(mg.respawn_for(7), Vector2.INF, "other games keep the usual spawn")

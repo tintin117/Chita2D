@@ -24,6 +24,7 @@ var arena: Node              ## the PvpMatch
 var game := ""
 var limit := 1
 var course := PackedVector2Array()
+var radii := PackedFloat32Array()   ## per gate: how close counts as through (GATE_R for rolled gates)
 var coins := {}              ## id -> Vector2
 var hill := Vector2.INF
 var hill_left := 0.0
@@ -40,6 +41,8 @@ var _t := 0.0
 func _ready() -> void:
 	z_index = -5   # over the ground (-10), under the y-sorted players
 	limit = int(arena._cfg.get("score_limit", 1))
+	if tracked():
+		limit = arena._map.checkpoints.size()   # a race track: its own checkpoints, the last is the finish
 	_top = Node2D.new()
 	_top.z_as_relative = false
 	_top.z_index = 60
@@ -50,7 +53,13 @@ func _ready() -> void:
 func start() -> void:
 	match game:
 		"race":
-			_net_course.rpc(build_course(arena._map, limit))
+			if tracked():
+				var pts := PackedVector2Array()
+				for cp: Dictionary in arena._map.checkpoints:
+					pts.append(cp.pos)
+				_net_course.rpc(pts)
+			else:
+				_net_course.rpc(build_course(arena._map, limit))
 		"gold":
 			_spawn_clump()
 			_spawn_clump()
@@ -73,10 +82,46 @@ func goal_for(p: Player) -> Vector2:
 			return hill
 	return Vector2.INF
 
+## True for a race on a track with authored checkpoints (the Gauntlet), false for rolled gates.
+func tracked() -> bool:
+	return game == "race" and not arena._map.checkpoints.is_empty()
+
+## The race start grid: two rows of four round the Start marker, facing the first checkpoint. INF off a track.
+func start_spot(slot: int) -> Vector2:
+	var map: WorldMap = arena._map
+	if not tracked() or map.race_start == Vector2.INF:
+		return Vector2.INF
+	var fwd: Vector2 = (map.checkpoints[0].pos - map.race_start).normalized()
+	var side := Vector2(-fwd.y, fwd.x)
+	return map.race_start - fwd * ((slot / 4) * 110.0 - 55.0) + side * ((slot % 4) - 1.5) * 85.0
+
+## Where a racer comes back after dying: the last gate they cleared (the start grid before the first). INF = the
+## match's usual spawn. Only in a race: the other games keep the spawn farthest from the fight.
+func respawn_for(peer: int) -> Vector2:
+	if game != "race" or course.is_empty():
+		return Vector2.INF
+	var i := int(arena._score.get(peer, 0))
+	if i <= 0:
+		var p: Player = arena._players.get(peer)
+		var spot := start_spot(p.player_index if p else 0)
+		return spot if spot != Vector2.INF else Vector2.INF
+	return course[mini(i, course.size()) - 1] + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 60.0)
+
+## Distance on the 2:1 floor (a gate is the ellipse it is drawn as, like Terrain's areas).
+static func _floor_dist(a: Vector2, b: Vector2) -> float:
+	return Vector2(a.x - b.x, (a.y - b.y) * 2.0).length()
+
+## How far `pos` is from gate `i`: on a track the gates lie on the 2:1 floor, rolled gates are plain circles.
+func _gate_dist(pos: Vector2, i: int) -> float:
+	return _floor_dist(pos, course[i]) if tracked() else pos.distance_to(course[i])
+
+func gate_r(i: int) -> float:
+	return radii[i] if i < radii.size() else GATE_R
+
 func goal_text() -> String:
 	match game:
 		"race":
-			return "Race through %d gates" % limit
+			return "Race to the finish" if tracked() else "Race through %d gates" % limit
 		"gold":
 			return "First to %d gold" % limit
 		"hill":
@@ -136,7 +181,7 @@ func _touch() -> void:
 		match game:
 			"race":
 				var i := int(arena._score.get(p.peer_id, 0))
-				if i < course.size() and pos.distance_to(course[i]) < GATE_R and _asked_gate.get(p.peer_id, -1) != i:
+				if i < course.size() and _gate_dist(pos, i) < gate_r(i) and _asked_gate.get(p.peer_id, -1) != i:
 					_asked_gate[p.peer_id] = i
 					_claim_gate.rpc_id(1, p.peer_id, i)
 			"gold":
@@ -242,6 +287,10 @@ func _claim_coin(id: int, peer: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _net_course(pts: PackedVector2Array) -> void:
 	course = pts
+	radii.clear()
+	if tracked():   # every peer has the same track: the radii come from its own copy
+		for cp: Dictionary in arena._map.checkpoints:
+			radii.append(cp.r)
 
 @rpc("authority", "call_local", "reliable")
 func _net_gate(peer: int, n: int) -> void:
@@ -304,9 +353,9 @@ func _draw() -> void:
 		"race":
 			var i := int(arena._score.get(Net.local_id(), 0))
 			if i + 1 < course.size():
-				_ring(course[i + 1], GATE_R * 0.8, Color(1, 1, 1, 0.25), str(i + 2), 0.0)
+				_ring(course[i + 1], gate_r(i + 1) * 0.8, Color(1, 1, 1, 0.25), _gate_label(i + 1), 0.0)
 			if i < course.size():
-				_ring(course[i], GATE_R, GOLD, str(i + 1), pulse)
+				_ring(course[i], gate_r(i), GOLD, _gate_label(i), pulse)
 				_arrow(me, course[i], GOLD)
 		"gold":
 			for id: int in coins:
@@ -331,12 +380,17 @@ func _draw() -> void:
 			if me == null or me.global_position.distance_to(hill) > HILL_R:
 				_arrow(me, hill, col)
 
+func _gate_label(i: int) -> String:
+	return "FINISH" if i == course.size() - 1 and tracked() else str(i + 1)
+
 func _ring(c: Vector2, r: float, col: Color, label: String, pulse: float) -> void:
-	draw_circle(c, r, Color(col, 0.12 + 0.1 * pulse))
-	draw_arc(c, r, 0.0, TAU, 48, col, 5.0)
-	draw_arc(c, r + 8.0 + pulse * 10.0, 0.0, TAU, 48, Color(col, 0.5 * (1.0 - pulse)), 3.0)
-	draw_string_outline(T.DISPLAY, c + Vector2(-40, 14), label, HORIZONTAL_ALIGNMENT_CENTER, 80, 40, 8, T.INK)
-	draw_string(T.DISPLAY, c + Vector2(-40, 14), label, HORIZONTAL_ALIGNMENT_CENTER, 80, 40, col)
+	draw_set_transform(c, 0.0, Vector2(1.0, 0.5 if tracked() else 1.0))   # a track's gates lie flat on the 2:1 floor
+	draw_circle(Vector2.ZERO, r, Color(col, 0.12 + 0.1 * pulse))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, col, 8.0)
+	draw_arc(Vector2.ZERO, r + 10.0 + pulse * 16.0, 0.0, TAU, 48, Color(col, 0.5 * (1.0 - pulse)), 5.0)
+	draw_set_transform(Vector2.ZERO)
+	draw_string_outline(T.DISPLAY, c + Vector2(-100, 14), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 40, 8, T.INK)
+	draw_string(T.DISPLAY, c + Vector2(-100, 14), label, HORIZONTAL_ALIGNMENT_CENTER, 200, 40, col)
 
 ## A pointer at your feet toward the goal, when it is not right here.
 func _arrow(me: Player, goal: Vector2, col: Color) -> void:

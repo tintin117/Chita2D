@@ -14,6 +14,13 @@ Main menu > Practice vs Bots > Arena.
 | Brookside Village | `market_square.tscn` |
 | Forest Shrine | `forest_shrine.tscn` |
 | Oasis Camp | `oasis_camp.tscn` |
+| Gauntlet | `gauntlet.tscn` |
+
+The Gauntlet is the Slop Race track. It was generated once by `tools/levels/build_gauntlet.gd` from Oasis Camp's layers
+and is now an ordinary painted scene; rerunning the script overwrites edits made in the editor. On top of the usual nodes
+it has a `Start` marker (the race grid lines up round it) and a `Checkpoints` node: its Marker2D children, in order, are
+the race gates, and the last is the finish. Each one's `radius` meta is how close counts as through, measured on the 2:1
+floor. A level with checkpoints makes Slop Race use them instead of rolled gates.
 
 Oasis Camp is painted directly with the HD desert art in `desert_tileset.tres`; it does not use the `desert` skin.
 Its layers are drawn at scale 0.5, so each 128 x 64 desert tile fills one 64 x 32 cell on the arena grid. Source 0 is

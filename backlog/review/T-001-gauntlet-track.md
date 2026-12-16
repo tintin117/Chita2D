@@ -40,3 +40,12 @@ The exact layout, the section order and widths, the decoration, the number of ch
 
 ## Stop and ask me if
 The level format or WorldMap has to be restructured to support a long track.
+
+## Night log (2026-12-17)
+- Review 1: FAIL. The 8th start-grid slot was in the water, and the rolled gates on other arenas had become ellipses.
+  Both are fixed, with a test that checks all 8 start slots for dry ground.
+- Review 2: PASS. All five Done-when items are met. Bot races on the Gauntlet end in 65–88 s.
+- Choices made: 5 checkpoints (CP1–CP4 + Finish), start grid of 2x4 round a `Start` marker, the race clock is unchanged.
+- Known: the minimap covers only the area round the start, and the island hop saves only about 2 s over the long way.
+  Bots always take the long way.
+- Screenshots: backlog/reports/img/t001_*.jpg, t001_map.png

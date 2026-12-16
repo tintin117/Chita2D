@@ -305,6 +305,9 @@ func _spawn(id: int, info: Dictionary) -> void:
 		_team_seen[p.team] += 1
 	else:
 		p.position = _map.spawn_points[info.slot % _map.spawn_points.size()]
+		var grid := _mini.start_spot(info.slot) if _mini else Vector2.INF
+		if grid != Vector2.INF:
+			p.position = grid   # a race track: everyone lines up on the start grid
 	p.peer_id = id
 	if info.get("bot", false):
 		p.ai = _raid.make_bot() if _raid else BotBrain.new()
@@ -327,6 +330,9 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.emoted.connect(_on_emoted)
 
 func _pick_spawn(id: int) -> Vector2:
+	var back := _mini.respawn_for(id) if _mini else Vector2.INF
+	if back != Vector2.INF:
+		return back   # a racer comes back at their last gate
 	var others: Array[Vector2] = []
 	for k: int in _players:
 		if k != id and not _players[k].down and not (_tdm and _teams.get(k) == _teams.get(id)):
