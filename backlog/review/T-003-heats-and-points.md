@@ -28,3 +28,15 @@ Card layout, timings between heats, the number of heats (3 to 4).
 
 ## Stop and ask me if
 Resetting players between heats needs changes to the netcode model.
+
+## Night log (2026-12-17)
+- Review 1: PASS. Points 10/8/6/5/4/3, double in the final, DNF 0. The heat ends exactly 15.000 s after the first finish,
+  or in the same frame the last racer finishes. Bot races play 3 heats: Gauntlet in about 293 s, Four Quarters in 210 s.
+- Fixed after review: a finished racer who left the match counted as "everyone is in" and cut the heat short.
+  A test covers it now.
+- Choices made: 3 heats; 5 s standings card, then the usual 3-2-1; the race clock is 480 s (it keeps running
+  through the cards); the HUD goal line says "Heat N of 3". In a race, `_score` holds points and `Minigame.gates`
+  holds the progress in the heat.
+- Known: ties are broken by this heat's points on the card, but by kills on the results screen. If the clock runs out
+  mid-heat, that heat is not scored (the leader by points wins).
+- Screenshots: backlog/reports/img/t003_card.jpg, t003_heat2.jpg

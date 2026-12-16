@@ -310,9 +310,49 @@ func test_racer_respawns_at_the_last_cleared_checkpoint() -> void:
 		var at := mg.start_spot(slot) + Vector2(0, 14)
 		for d: Vector2 in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0), Vector2(0, 15), Vector2(0, -15)]:
 			assert_false(fake._map.is_water(at + d), "start slot %d is on dry ground" % slot)
-	fake._score[7] = 0.0
+	mg.gates[7] = 0
 	assert_true(mg.respawn_for(7).distance_to(fake._map.race_start) < 400.0, "before the first gate: the start grid")
-	fake._score[7] = 2.0
+	mg.gates[7] = 2
 	assert_true(mg.respawn_for(7).distance_to(pts[1]) <= 61.0, "after gate 2: back at gate 2")
 	mg.game = "gold"
 	assert_eq(mg.respawn_for(7), Vector2.INF, "other games keep the usual spawn")
+
+func test_placement_points_double_in_the_final_and_zero_for_no_finish() -> void:
+	assert_eq(Minigame.points(0, false), 10)
+	assert_eq(Minigame.points(1, false), 8)
+	assert_eq(Minigame.points(7, false), 1)
+	assert_eq(Minigame.points(0, true), 20, "the final heat is worth double")
+	assert_eq(Minigame.points(3, true), 10)
+	assert_eq(Minigame.points(-1, false), 0, "did not finish")
+	assert_eq(Minigame.points(-1, true), 0)
+
+func _race_on(fake: FakeArena) -> Minigame:
+	fake._map = _gauntlet()
+	for id in [1, 1000, 1001]:
+		fake._players[id] = null
+	var mg := Minigame.new()
+	mg.arena = fake
+	mg.game = "race"
+	fake.add_child(mg)
+	if not mg.is_inside_tree():
+		mg._ready()
+	return mg
+
+func test_heat_ends_15_s_after_the_first_finish_or_when_all_are_in() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	var mg := _race_on(fake)
+	mg.finished.append(1)
+	mg.grace_left = Minigame.FINISH_GRACE
+	assert_false(mg.heat_due(Minigame.FINISH_GRACE - 0.5), "the rest still have time")
+	assert_true(mg.heat_due(0.6), "15 s after the first finish the heat is over")
+	mg.grace_left = Minigame.FINISH_GRACE
+	mg.finished.append(1000)
+	assert_false(mg.heat_due(0.1), "one still running")
+	mg.finished.append(1001)
+	assert_true(mg.heat_due(0.1), "everyone is in: no need to wait")
+	mg.finished = [1, 1000, 9999]   # 9999 finished, then left the match
+	fake._players.erase(1001)
+	fake._players[1002] = null
+	mg.grace_left = Minigame.FINISH_GRACE
+	assert_false(mg.heat_due(0.1), "a finisher who left does not stand in for a racer still running")

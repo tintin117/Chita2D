@@ -1,7 +1,9 @@
 class_name Minigame extends Node2D
 ## Friendslop mini-games: a shared goal instead of kills. The Bonker, the drops and the knockback stay; they become the way
 ## to get ahead or to hold the others back.
-##   race  everyone runs the same course of gates; touch your next one; first through all of them (score_limit) wins
+##   race  HEATS heats on the same course of gates; touch your next one. When the first racer is through them all the rest
+##         get FINISH_GRACE s; then placement points (POINTS, the final heat double), a standings card, back to the start.
+##         Most points after the last heat wins. arena._score holds the points; `gates` the progress in this heat
 ##   gold  coins fall in clumps; walking over one is +1; dying drops half your gold where you fell; first to score_limit
 ##   hill  one ring on the map that hops every HILL_MOVE s; standing in it ALONE scores a point a second; first to score_limit
 ## The host owns the score (arena._score), the course, the coins and the ring; the owning peer of a player reports what that
@@ -19,6 +21,10 @@ const HILL_MOVE := 20.0      ## seconds the ring stays put
 const HILL_HOP := 600.0      ## at least this far each hop
 const SYNC_EVERY := 0.25     ## host: hill score broadcast
 const GOLD := Color(1.0, 0.84, 0.3)
+const HEATS := 3
+const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
+const FINISH_GRACE := 15.0   ## seconds the rest get once the first racer finishes a heat
+const CARD_TIME := 5.0       ## seconds the standings card stays up between heats
 
 var arena: Node              ## the PvpMatch
 var game := ""
@@ -28,6 +34,11 @@ var radii := PackedFloat32Array()   ## per gate: how close counts as through (GA
 var coins := {}              ## id -> Vector2
 var hill := Vector2.INF
 var hill_left := 0.0
+var gates := {}              ## race: peer -> gates cleared in this heat
+var heat := 1
+var finished: Array[int] = []   ## race: who finished this heat, in order
+var grace_left := -1.0       ## race: the countdown after the first finish (-1: nobody has finished)
+var card := {}               ## race, between heats: {heat, rows: [[peer, gained, total]]}; empty while racing
 
 var _next_coin := 1
 var _coin_t := 0.0
@@ -36,6 +47,7 @@ var _dirty := false
 var _asked_gate := {}        ## owner side: peer -> gate index already claimed (waiting for the host)
 var _asked_coin := {}        ## owner side: coin id -> true
 var _top: Node2D
+var _card_ui: Control         ## race: the standings card between heats (screen space)
 var _t := 0.0
 
 func _ready() -> void:
@@ -48,6 +60,15 @@ func _ready() -> void:
 	_top.z_index = 60
 	_top.draw.connect(_draw_top)
 	add_child(_top)
+	if game == "race":
+		var layer := CanvasLayer.new()
+		layer.layer = 30
+		add_child(layer)
+		_card_ui = Control.new()
+		_card_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_card_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_card_ui.draw.connect(_draw_card)
+		layer.add_child(_card_ui)
 
 ## Host, at FIGHT: lays out the game on every peer.
 func start() -> void:
@@ -70,7 +91,7 @@ func start() -> void:
 func goal_for(p: Player) -> Vector2:
 	match game:
 		"race":
-			var i := int(arena._score.get(p.peer_id, 0))
+			var i := int(gates.get(p.peer_id, 0))
 			return course[i] if i < course.size() else Vector2.INF
 		"gold":
 			var best := Vector2.INF
@@ -100,7 +121,7 @@ func start_spot(slot: int) -> Vector2:
 func respawn_for(peer: int) -> Vector2:
 	if game != "race" or course.is_empty():
 		return Vector2.INF
-	var i := int(arena._score.get(peer, 0))
+	var i := int(gates.get(peer, 0))
 	if i <= 0:
 		var p: Player = arena._players.get(peer)
 		var spot := start_spot(p.player_index if p else 0)
@@ -121,7 +142,8 @@ func gate_r(i: int) -> float:
 func goal_text() -> String:
 	match game:
 		"race":
-			return "Race to the finish" if tracked() else "Race through %d gates" % limit
+			var what := "race to the finish" if tracked() else "race through %d gates" % limit
+			return "Heat %d of %d: %s%s" % [heat, HEATS, what, "   double points!" if heat >= HEATS else ""]
 		"gold":
 			return "First to %d gold" % limit
 		"hill":
@@ -129,7 +151,13 @@ func goal_text() -> String:
 	return ""
 
 func unit() -> String:
-	return {"race": "gates", "gold": "gold", "hill": "s"}.get(game, "pts")
+	return {"race": "pts", "gold": "gold", "hill": "s"}.get(game, "pts")
+
+## Placement points: `place` 0 = first, -1 = did not finish. The final heat counts double.
+static func points(place: int, final: bool) -> int:
+	if place < 0:
+		return 0
+	return (POINTS[place] if place < POINTS.size() else 1) * (2 if final else 1)
 
 ## The race course: the first gate near the centre (everyone converges on it), then a chain of hops across the map,
 ## each GATE_MIN..GATE_MAX from the last, clear of cover and away from the shore.
@@ -171,6 +199,8 @@ func _process(delta: float) -> void:
 			_host_tick(delta)
 	queue_redraw()
 	_top.queue_redraw()
+	if _card_ui:
+		_card_ui.queue_redraw()
 
 ## Every peer: its own players (and a solo host's bots) report the gate / coin they stand on.
 func _touch() -> void:
@@ -180,8 +210,8 @@ func _touch() -> void:
 		var pos := p.global_position
 		match game:
 			"race":
-				var i := int(arena._score.get(p.peer_id, 0))
-				if i < course.size() and _gate_dist(pos, i) < gate_r(i) and _asked_gate.get(p.peer_id, -1) != i:
+				var i := int(gates.get(p.peer_id, 0))
+				if i < course.size() and card.is_empty() and _gate_dist(pos, i) < gate_r(i) and _asked_gate.get(p.peer_id, -1) != i:
 					_asked_gate[p.peer_id] = i
 					_claim_gate.rpc_id(1, p.peer_id, i)
 			"gold":
@@ -192,6 +222,9 @@ func _touch() -> void:
 
 func _host_tick(delta: float) -> void:
 	match game:
+		"race":
+			if card.is_empty() and heat_due(delta):
+				_heat_over()
 		"gold":
 			_coin_t -= delta
 			if _coin_t <= 0.0:
@@ -267,13 +300,85 @@ func _sender_ok(peer: int) -> bool:
 	var sender := multiplayer.get_remote_sender_id()
 	return sender == 0 or sender == peer or Net.solo   # a peer claims only for its own player (solo: the host's bots too)
 
+## Host, every frame of a heat: runs the countdown after the first finish; true once the heat is over (the countdown ran
+## out, or everyone is through).
+func heat_due(delta: float) -> bool:
+	if grace_left < 0.0:
+		return false
+	grace_left = maxf(grace_left - delta, 0.0)
+	return grace_left <= 0.0 or all_in()
+
+## True once every racer still in the match has finished this heat (one who finished and left does not count).
+func all_in() -> bool:
+	for id: int in arena._players:
+		if not finished.has(id):
+			return false
+	return true
+
+## Host: the heat is done. Points by place, then the card, then the next heat (or the end after the last one).
+func _heat_over() -> void:
+	var final := heat >= HEATS
+	var rows := []
+	for id: int in arena._players:
+		var gained := points(finished.find(id), final)
+		rows.append([id, gained, int(arena._score.get(id, 0)) + gained])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2] or a[2] == b[2] and a[1] > b[1])
+	_net_heat_over.rpc(heat, rows)
+	await get_tree().create_timer(CARD_TIME).timeout
+	if not is_inside_tree() or arena._over:
+		return
+	if final:
+		arena._end.rpc(rows[0][0], -1)
+	else:
+		_net_heat.rpc(heat + 1)
+
+@rpc("authority", "call_local", "reliable")
+func _net_heat_over(n: int, rows: Array) -> void:
+	for r: Array in rows:
+		arena._score[r[0]] = float(r[2])
+	card = {"heat": n, "rows": rows}
+	grace_left = -1.0
+	arena._set_players_active(false)
+	Sfx.play("crown")
+
+## Every peer: the next heat. Each peer puts its own racers back on the start grid; 3, 2, 1 and go.
+@rpc("authority", "call_local", "reliable")
+func _net_heat(n: int) -> void:
+	heat = n
+	gates.clear()
+	finished.clear()
+	_asked_gate.clear()
+	for p: Player in arena._players.values():
+		if p.owns() and not p.down:
+			var spot := respawn_for(p.peer_id)
+			p._net_respawn.rpc(spot if spot != Vector2.INF else p.respawn_point.call())
+	card = {}
+	if arena._overlay != null:
+		await arena._overlay.count_to_fight("Heat %d of %d%s" % [n, HEATS, "   double points!" if n >= HEATS else ""])
+	if is_inside_tree() and not arena._over:
+		arena._set_players_active(true)
+		Sfx.play("fight")
+
 @rpc("any_peer", "call_local", "reliable")
 func _claim_gate(peer: int, idx: int) -> void:
-	if not multiplayer.is_server() or arena._over or not _sender_ok(peer) or int(arena._score.get(peer, 0)) != idx:
+	if not multiplayer.is_server() or arena._over or not card.is_empty() or not _sender_ok(peer) or int(gates.get(peer, 0)) != idx:
 		return
 	_net_gate.rpc(peer, idx + 1)
-	if idx + 1 >= limit:
-		arena._end.rpc(peer, -1)
+	if idx + 1 >= course.size() and not finished.has(peer):
+		_net_finish.rpc(peer)
+		if all_in():
+			_heat_over()
+
+## Every peer: `peer` is through the last gate. The first finish starts everyone else's countdown.
+@rpc("authority", "call_local", "reliable")
+func _net_finish(peer: int) -> void:
+	finished.append(peer)
+	if finished.size() == 1:
+		grace_left = FINISH_GRACE
+		arena._say("%s FINISHED!   %d s for the rest" % [arena._name_of(peer), int(FINISH_GRACE)], 2.2)
+	var p: Player = arena._players.get(peer)
+	if p:
+		p.float_text(["1st!", "2nd", "3rd"][finished.size() - 1] if finished.size() <= 3 else "%dth" % finished.size(), GOLD, 30)
 
 @rpc("any_peer", "call_local", "reliable")
 func _claim_coin(id: int, peer: int) -> void:
@@ -294,14 +399,14 @@ func _net_course(pts: PackedVector2Array) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _net_gate(peer: int, n: int) -> void:
-	arena._score[peer] = float(n)
+	gates[peer] = n
 	_asked_gate.erase(peer)
 	var p: Player = arena._players.get(peer)
 	if p:
 		Sfx.play("pickup", p.global_position)
 		p.float_text("%d / %d" % [n, limit], GOLD, 22)
-	if n == limit - 1:
-		arena._say("LAST GATE!   %s is one gate from winning" % arena._name_of(peer), 1.8)
+	if n == limit - 1 and finished.is_empty():
+		arena._say("LAST GATE!   %s is one gate from the finish" % arena._name_of(peer), 1.8)
 
 @rpc("authority", "call_local", "reliable")
 func _net_coins(first: int, pts: PackedVector2Array) -> void:
@@ -351,7 +456,7 @@ func _draw() -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	match game:
 		"race":
-			var i := int(arena._score.get(Net.local_id(), 0))
+			var i := int(gates.get(Net.local_id(), 0))
 			if i + 1 < course.size():
 				_ring(course[i + 1], gate_r(i + 1) * 0.8, Color(1, 1, 1, 0.25), _gate_label(i + 1), 0.0)
 			if i < course.size():
@@ -405,9 +510,14 @@ func _arrow(me: Player, goal: Vector2, col: Color) -> void:
 func _draw_top() -> void:
 	match game:
 		"race":
-			var i := int(arena._score.get(Net.local_id(), 0))
+			var i := int(gates.get(Net.local_id(), 0))
 			if i < course.size():
 				_beam(course[i], GOLD)
+			if grace_left >= 0.0 and card.is_empty():   # the countdown, over the finish
+				var s := str(ceili(grace_left))
+				var at := course[course.size() - 1] + Vector2(-60, -170)
+				_top.draw_string_outline(T.DISPLAY, at, s, HORIZONTAL_ALIGNMENT_CENTER, 120, 64, 10, T.INK)
+				_top.draw_string(T.DISPLAY, at, s, HORIZONTAL_ALIGNMENT_CENTER, 120, 64, T.CORAL)
 		"gold":
 			for id: int in arena._players:
 				var p: Player = arena._players[id]
@@ -425,6 +535,31 @@ func _draw_top() -> void:
 				var s := str(ceili(hill_left))
 				_top.draw_string_outline(T.DISPLAY, hill + Vector2(-40, -HILL_R - 12), s, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, 8, T.INK)
 				_top.draw_string(T.DISPLAY, hill + Vector2(-40, -HILL_R - 12), s, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, Color.WHITE)
+
+## The standings between heats: place, who, what this heat gave, the total.
+func _draw_card() -> void:
+	if card.is_empty():
+		return
+	var rows: Array = card.rows
+	var final: bool = card.heat >= HEATS
+	var size := Vector2(560, 120 + rows.size() * 46)
+	var r := Rect2((_card_ui.size - size) / 2.0, size)
+	T.box(T.SLATE, T.INK, 4, 6).draw(_card_ui.get_canvas_item(), r)
+	var title := "FINAL STANDINGS" if final else "HEAT %d OF %d" % [card.heat, HEATS]
+	_card_ui.draw_string(T.DISPLAY, r.position + Vector2(0, 58), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, T.GOLD_HI)
+	if not final:
+		_card_ui.draw_string(T.TEXT_600, r.position + Vector2(0, 88), "next heat in a moment%s" % ("   (the last one is worth double)" if card.heat + 1 >= HEATS else ""), HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, T.MUTED)
+	for i in rows.size():
+		var row: Array = rows[i]
+		var y := r.position.y + 132 + i * 46
+		var me: bool = row[0] == Net.local_id()
+		if me:
+			_card_ui.draw_rect(Rect2(r.position.x + 16, y - 32, size.x - 32, 42), Color(T.ALLY, 0.18))
+		_card_ui.draw_string(T.DISPLAY, Vector2(r.position.x + 30, y), "%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, T.CREAM)
+		_card_ui.draw_circle(Vector2(r.position.x + 92, y - 10), 10.0, arena._color_of(row[0]))
+		_card_ui.draw_string(T.TEXT_700, Vector2(r.position.x + 114, y), arena._name_of(row[0]), HORIZONTAL_ALIGNMENT_LEFT, 250, 24, T.CREAM)
+		_card_ui.draw_string(T.DISPLAY, Vector2(r.position.x + 370, y), ("+%d" % row[1]) if row[1] > 0 else "DNF" if not finished.has(row[0]) else "+0", HORIZONTAL_ALIGNMENT_RIGHT, 70, 26, T.LIME if row[1] > 0 else T.CORAL)
+		_card_ui.draw_string(T.DISPLAY, Vector2(r.position.x + 450, y), str(row[2]), HORIZONTAL_ALIGNMENT_RIGHT, 80, 30, T.GOLD)
 
 ## A light pillar over the goal, seen from across the map (like the crown's).
 func _beam(c: Vector2, col: Color) -> void:
