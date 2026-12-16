@@ -290,6 +290,17 @@ class FakeArena extends Node:
 	var _map: WorldMap
 	var _score := {}
 	var _players := {}
+	var _running := true
+	var _over := false
+	var _overlay = null
+	func _set_players_active(_on: bool) -> void:
+		pass
+	func _say(_text: String, _secs: float) -> void:
+		pass
+	func _name_of(id: int) -> String:
+		return str(id)
+	func _color_of(_id: int) -> Color:
+		return Color.WHITE
 
 func test_racer_respawns_at_the_last_cleared_checkpoint() -> void:
 	var fake := FakeArena.new()
@@ -423,3 +434,64 @@ func test_race_table_holds_no_epic_weapon() -> void:
 	assert_true(seen.has("hammer") and seen.has("giant"), "the rest of the Friendslop chaos stays")
 	for i in 2000:
 		assert_ne(PvpPickup.roll_race((i + 0.5) / 2000.0, 1.0, false), "swap_hook", "not for the front half")
+
+func _racer(fake: FakeArena, id: int, at: Vector2) -> Player:
+	var p := Player.new()
+	track(p)
+	p.peer_id = id
+	p.position = at
+	p.max_hp = 100
+	p.hp = 100
+	p._sprite = AnimatedSprite2D.new()
+	track(p._sprite)
+	p._sprite.sprite_frames = SpriteFrames.new()
+	p._sprite.sprite_frames.add_animation("idle")
+	fake._players[id] = p
+	return p
+
+func test_a_finished_racer_is_a_spirit_that_nothing_touches() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	var mg := _race_on(fake)
+	fake._players.clear()
+	var p := _racer(fake, 1000, fake._map.checkpoints[0].pos)
+	mg._net_finish(1000)
+	assert_true(mg.is_spirit(p), "finishing makes a spirit")
+	assert_true(p.down, "down: no gate claims (Minigame._touch), no pickups (PvpPickup offers to the living), no foes' attacks (Spell.foes)")
+	assert_false(p.take_damage(30, p.global_position + Vector2(10, 0)), "it cannot be hurt")
+	assert_eq(p.hp, 100)
+	p.online = true   # seen from another peer: a puppet spirit still follows the position its owner sends
+	var from := p.position
+	var to := from + Vector2(300, 0)
+	p.net_pos = to
+	for i in 60:
+		mg._tick_spirits(1.0 / 60.0)
+	assert_true(p.position.distance_to(to) < 5.0 and p.position.distance_to(from) > 290.0, "other screens see the spirit move")
+	p.online = false
+	mg._net_heat(2)
+	assert_false(mg.is_spirit(p), "the next heat it races again")
+
+func test_spirit_bomb_waits_then_pushes_out_with_a_cooldown() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	var mg := _race_on(fake)
+	fake._players.clear()
+	var c: Vector2 = fake._map.checkpoints[0].pos
+	var east := _racer(fake, 1001, c + Vector2(80, -14))   # feet 80 px east of the bomb
+	var west := _racer(fake, 1002, c + Vector2(-60, -14))
+	var far := _racer(fake, 1003, c + Vector2(400, -14))
+	mg.finished.append(1000)
+	assert_true(mg.bomb_ok(1000, 10000), "a spirit may drop one")
+	assert_false(mg.bomb_ok(1000, 11000), "not again a second later")
+	assert_false(mg.bomb_ok(1000, 12000), "nor two seconds later")
+	assert_true(mg.bomb_ok(1000, 10000 + int(Minigame.SLIME_CD * 1000.0)), "after the cooldown it may")
+	assert_false(mg.bomb_ok(1001, 10000), "a racer still running drops nothing")
+	mg._net_bomb(1000, c)
+	mg._tick_bombs(Minigame.SLIME_DELAY * 0.5)
+	assert_eq(east.knock, Vector2.ZERO, "the ring first, the blast after")
+	mg._tick_bombs(Minigame.SLIME_DELAY * 0.6)
+	assert_gt(east.knock.x, Minigame.SLIME_KNOCK * 0.9, "pushed out east")
+	assert_true(west.knock.x < -Minigame.SLIME_KNOCK * 0.9, "pushed out west")
+	assert_eq(far.knock, Vector2.ZERO, "out of reach")
+	assert_eq(east.last_hit_peer, 1000, "a ring-out after it is the spirit's")
+	assert_eq(east.hp, east.max_hp, "no damage")

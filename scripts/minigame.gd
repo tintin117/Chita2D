@@ -3,7 +3,9 @@ class_name Minigame extends Node2D
 ## to get ahead or to hold the others back.
 ##   race  HEATS heats on the same course of gates; touch your next one. When the first racer is through them all the rest
 ##         get FINISH_GRACE s; then placement points (POINTS, the final heat double), a standings card, back to the start.
-##         Most points after the last heat wins. arena._score holds the points; `gates` the progress in this heat
+##         Most points after the last heat wins. arena._score holds the points; `gates` the progress in this heat.
+##         A racer who finishes floats on as a spirit until the heat ends: it cannot be hit or take anything, and LMB drops
+##         a slime bomb at the cursor (SLIME_DELAY s of warning, then it blows racers out of SLIME_R, no damage)
 ##   gold  coins fall in clumps; walking over one is +1; dying drops half your gold where you fell; first to score_limit
 ##   hill  one ring on the map that hops every HILL_MOVE s; standing in it ALONE scores a point a second; first to score_limit
 ## The host owns the score (arena._score), the course, the coins and the ring; the owning peer of a player reports what that
@@ -26,6 +28,13 @@ const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
 const FINISH_GRACE := 15.0   ## seconds the rest get once the first racer finishes a heat
 const CARD_TIME := 5.0       ## seconds the standings card stays up between heats
 const RACE_GAP := 3000.0     ## px behind the leader for the full catch-up boost
+const SPIRIT_SPEED := 520.0
+const SPIRIT_TINT := Color(0.6, 0.95, 1.0, 0.5)
+const SLIME_DELAY := 1.0     ## seconds a slime bomb shows its ring before it blows
+const SLIME_R := 150.0       ## blast reach on the 2:1 floor
+const SLIME_KNOCK := 1000.0  ## a launch: it rings out an Off-Balance racer (Player.knock_guard), stops at the shore otherwise
+const SLIME_CD := 3.0
+const SLIME := Color(0.55, 1.0, 0.35)
 const DROP_AHEAD := Vector2(300.0, 650.0)   ## a catch-up drop lands this far ahead of the racer it is for, along the course
 
 var arena: Node              ## the PvpMatch
@@ -41,6 +50,10 @@ var heat := 1
 var finished: Array[int] = []   ## race: who finished this heat, in order
 var grace_left := -1.0       ## race: the countdown after the first finish (-1: nobody has finished)
 var card := {}               ## race, between heats: {heat, rows: [[peer, gained, total]]}; empty while racing
+var bombs: Array = []        ## race: live slime bombs {pos, left, by}, on every peer
+var bombs_dropped := 0
+var _spirit_cd := {}         ## owner side: spirit peer -> seconds until its next bomb
+var _bomb_at := {}           ## host: spirit peer -> msec of its last bomb (the cooldown it checks)
 
 var _next_coin := 1
 var _coin_t := 0.0
@@ -301,6 +314,9 @@ static func _safe_spot(map: WorldMap, p: Vector2, margin: float) -> bool:
 func _process(delta: float) -> void:
 	_t += delta
 	hill_left = maxf(hill_left - delta, 0.0)
+	if game == "race" and arena._running and not arena._over and card.is_empty():
+		_tick_spirits(delta)
+	_tick_bombs(delta)
 	if arena._running and not arena._over:
 		_touch()
 		if multiplayer.is_server():
@@ -446,6 +462,7 @@ func _net_heat_over(n: int, rows: Array) -> void:
 		arena._score[r[0]] = float(r[2])
 	card = {"heat": n, "rows": rows}
 	grace_left = -1.0
+	bombs.clear()
 	arena._set_players_active(false)
 	Sfx.play("crown")
 
@@ -454,6 +471,10 @@ func _net_heat_over(n: int, rows: Array) -> void:
 func _net_heat(n: int) -> void:
 	heat = n
 	gates.clear()
+	for id: int in finished:
+		var sp: Player = arena._players.get(id)
+		if sp:
+			_end_spirit(sp)
 	finished.clear()
 	_asked_gate.clear()
 	for p: Player in arena._players.values():
@@ -486,6 +507,7 @@ func _net_finish(peer: int) -> void:
 		arena._say("%s FINISHED!   %d s for the rest" % [arena._name_of(peer), int(FINISH_GRACE)], 2.2)
 	var p: Player = arena._players.get(peer)
 	if p:
+		_make_spirit(p)
 		p.float_text(["1st!", "2nd", "3rd"][finished.size() - 1] if finished.size() <= 3 else "%dth" % finished.size(), GOLD, 30)
 
 @rpc("any_peer", "call_local", "reliable")
@@ -564,6 +586,7 @@ func _draw() -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	match game:
 		"race":
+			_draw_bombs()
 			var i := int(gates.get(Net.local_id(), 0))
 			if i + 1 < course.size():
 				_ring(course[i + 1], gate_r(i + 1) * 0.8, Color(1, 1, 1, 0.25), _gate_label(i + 1), 0.0)
@@ -592,6 +615,17 @@ func _draw() -> void:
 			draw_arc(hill, HILL_R, -PI / 2.0, -PI / 2.0 + TAU * hill_left / HILL_MOVE, 64, col, 6.0)   # time left here
 			if me == null or me.global_position.distance_to(hill) > HILL_R:
 				_arrow(me, hill, col)
+
+func _draw_bombs() -> void:
+	for b: Dictionary in bombs:
+		var k := 1.0 - clampf(b.left / SLIME_DELAY, 0.0, 1.0)
+		draw_set_transform(b.pos, 0.0, Vector2(1.0, 0.5))
+		draw_circle(Vector2.ZERO, SLIME_R, Color(SLIME, 0.12 + 0.2 * k))
+		draw_arc(Vector2.ZERO, SLIME_R, 0.0, TAU, 48, SLIME, 6.0)
+		draw_arc(Vector2.ZERO, SLIME_R * (1.0 - k), 0.0, TAU, 48, Color(1, 1, 0.8, 0.9), 4.0)
+		draw_set_transform(Vector2.ZERO)
+		draw_circle(b.pos + Vector2(0, -10), 16.0, T.INK)
+		draw_circle(b.pos + Vector2(0, -10), 13.0, SLIME)
 
 func _gate_label(i: int) -> String:
 	return "FINISH" if i == course.size() - 1 and tracked() else str(i + 1)
@@ -668,6 +702,113 @@ func _draw_card() -> void:
 		_card_ui.draw_string(T.TEXT_700, Vector2(r.position.x + 114, y), arena._name_of(row[0]), HORIZONTAL_ALIGNMENT_LEFT, 250, 24, T.CREAM)
 		_card_ui.draw_string(T.DISPLAY, Vector2(r.position.x + 370, y), ("+%d" % row[1]) if row[1] > 0 else "DNF" if not finished.has(row[0]) else "+0", HORIZONTAL_ALIGNMENT_RIGHT, 70, 26, T.LIME if row[1] > 0 else T.CORAL)
 		_card_ui.draw_string(T.DISPLAY, Vector2(r.position.x + 450, y), str(row[2]), HORIZONTAL_ALIGNMENT_RIGHT, 80, 30, T.GOLD)
+
+## Every peer: a finished racer turns into a spirit. Down (so nothing hits it, it claims no gate and no pickup, it does
+## not drown) without dying: no respawn timer, nothing lost.
+func _make_spirit(p: Player) -> void:
+	p.down = true
+	p.velocity = Vector2.ZERO
+	p.knock = Vector2.ZERO
+	p.stop_channel()
+	p._sprite.rotation = 0.0
+	p._sprite.modulate = SPIRIT_TINT
+	p._sprite.play("idle")
+	p.queue_redraw()
+
+func _end_spirit(p: Player) -> void:
+	p._sprite.modulate = Color.WHITE
+	p.down = false   # the owner's start-grid respawn (_net_heat) revives it properly
+
+func is_spirit(p: Player) -> bool:
+	return game == "race" and finished.has(p.peer_id) and p.down
+
+## Owner side: spirits float where their owner steers (bots: after the nearest racer) and drop bombs. Other peers: the
+## spirit eases toward its replicated net_pos (Player's puppet tick stops for down players).
+func _tick_spirits(delta: float) -> void:
+	for id: int in finished:
+		var p: Player = arena._players.get(id)
+		if p == null or not is_spirit(p):
+			continue
+		if p.online and not p.owns():
+			p.position = p.position.lerp(p.net_pos, 1.0 - exp(-20.0 * delta))
+			p._sprite.rotation = 0.0
+			continue
+		_spirit_cd[id] = maxf(float(_spirit_cd.get(id, 0.0)) - delta, 0.0)
+		var move := Vector2.ZERO
+		var drop := Vector2.INF
+		if p.ai:
+			var prey := _prey_for(p)
+			if prey:
+				var at := prey.global_position + prey.velocity * 0.4   # lead the target a little
+				move = (at - p.global_position).normalized() if at.distance_to(p.global_position) > 60.0 else Vector2.ZERO
+				if at.distance_to(p.global_position) < 160.0 and _spirit_cd[id] <= 0.0:
+					drop = at
+		else:
+			if not p._chat_locked():
+				move = Input.get_vector(p._p + "left", p._p + "right", p._p + "up", p._p + "down")
+			if Input.is_action_just_pressed(p._p + "basic") and _spirit_cd[id] <= 0.0 and not p._chat_locked():
+				drop = get_global_mouse_position()
+		p.position = (p.position + move * SPIRIT_SPEED * delta).clamp(Vector2.ZERO, Vector2(WorldMap.SIZE) * WorldMap.TILE)   # stays on the map
+		p._sprite.rotation = 0.0
+		p.net_pos = p.position
+		if drop != Vector2.INF:
+			_spirit_cd[id] = SLIME_CD
+			if p.online:
+				_claim_bomb.rpc_id(1, id, drop)
+			else:
+				_net_bomb(id, drop)
+
+## The closest racer still running (a bot spirit's target).
+func _prey_for(sp: Player) -> Player:
+	var best: Player = null
+	for id: int in arena._players:
+		var o: Player = arena._players[id]
+		if o and not o.down and not finished.has(id) and (best == null or o.global_position.distance_squared_to(sp.global_position) < best.global_position.distance_squared_to(sp.global_position)):
+			best = o
+	return best
+
+## Host: may spirit `peer` drop a bomb at `now` (msec of game time)? Records it when it may.
+func bomb_ok(peer: int, now: int) -> bool:
+	if not finished.has(peer) or not card.is_empty() or now - int(_bomb_at.get(peer, -100000)) < int((SLIME_CD - 0.5) * 1000.0):   # 0.5 s slack for the network
+		return false
+	_bomb_at[peer] = now
+	return true
+
+@rpc("any_peer", "call_local", "reliable")
+func _claim_bomb(peer: int, pos: Vector2) -> void:
+	if not multiplayer.is_server() or arena._over or not _sender_ok(peer) or not bomb_ok(peer, int(_t * 1000.0)):   # game time, like the spirit's own cooldown
+		return
+	_net_bomb.rpc(peer, pos)
+
+@rpc("authority", "call_local", "reliable")
+func _net_bomb(peer: int, pos: Vector2) -> void:
+	bombs.append({"pos": pos, "left": SLIME_DELAY, "by": peer})
+	bombs_dropped += 1
+	Sfx.play("shoot", pos, -4.0, 0.8)
+
+## Every peer: bombs count down; a blast pushes this peer's own racers out from its centre and credits the spirit for a
+## ring-out (like a hit would).
+func _tick_bombs(delta: float) -> void:
+	for b: Dictionary in bombs.duplicate():
+		b.left -= delta
+		if b.left > 0.0:
+			continue
+		bombs.erase(b)
+		for id: int in arena._players:
+			var p: Player = arena._players[id]
+			if p == null or p.down or finished.has(id) or not (not p.online or p.owns()):
+				continue
+			var feet := p.global_position + Vector2(0, 14)
+			if _floor_dist(feet, b.pos) > SLIME_R:
+				continue
+			var out: Vector2 = feet - b.pos
+			p.knock += (out.normalized() if out.length() > 4.0 else Vector2.RIGHT) * SLIME_KNOCK
+			p._punch = 1.0
+			p.last_hit_peer = b.by
+			p.last_hit_msec = Time.get_ticks_msec()
+		if is_inside_tree():
+			ImpactFx.ring(get_parent(), b.pos, SLIME, SLIME_R * 1.2)
+			Sfx.play("bomb_boom", b.pos, -6.0, 1.3)
 
 ## A light pillar over the goal, seen from across the map (like the crown's).
 func _beam(c: Vector2, col: Color) -> void:
