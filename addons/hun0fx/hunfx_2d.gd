@@ -82,6 +82,16 @@ static func spawn(id: String, parent: Node, at: Vector2, left := false, view_ :=
 func _ready() -> void:
 	_build()
 
+## Chita: one material for every effect's sprite, kept for the whole run. Godot builds a shader behind a CanvasItemMaterial
+## and frees it with the last material of that kind; one material per effect meant it was compiled again (~40 ms on a cold
+## shader cache) whenever an effect appeared after a moment with none on screen: the first hit, the first skill, the ult.
+static var _premult_mat: CanvasItemMaterial
+static func _premult() -> CanvasItemMaterial:
+	if _premult_mat == null:
+		_premult_mat = CanvasItemMaterial.new()
+		_premult_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA   # the render is premultiplied: additive layers have alpha 0
+	return _premult_mat
+
 func _build() -> void:
 	viewport = SubViewport.new()
 	viewport.transparent_bg = true
@@ -102,9 +112,7 @@ func _build() -> void:
 	viewport.add_child(we)
 	sprite = Sprite2D.new()
 	sprite.texture = viewport.get_texture()
-	var cm := CanvasItemMaterial.new()
-	cm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA   # the render is premultiplied: additive layers have alpha 0
-	sprite.material = cm
+	sprite.material = _premult()
 	add_child(sprite, false, Node.INTERNAL_MODE_FRONT)
 	_place_camera()
 	_rebuild()

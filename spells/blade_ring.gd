@@ -47,6 +47,7 @@ class Ring extends Node2D:
 
 func _init() -> void:
 	display_name = "Blade Ring"
+	ShadeHunFx.warm()   # the kit's effects, made ready before the first cast
 	cooldown = 0.6     # the charge is the real gate; this only covers the cast lock
 	damage = 7
 	sfx = "slash"

@@ -144,7 +144,8 @@ func _process(delta: float) -> void:
 			_tip.text = TIPS.pick_random()
 	for c in _cards:
 		c.tick(_t)
-	if not _left and _t >= MIN_TIME + END_HOLD and loaded:
+	var fx_ready := HunFXEffect.catch_up() and SheetFrames.fx_loaded()   # normally done on the boot screen; matters only when it was skipped (--solo)
+	if not _left and _t >= MIN_TIME + END_HOLD and loaded and fx_ready:
 		_left = true
 		var scene := ResourceLoader.load_threaded_get(Net.MATCH_SCENE) as PackedScene
 		Wipe.to(func() -> void: get_tree().change_scene_to_packed(scene))

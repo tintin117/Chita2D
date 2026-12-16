@@ -43,7 +43,9 @@ static var _scenes := {}
 static var _pool := {}
 static var _queue: Array[String] = []   ## waiting to be made ready, see preload_effects
 static var _warming := false
+static var _hurry := false
 const WARM_MS := 4   ## time per frame spent on it (one material can take longer)
+const HURRY_MS := 50 ## the same while a loading screen hides the game (see catch_up)
 
 static func _dir() -> String:
 	if fx_dir == "":
@@ -70,12 +72,19 @@ static func get_scene(id: String) -> PackedScene:
 ## materials are compiled here one by one, WARM_MS per frame. A cast that comes first just does the rest itself.
 ## Do not move the compiling to a worker thread: it was tried, and Godot's particle shader compiler crashes or deadlocks
 ## there as soon as the main thread casts, swaps hero or quits.
+## The newest request goes to the front of the queue: the main menu queues every hero's effects, and the hero you then
+## pick jumps ahead of them. Cold, one particle shader with turbulence takes ~220 ms and cannot be split, so the
+## earlier this runs (the menu, not the fight) the better.
 static func preload_effects(ids: Array) -> void:
 	if DisplayServer.get_name() == "headless":
 		return   # nothing to draw
+	var fresh: Array[String] = []
 	for id: String in ids:
-		if not _scenes.has(id) and not _queue.has(id):
-			_queue.append(id)
+		if not _scenes.has(id) and not fresh.has(id):
+			_queue.erase(id)
+			fresh.append(id)
+	for i in range(fresh.size() - 1, -1, -1):
+		_queue.push_front(fresh[i])
 	if not _warming:
 		_warm()
 
@@ -102,10 +111,28 @@ static func _warm() -> void:
 				if not m is Material:
 					continue
 				m.get_rid()   # compiles
-				if Time.get_ticks_msec() - t >= WARM_MS:
+				if Time.get_ticks_msec() - t >= (HURRY_MS if _hurry else WARM_MS):
 					await tree.process_frame
 					t = Time.get_ticks_msec()
 	_warming = false
+	_hurry = false
+
+## Effects still waiting to be made ready (queued and not yet started).
+static func pending() -> int:
+	return _queue.size()
+
+## True once every queued effect is ready.
+static func idle() -> bool:
+	return not _warming and _queue.is_empty()
+
+## Chita: call this every frame from a screen that hides the game (the boot screen, a loading screen, a wipe holding
+## the screen covered). While effects are left to make ready it spends most of each frame on them instead of WARM_MS.
+## Returns true once nothing is left.
+static func catch_up() -> bool:
+	if idle():
+		return true
+	_hurry = true
+	return false
 
 ## Instance an effect by catalog id, add it under `parent` and place it (global transform). Plays immediately.
 ## Reuses a finished instance of the same effect when one is pooled; tuning (tempo, intensity, hue, saturation,
@@ -193,6 +220,17 @@ func play() -> void:
 	_apply_instance("hunfx_hue", hue_shift)
 	_apply_instance("hunfx_saturation", saturation)
 	set_process(true)
+
+## Chita, for an invisible warm-up copy only: every layer shown and emitting now, ignoring the timeline. Godot skips a
+## particle layer that is not emitting, so a layer that starts late (or is hidden until a spell shows it) would
+## otherwise compile its shaders on its first real draw, in the middle of a fight.
+func emit_all_layers() -> void:
+	for p: GPUParticles3D in find_children("*", "GPUParticles3D", true, false):
+		p.visible = true
+		p.restart()
+		p.emitting = true
+	for i in _state.size():
+		_state[i] = 1
 
 ## Stop emitting; live particles finish. clear = true removes them at once (a projectile on contact).
 func stop(clear := false) -> void:

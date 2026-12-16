@@ -81,6 +81,49 @@ static func play_once(parent: Node, pos: Vector2, path: String, count: int, fps 
 	s.animation_finished.connect(s.queue_free)
 	return s
 
+static var _art: Array[Texture2D] = []        ## every image under FX once loaded: kept for the whole run
+static var _art_queue: Array[String] = []     ## still loading on a background thread
+static var _art_total := 0
+
+## Starts loading every image under FX (effect frames, arrows, spell sheets) on background threads, to keep them in
+## memory for the whole run (~186 MB decoded). Otherwise the first play_once / seq of an effect reads up to 32 PNGs
+## from disk mid-fight: a 50-330 ms freeze on a hero's first hit or skill. The boot screen calls this and waits for
+## fx_loaded(); calling it again does nothing.
+static func preload_fx() -> void:
+	if _art_total > 0 or DisplayServer.get_name() == "headless":
+		return
+	_art_queue = _images(FX)
+	_art_total = _art_queue.size()
+	for p in _art_queue:
+		ResourceLoader.load_threaded_request(p, "Texture2D")
+
+## Takes what the background threads finished; true once every image is in memory (or preload_fx never ran).
+static func fx_loaded() -> bool:
+	for i in range(_art_queue.size() - 1, -1, -1):   # any order: the threads finish them in any order
+		var p := _art_queue[i]
+		var status := ResourceLoader.load_threaded_get_status(p)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var tex := ResourceLoader.load_threaded_get(p) as Texture2D
+			if tex != null:
+				_art.append(tex)
+		_art_queue.remove_at(i)   # a failed one just loads the old way on first use
+	return _art_queue.is_empty()
+
+## 0..1 of preload_fx's images in memory.
+static func fx_progress() -> float:
+	return 1.0 if _art_total == 0 else 1.0 - float(_art_queue.size()) / _art_total
+
+static func _images(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in ResourceLoader.list_directory(dir):   # import-aware: works in an exported build too
+		if f.ends_with("/"):
+			out.append_array(_images(dir + f))
+		elif f.get_extension().to_lower() in ["png", "webp", "jpg"]:
+			out.append(dir + f)
+	return out
+
 ## SpriteFrames ("fx") from a folder of numbered frame images (the isometric_projecttile packs: 0001.png, 0003.png, ...).
 static func seq(dir: String, fps := 20.0, loop := true) -> SpriteFrames:
 	var key := "seq|%s|%s|%s" % [dir, fps, loop]
