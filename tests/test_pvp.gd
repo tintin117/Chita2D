@@ -302,8 +302,8 @@ func test_dash_ignores_rocks_but_not_room_walls() -> void:
 	assert_eq(p.collision_mask & Player.SOLID_MASK, 0)
 	assert_true(p._ghost)
 	p._dash_time = 0.0
-	p._end_ghost()   # nothing to push out of without a physics space, but the rocks must be solid again
-	assert_eq(p.collision_mask, Player.SOLID_MASK | Player.WALL_MASK)
+	p._end_ghost()   # nothing to push out of without a physics space, but the rocks (and low rails) must be solid again
+	assert_eq(p.collision_mask, Player.SOLID_MASK | Player.WALL_MASK | Player.LOW_MASK)
 	assert_false(p._ghost)
 
 func test_pickup_tiers() -> void:
@@ -609,7 +609,7 @@ func test_ult_spark_and_reset_drops() -> void:
 	assert_eq(p.dash_charges, Player.MAX_DASH)
 	p.apply_pickup("shield")
 	assert_eq(p.shield_hp, PvpPickup.SHIELD_HP)
-	assert_true(p.buffed("shield") and p.buff_left("shield") <= Player.BUFF_TIMES["shield"])
+	assert_true(p.buffed("shield") and p.buff_left("shield") <= Player.BUFF_TIMES["shield"] + 0.001)   # (now + 8) - now can round a hair over 8
 	p.apply_pickup("warcry")
 	assert_true(p.buffed("warcry"))
 	var v := Player.new()

@@ -193,9 +193,7 @@ class UltBurst extends Control:
 		var fx := UltFx.new()
 		fx.tile = tile
 		fx.seed_text = title
-		var add := CanvasItemMaterial.new()
-		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		fx.material = add
+		fx.material = ImpactFx.additive()
 		add_child(fx)
 
 	func _process(delta: float) -> void:

@@ -37,6 +37,7 @@ var _shown := ""           ## the screen drawn last: a change slides the column 
 signal _hints_changed
 
 func _ready() -> void:
+	ImpactFx.warm_hero_fx()   # normally done on the boot screen already (then this costs nothing); here for F6 / --solo starts
 	theme = ArenaUi.THEME
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_add_background()

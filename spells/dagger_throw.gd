@@ -16,6 +16,7 @@ var _focus := 0
 
 func _init() -> void:
 	display_name = "Dagger"
+	preload("res://spells/shade_hunfx.gd").warm()   # the kit's effects, made ready before the first throw (was never warmed)
 	cooldown = 0.4
 	damage = 9
 	sfx = "slash"

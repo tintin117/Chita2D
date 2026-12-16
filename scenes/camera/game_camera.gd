@@ -27,6 +27,10 @@ func _ready() -> void:
 	_hurt.material.shader = HURT_SHADER
 	_hurt.modulate.a = 0.0
 	layer.add_child(_hurt)
+	# compile the combat shaders now, not on the first hit (that froze the game for a moment on a cold shader cache)
+	ImpactFx.warm(self, [ImpactFx.FLASH_SHADER])
+	ImpactFx.warm(layer, [HURT_SHADER], Vector2(4, 4))
+	ImpactFx.warm_3d(self)
 
 ## Follows in physics ticks, like the players it follows: with physics interpolation on, the camera and the players are
 ## then interpolated together, so a running hero stays still on screen instead of stepping at the 60 Hz tick rate.

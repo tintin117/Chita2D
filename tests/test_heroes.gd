@@ -88,7 +88,7 @@ func test_ult_charges_from_damage_and_caps() -> void:
 func test_hero_without_ult_never_charges() -> void:
 	var p := Player.new()
 	track(p)
-	p.hero = Hero.by_id("wizard")
+	p.hero = Hero.by_id("bonker")   # every roster hero has an ult now; the Bonker only gets one from drops
 	p.init_loadout()
 	p.charge_ult(999.0)
 	assert_false(p.ult_ready())
@@ -513,7 +513,7 @@ func test_chain_lightning_jumps_and_falls_off() -> void:
 	assert_true(Hero.by_id("sorcerer").make_basic() is ChainLightning)
 
 func test_thunderstorm_and_ball_lightning() -> void:
-	assert_eq(Thunderstorm.strikes(), 8, "4 s, a bolt every 0.45 s")
+	assert_eq(Thunderstorm.strikes(), 7, "3.5 s, a bolt every 0.45 s")
 	var a := _foe_at(Vector2(200, 0), Vector2.LEFT)
 	var off := _foe_at(Vector2(200, 200), Vector2.LEFT)
 	var foes: Array[Node2D] = [a, off]
@@ -582,7 +582,7 @@ func test_assassinate_roots_the_scout() -> void:
 	assert_true(s.rooted())
 	s._tick_status(Assassinate.AIM + 0.01)
 	assert_false(s.rooted())
-	assert_eq(GuardianAngel.DURATION, 4.0)
+	assert_eq(GuardianAngel.DURATION, 3.0, "trimmed to 3 s (docs/design_pillars_and_crown_mode.md)")
 
 # --- Round 3: Shade dagger + blade wall, Sorcerer bolt + static field, Scout rain, Ranger shackle
 
@@ -657,7 +657,10 @@ func test_ults_cost_about_one_per_life() -> void:
 	for h in Hero.all():
 		assert_true(h.ult_cost >= 140.0, h.id + "'s ult is not cheap")
 		var u := h.make_kit()[Player.ULT_SLOT]
-		assert_true(u.ult_lock() >= 1.5, h.id)
+		if u is Judgement:   # one slam at LEAP and nothing after: its lock only has to outlast the landing
+			assert_gt(u.ult_lock(), Judgement.LEAP, h.id)
+		else:
+			assert_true(u.ult_lock() >= 1.5, h.id)
 	assert_gt(Thunderstorm.new().ult_lock(), Thunderstorm.DURATION, "a lasting ult never pays for the next one")
 
 # --- Paladin hammer (Dawnbreaker) + shore guards

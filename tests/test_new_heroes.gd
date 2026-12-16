@@ -12,6 +12,15 @@ func _hero(id: String) -> Player:
 	p.init_loadout()
 	return p
 
+## A hero in the scene tree: owned by this peer (take_damage applies the hit instead of predicting it) and in the
+## "players" group (Spell.foes finds it). Freed by track() after the test.
+func _live(id: String) -> Player:
+	var p := Player.new()
+	track(p)
+	p.hero = Hero.by_id(id)
+	(Engine.get_main_loop() as SceneTree).root.add_child(p)   # _ready runs init_loadout
+	return p
+
 func test_roster_and_secret() -> void:
 	for id in ["tidecaller", "rampager", "demonbound", "chaoslord"]:
 		assert_eq(Hero.by_id(id).id, id)
@@ -148,8 +157,8 @@ func test_fel_trail_covers_where_he_walked() -> void:
 	assert_true(t.covers(Vector2(200, 35)), "a dash trail is thick")
 
 func test_basic_hits_only_flinch() -> void:
-	var v := _hero("knight")
-	var a := _hero("tidecaller")
+	var v := _live("knight")
+	var a := _live("tidecaller")
 	Player.basic_hit = true
 	v.take_damage(15, Vector2(-50, 0), false, a)
 	Player.basic_hit = false
@@ -186,8 +195,8 @@ func test_six_seven_secret_and_kit() -> void:
 	assert_eq(SixSeven.STUN, 0.67)
 
 func test_67_lives_saves_at_67_once_per_67s() -> void:
-	var c := _hero("sixseven")
-	var foe := _hero("knight")
+	var c := _live("sixseven")
+	var foe := _live("knight")
 	c.hp = 10
 	c.take_damage(50, Vector2(-50, 0), false, foe)
 	assert_eq(c.hp, mini(Player.LIVES_HP, c.max_hp), "the killing blow leaves 67 HP")
@@ -199,9 +208,9 @@ func test_67_lives_saves_at_67_once_per_67s() -> void:
 	assert_eq(c.hp, 0, "the second one inside the 67 s is not saved")
 
 func test_packet_seeks_the_closest_foe() -> void:
-	var c := _hero("sixseven")
-	var near := _hero("knight")
-	var far := _hero("rogue")
+	var c := _live("sixseven")
+	var near := _live("knight")
+	var far := _live("rogue")
 	near.position = Vector2(100, 0)
 	far.position = Vector2(300, 0)
 	assert_eq(PacketLoss.seek(c, Vector2.ZERO, null), near)

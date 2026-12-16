@@ -58,9 +58,9 @@ func test_level_scales_player_stats_and_spells() -> void:
 	var p := _knight()
 	var base_dmg: int = p.spells[0].damage
 	var base_hp := p.max_hp
-	assert_eq(base_hp, 130)
+	assert_eq(base_hp, 140)
 	p.prog.add_xp(1_000_000)
-	assert_eq(p.max_hp, 130 + 9 * Progression.HP_PER_LEVEL)
+	assert_eq(p.max_hp, 140 + 9 * Progression.HP_PER_LEVEL)
 	assert_gt(p.spells[0].damage, base_dmg)
 	assert_gt(p.speed, 255.0)
 	assert_eq(p.hp, p.max_hp, "level-up heals to full")
