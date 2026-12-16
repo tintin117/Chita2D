@@ -161,9 +161,16 @@ static func build() -> void:
 	# Island Hop: one island is a geyser; the Long Way has a spring to recover on
 	add_feature.call("geyser", Vector2(5800, 3280), 70.0, 1.3)
 	add_feature.call("spring", Vector2(7000, 3080), 80.0)
+	# moving traps (T-002): sinking planks between the causeway's geysers, a sinking island, sweepers on the Long Way
+	# and the Final Road, and a sinking patch on the Sand Cut
+	add_feature.call("sinking", Vector2(2900, 1350), 150.0, 0.0)
+	add_feature.call("sinking", Vector2(3400, 1350), 150.0, 3.5)
+	add_feature.call("sinking", Vector2(5800, 3000), 125.0, 1.7)
+	add_feature.call("sinking", Vector2(3300, 3880), 110.0, 2.2)
+	add_feature.call("sweeper", Vector2(6400, 2740), 190.0)
+	add_feature.call("sweeper", Vector2(5000, 3850), 260.0, 1.2)
 	# the Sand Cut: shorter than the loop, but you wade through quicksand next to the water
 	add_feature.call("sand", Vector2(3700, 3875), 130.0)
-	add_feature.call("sand", Vector2(2950, 3890), 130.0)
 
 	var props := root.get_node("FreeProps")
 	var add_prop := func(art: String, at: Vector2, s: float, solid: float) -> void:
@@ -192,7 +199,7 @@ static func build() -> void:
 	add_prop.call("tower2", CP[4] + Vector2(-300, 120), 0.8, 40.0)
 	# rocks at the road edges (solid, so the bonk-into-the-water lines have something to hide behind)
 	# [segment index in shapes(), how far along, which side]: on the edge of the road, never across the lane
-	for r: Array in [[0, 0.35, 1.0], [0, 0.7, -1.0], [2, 0.3, -1.0], [2, 0.65, 1.0], [3, 0.5, 1.0], [4, 0.5, -1.0], [5, 0.5, 1.0], [6, 0.5, -1.0]]:
+	for r: Array in [[0, 0.35, 1.0], [0, 0.7, -1.0], [2, 0.3, -1.0], [2, 0.65, 1.0], [3, 0.15, 1.0], [4, 0.5, -1.0], [5, 0.15, 1.0], [6, 0.5, -1.0]]:
 		var sh: Array = shapes()[r[0]]
 		var along: Vector2 = sh[1].lerp(sh[2], r[1])
 		var d: Vector2 = (sh[2] - sh[1]).normalized()

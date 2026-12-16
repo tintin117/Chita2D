@@ -115,7 +115,7 @@ tile_set = ExtResource("3_c1x3u")
 y_sort_enabled = true
 texture_filter = 4
 
-[node name="Banner1" type="Sprite2D" parent="FreeProps" unique_id=930118468 instance=ExtResource("5_0lntu")]
+[node name="Banner1" type="Sprite2D" parent="FreeProps" unique_id=630770179 instance=ExtResource("5_0lntu")]
 position = Vector2(540, 2180)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("6_s1v2v")
@@ -125,7 +125,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 18.0
 
-[node name="Banner22" type="Sprite2D" parent="FreeProps" unique_id=2095186895 instance=ExtResource("5_0lntu")]
+[node name="Banner22" type="Sprite2D" parent="FreeProps" unique_id=1535620296 instance=ExtResource("5_0lntu")]
 position = Vector2(1040, 2450)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("8_e87ck")
@@ -134,7 +134,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 18.0
 
-[node name="Gong3" type="Sprite2D" parent="FreeProps" unique_id=241290343 instance=ExtResource("5_0lntu")]
+[node name="Gong3" type="Sprite2D" parent="FreeProps" unique_id=1328009343 instance=ExtResource("5_0lntu")]
 position = Vector2(470, 2390)
 scale = Vector2(0.7, 0.7)
 texture = ExtResource("9_txqyl")
@@ -144,7 +144,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 22.0
 
-[node name="Tower4" type="Sprite2D" parent="FreeProps" unique_id=1105149189 instance=ExtResource("5_0lntu")]
+[node name="Tower4" type="Sprite2D" parent="FreeProps" unique_id=1236811338 instance=ExtResource("5_0lntu")]
 position = Vector2(2150, 1160)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("10_6hrmo")
@@ -153,7 +153,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 40.0
 
-[node name="Brazier5" type="Sprite2D" parent="FreeProps" unique_id=1515666702 instance=ExtResource("5_0lntu")]
+[node name="Brazier5" type="Sprite2D" parent="FreeProps" unique_id=1583889658 instance=ExtResource("5_0lntu")]
 position = Vector2(3820, 1290)
 scale = Vector2(0.7, 0.7)
 texture = ExtResource("11_sbd8y")
@@ -163,7 +163,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 20.0
 
-[node name="Brazier6" type="Sprite2D" parent="FreeProps" unique_id=990956440 instance=ExtResource("5_0lntu")]
+[node name="Brazier6" type="Sprite2D" parent="FreeProps" unique_id=1395767502 instance=ExtResource("5_0lntu")]
 position = Vector2(4280, 1410)
 scale = Vector2(0.7, 0.7)
 texture = ExtResource("11_sbd8y")
@@ -173,7 +173,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 20.0
 
-[node name="Arch7" type="Sprite2D" parent="FreeProps" unique_id=143724628 instance=ExtResource("5_0lntu")]
+[node name="Arch7" type="Sprite2D" parent="FreeProps" unique_id=723900686 instance=ExtResource("5_0lntu")]
 position = Vector2(5950, 2300)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("12_12num")
@@ -181,7 +181,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Crane8" type="Sprite2D" parent="FreeProps" unique_id=915405922 instance=ExtResource("5_0lntu")]
+[node name="Crane8" type="Sprite2D" parent="FreeProps" unique_id=917722138 instance=ExtResource("5_0lntu")]
 position = Vector2(5580, 3940)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("13_mvwx4")
@@ -191,7 +191,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 30.0
 
-[node name="Banner9" type="Sprite2D" parent="FreeProps" unique_id=960612768 instance=ExtResource("5_0lntu")]
+[node name="Banner9" type="Sprite2D" parent="FreeProps" unique_id=1537008279 instance=ExtResource("5_0lntu")]
 position = Vector2(1900, 3740)
 scale = Vector2(0.9, 0.9)
 texture = ExtResource("6_s1v2v")
@@ -200,7 +200,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 18.0
 
-[node name="Banner210" type="Sprite2D" parent="FreeProps" unique_id=833609485 instance=ExtResource("5_0lntu")]
+[node name="Banner210" type="Sprite2D" parent="FreeProps" unique_id=977491893 instance=ExtResource("5_0lntu")]
 position = Vector2(2300, 3740)
 scale = Vector2(0.9, 0.9)
 texture = ExtResource("8_e87ck")
@@ -210,7 +210,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 18.0
 
-[node name="Tower211" type="Sprite2D" parent="FreeProps" unique_id=2130110911 instance=ExtResource("5_0lntu")]
+[node name="Tower211" type="Sprite2D" parent="FreeProps" unique_id=1926598093 instance=ExtResource("5_0lntu")]
 position = Vector2(1800, 4020)
 scale = Vector2(0.8, 0.8)
 texture = ExtResource("14_gep57")
@@ -220,7 +220,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 40.0
 
-[node name="Boulder212" type="Sprite2D" parent="FreeProps" unique_id=1507028343 instance=ExtResource("5_0lntu")]
+[node name="Boulder212" type="Sprite2D" parent="FreeProps" unique_id=338773720 instance=ExtResource("5_0lntu")]
 position = Vector2(1330.5836, 2050.0398)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("15_55f8s")
@@ -230,7 +230,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder213" type="Sprite2D" parent="FreeProps" unique_id=217030900 instance=ExtResource("5_0lntu")]
+[node name="Boulder213" type="Sprite2D" parent="FreeProps" unique_id=1328648117 instance=ExtResource("5_0lntu")]
 position = Vector2(1686.9164, 1552.4602)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("15_55f8s")
@@ -240,7 +240,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder214" type="Sprite2D" parent="FreeProps" unique_id=1441680900 instance=ExtResource("5_0lntu")]
+[node name="Boulder214" type="Sprite2D" parent="FreeProps" unique_id=318134759 instance=ExtResource("5_0lntu")]
 position = Vector2(4613.2173, 1601.3046)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("15_55f8s")
@@ -249,7 +249,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder215" type="Sprite2D" parent="FreeProps" unique_id=1374849354 instance=ExtResource("5_0lntu")]
+[node name="Boulder215" type="Sprite2D" parent="FreeProps" unique_id=1408263450 instance=ExtResource("5_0lntu")]
 position = Vector2(5149.2827, 2096.1956)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("15_55f8s")
@@ -259,8 +259,8 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder216" type="Sprite2D" parent="FreeProps" unique_id=1653907269 instance=ExtResource("5_0lntu")]
-position = Vector2(6371.377, 2790.5117)
+[node name="Boulder216" type="Sprite2D" parent="FreeProps" unique_id=291000420 instance=ExtResource("5_0lntu")]
+position = Vector2(5951.377, 2552.5117)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("15_55f8s")
 offset = Vector2(0, -80)
@@ -269,7 +269,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder17" type="Sprite2D" parent="FreeProps" unique_id=1501949545 instance=ExtResource("5_0lntu")]
+[node name="Boulder17" type="Sprite2D" parent="FreeProps" unique_id=1719753864 instance=ExtResource("5_0lntu")]
 position = Vector2(6432.077, 3514.9902)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("16_fg4c6")
@@ -279,8 +279,8 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder18" type="Sprite2D" parent="FreeProps" unique_id=1640512971 instance=ExtResource("5_0lntu")]
-position = Vector2(5050, 3780)
+[node name="Boulder18" type="Sprite2D" parent="FreeProps" unique_id=1574257504 instance=ExtResource("5_0lntu")]
+position = Vector2(5575, 3780)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("16_fg4c6")
 offset = Vector2(0, -80)
@@ -288,7 +288,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Boulder19" type="Sprite2D" parent="FreeProps" unique_id=591121911 instance=ExtResource("5_0lntu")]
+[node name="Boulder19" type="Sprite2D" parent="FreeProps" unique_id=1488536228 instance=ExtResource("5_0lntu")]
 position = Vector2(3834.535, 4195.5874)
 scale = Vector2(0.6, 0.6)
 texture = ExtResource("16_fg4c6")
@@ -297,7 +297,7 @@ region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 solid_radius = 24.0
 
-[node name="Drygrass420" type="Sprite2D" parent="FreeProps" unique_id=1466637764 instance=ExtResource("5_0lntu")]
+[node name="Drygrass420" type="Sprite2D" parent="FreeProps" unique_id=1336277777 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1958.316, 1633.619)
 scale = Vector2(0.5270467, 0.5270467)
@@ -306,7 +306,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus121" type="Sprite2D" parent="FreeProps" unique_id=10774124 instance=ExtResource("5_0lntu")]
+[node name="Cactus121" type="Sprite2D" parent="FreeProps" unique_id=1105745535 instance=ExtResource("5_0lntu")]
 position = Vector2(5156.625, 3938.3486)
 scale = Vector2(0.54551816, 0.54551816)
 texture = ExtResource("19_8pmwy")
@@ -314,7 +314,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus122" type="Sprite2D" parent="FreeProps" unique_id=61313285 instance=ExtResource("5_0lntu")]
+[node name="Cactus122" type="Sprite2D" parent="FreeProps" unique_id=392139063 instance=ExtResource("5_0lntu")]
 position = Vector2(4716.9824, 3751.3738)
 scale = Vector2(0.5706876, 0.5706876)
 texture = ExtResource("19_8pmwy")
@@ -323,7 +323,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass423" type="Sprite2D" parent="FreeProps" unique_id=461268565 instance=ExtResource("5_0lntu")]
+[node name="Drygrass423" type="Sprite2D" parent="FreeProps" unique_id=122038058 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5823.9297, 3544.815)
 scale = Vector2(0.6364838, 0.6364838)
@@ -333,7 +333,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm124" type="Sprite2D" parent="FreeProps" unique_id=1940578425 instance=ExtResource("5_0lntu")]
+[node name="Palm124" type="Sprite2D" parent="FreeProps" unique_id=1063415732 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5321.6025, 3777.2798)
 scale = Vector2(0.6985666, 0.6985666)
@@ -343,7 +343,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave225" type="Sprite2D" parent="FreeProps" unique_id=414752808 instance=ExtResource("5_0lntu")]
+[node name="Agave225" type="Sprite2D" parent="FreeProps" unique_id=1301643309 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2999.24, 4384.3643)
 scale = Vector2(0.6661974, 0.6661974)
@@ -353,7 +353,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave226" type="Sprite2D" parent="FreeProps" unique_id=1835007534 instance=ExtResource("5_0lntu")]
+[node name="Agave226" type="Sprite2D" parent="FreeProps" unique_id=1905897257 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4074.075, 4049.1316)
 scale = Vector2(0.6956223, 0.6956223)
@@ -363,7 +363,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave227" type="Sprite2D" parent="FreeProps" unique_id=143934162 instance=ExtResource("5_0lntu")]
+[node name="Agave227" type="Sprite2D" parent="FreeProps" unique_id=9333578 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6407.173, 2821.522)
 scale = Vector2(0.6980271, 0.6980271)
@@ -373,7 +373,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush328" type="Sprite2D" parent="FreeProps" unique_id=43372401 instance=ExtResource("5_0lntu")]
+[node name="Bush328" type="Sprite2D" parent="FreeProps" unique_id=774217829 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2320.7422, 4099.707)
 scale = Vector2(0.6268832, 0.6268832)
@@ -383,7 +383,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm129" type="Sprite2D" parent="FreeProps" unique_id=119348521 instance=ExtResource("5_0lntu")]
+[node name="Palm129" type="Sprite2D" parent="FreeProps" unique_id=604034597 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4832.9976, 1910.2346)
 scale = Vector2(0.5475768, 0.5475768)
@@ -393,7 +393,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave230" type="Sprite2D" parent="FreeProps" unique_id=1565886110 instance=ExtResource("5_0lntu")]
+[node name="Agave230" type="Sprite2D" parent="FreeProps" unique_id=2138294199 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5104.685, 3940.392)
 scale = Vector2(0.6886799, 0.6886799)
@@ -403,7 +403,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus131" type="Sprite2D" parent="FreeProps" unique_id=1935399371 instance=ExtResource("5_0lntu")]
+[node name="Cactus131" type="Sprite2D" parent="FreeProps" unique_id=1089223379 instance=ExtResource("5_0lntu")]
 position = Vector2(1214.7314, 2154.6006)
 scale = Vector2(0.6566263, 0.6566263)
 texture = ExtResource("19_8pmwy")
@@ -412,7 +412,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave232" type="Sprite2D" parent="FreeProps" unique_id=1785508428 instance=ExtResource("5_0lntu")]
+[node name="Agave232" type="Sprite2D" parent="FreeProps" unique_id=1702690118 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3571.6506, 3878.0483)
 scale = Vector2(0.68851733, 0.68851733)
@@ -422,7 +422,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass433" type="Sprite2D" parent="FreeProps" unique_id=73166649 instance=ExtResource("5_0lntu")]
+[node name="Drygrass433" type="Sprite2D" parent="FreeProps" unique_id=1050333995 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5703.5405, 2717.583)
 scale = Vector2(0.5392865, 0.5392865)
@@ -431,7 +431,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm134" type="Sprite2D" parent="FreeProps" unique_id=419319548 instance=ExtResource("5_0lntu")]
+[node name="Palm134" type="Sprite2D" parent="FreeProps" unique_id=1381531945 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3647.8994, 4115.34)
 scale = Vector2(0.59282655, 0.59282655)
@@ -441,7 +441,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm135" type="Sprite2D" parent="FreeProps" unique_id=1322426058 instance=ExtResource("5_0lntu")]
+[node name="Palm135" type="Sprite2D" parent="FreeProps" unique_id=1368063382 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2749.3718, 4265.997)
 scale = Vector2(0.5735893, 0.5735893)
@@ -450,7 +450,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass436" type="Sprite2D" parent="FreeProps" unique_id=1685944907 instance=ExtResource("5_0lntu")]
+[node name="Drygrass436" type="Sprite2D" parent="FreeProps" unique_id=1262125284 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(7099.064, 3086.987)
 scale = Vector2(0.63074356, 0.63074356)
@@ -459,7 +459,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm337" type="Sprite2D" parent="FreeProps" unique_id=853951836 instance=ExtResource("5_0lntu")]
+[node name="Palm337" type="Sprite2D" parent="FreeProps" unique_id=218274502 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6157.833, 3708.978)
 scale = Vector2(0.5999231, 0.5999231)
@@ -469,7 +469,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush338" type="Sprite2D" parent="FreeProps" unique_id=1364241715 instance=ExtResource("5_0lntu")]
+[node name="Bush338" type="Sprite2D" parent="FreeProps" unique_id=353206252 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3687.1724, 4305.4795)
 scale = Vector2(0.55529904, 0.55529904)
@@ -478,7 +478,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass439" type="Sprite2D" parent="FreeProps" unique_id=2065982489 instance=ExtResource("5_0lntu")]
+[node name="Drygrass439" type="Sprite2D" parent="FreeProps" unique_id=789940455 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5184.14, 1908.263)
 scale = Vector2(0.5060469, 0.5060469)
@@ -488,7 +488,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm140" type="Sprite2D" parent="FreeProps" unique_id=816681003 instance=ExtResource("5_0lntu")]
+[node name="Palm140" type="Sprite2D" parent="FreeProps" unique_id=1376161079 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6607.686, 3236.7292)
 scale = Vector2(0.69542205, 0.69542205)
@@ -497,7 +497,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave241" type="Sprite2D" parent="FreeProps" unique_id=159181515 instance=ExtResource("5_0lntu")]
+[node name="Agave241" type="Sprite2D" parent="FreeProps" unique_id=2094044861 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2811.3008, 4284.7764)
 scale = Vector2(0.67578423, 0.67578423)
@@ -507,7 +507,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm342" type="Sprite2D" parent="FreeProps" unique_id=1621667982 instance=ExtResource("5_0lntu")]
+[node name="Palm342" type="Sprite2D" parent="FreeProps" unique_id=1974632870 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3542.6594, 4202.348)
 scale = Vector2(0.67868686, 0.67868686)
@@ -516,7 +516,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass443" type="Sprite2D" parent="FreeProps" unique_id=449135430 instance=ExtResource("5_0lntu")]
+[node name="Drygrass443" type="Sprite2D" parent="FreeProps" unique_id=1242791 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2860.9604, 4148.6455)
 scale = Vector2(0.6748785, 0.6748785)
@@ -526,7 +526,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush344" type="Sprite2D" parent="FreeProps" unique_id=581238704 instance=ExtResource("5_0lntu")]
+[node name="Bush344" type="Sprite2D" parent="FreeProps" unique_id=428842052 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6713.359, 2823.8423)
 scale = Vector2(0.5240865, 0.5240865)
@@ -536,7 +536,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave245" type="Sprite2D" parent="FreeProps" unique_id=1331138626 instance=ExtResource("5_0lntu")]
+[node name="Agave245" type="Sprite2D" parent="FreeProps" unique_id=995081967 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3157.0872, 4267.063)
 scale = Vector2(0.56256837, 0.56256837)
@@ -546,7 +546,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave246" type="Sprite2D" parent="FreeProps" unique_id=2124715583 instance=ExtResource("5_0lntu")]
+[node name="Agave246" type="Sprite2D" parent="FreeProps" unique_id=184260825 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3956.0208, 3854.0889)
 scale = Vector2(0.58476096, 0.58476096)
@@ -556,7 +556,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave247" type="Sprite2D" parent="FreeProps" unique_id=85575190 instance=ExtResource("5_0lntu")]
+[node name="Agave247" type="Sprite2D" parent="FreeProps" unique_id=1338351799 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5774.3276, 3249.7576)
 scale = Vector2(0.63977885, 0.63977885)
@@ -566,7 +566,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass448" type="Sprite2D" parent="FreeProps" unique_id=516030770 instance=ExtResource("5_0lntu")]
+[node name="Drygrass448" type="Sprite2D" parent="FreeProps" unique_id=1370228959 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5352.664, 2246.543)
 scale = Vector2(0.56917995, 0.56917995)
@@ -576,7 +576,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush349" type="Sprite2D" parent="FreeProps" unique_id=1615392073 instance=ExtResource("5_0lntu")]
+[node name="Bush349" type="Sprite2D" parent="FreeProps" unique_id=961454835 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5824.4023, 2710.2417)
 scale = Vector2(0.6274389, 0.6274389)
@@ -586,7 +586,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave250" type="Sprite2D" parent="FreeProps" unique_id=657898112 instance=ExtResource("5_0lntu")]
+[node name="Agave250" type="Sprite2D" parent="FreeProps" unique_id=1903907255 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6972.4736, 2980.536)
 scale = Vector2(0.58020896, 0.58020896)
@@ -596,7 +596,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave251" type="Sprite2D" parent="FreeProps" unique_id=1280826190 instance=ExtResource("5_0lntu")]
+[node name="Agave251" type="Sprite2D" parent="FreeProps" unique_id=602976438 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3385.713, 4484.299)
 scale = Vector2(0.505198, 0.505198)
@@ -606,7 +606,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave252" type="Sprite2D" parent="FreeProps" unique_id=409254935 instance=ExtResource("5_0lntu")]
+[node name="Agave252" type="Sprite2D" parent="FreeProps" unique_id=320293903 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6233.0957, 2553.9)
 scale = Vector2(0.68601865, 0.68601865)
@@ -615,7 +615,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm353" type="Sprite2D" parent="FreeProps" unique_id=451287670 instance=ExtResource("5_0lntu")]
+[node name="Palm353" type="Sprite2D" parent="FreeProps" unique_id=720035513 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2932.2268, 3910.9692)
 scale = Vector2(0.50087184, 0.50087184)
@@ -624,7 +624,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus154" type="Sprite2D" parent="FreeProps" unique_id=1523256655 instance=ExtResource("5_0lntu")]
+[node name="Cactus154" type="Sprite2D" parent="FreeProps" unique_id=296939155 instance=ExtResource("5_0lntu")]
 position = Vector2(3790.5674, 4229.385)
 scale = Vector2(0.60511243, 0.60511243)
 texture = ExtResource("19_8pmwy")
@@ -632,7 +632,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush355" type="Sprite2D" parent="FreeProps" unique_id=1021741788 instance=ExtResource("5_0lntu")]
+[node name="Bush355" type="Sprite2D" parent="FreeProps" unique_id=1640631541 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3050.8098, 4221.243)
 scale = Vector2(0.59436995, 0.59436995)
@@ -641,7 +641,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave256" type="Sprite2D" parent="FreeProps" unique_id=741851282 instance=ExtResource("5_0lntu")]
+[node name="Agave256" type="Sprite2D" parent="FreeProps" unique_id=827874599 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3736.813, 4239.586)
 scale = Vector2(0.60500216, 0.60500216)
@@ -650,7 +650,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass457" type="Sprite2D" parent="FreeProps" unique_id=100958866 instance=ExtResource("5_0lntu")]
+[node name="Drygrass457" type="Sprite2D" parent="FreeProps" unique_id=805660152 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4237.2427, 3982.5925)
 scale = Vector2(0.5184266, 0.5184266)
@@ -660,7 +660,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush358" type="Sprite2D" parent="FreeProps" unique_id=1997343149 instance=ExtResource("5_0lntu")]
+[node name="Bush358" type="Sprite2D" parent="FreeProps" unique_id=1580146021 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1502.1316, 1669.5231)
 scale = Vector2(0.684674, 0.684674)
@@ -669,7 +669,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus159" type="Sprite2D" parent="FreeProps" unique_id=1464956912 instance=ExtResource("5_0lntu")]
+[node name="Cactus159" type="Sprite2D" parent="FreeProps" unique_id=2070723464 instance=ExtResource("5_0lntu")]
 position = Vector2(1403.9375, 1736.6337)
 scale = Vector2(0.53362626, 0.53362626)
 texture = ExtResource("19_8pmwy")
@@ -678,7 +678,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass460" type="Sprite2D" parent="FreeProps" unique_id=1179270290 instance=ExtResource("5_0lntu")]
+[node name="Drygrass460" type="Sprite2D" parent="FreeProps" unique_id=330361826 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1330.664, 1779.5448)
 scale = Vector2(0.6627203, 0.6627203)
@@ -688,7 +688,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm161" type="Sprite2D" parent="FreeProps" unique_id=1399035084 instance=ExtResource("5_0lntu")]
+[node name="Palm161" type="Sprite2D" parent="FreeProps" unique_id=1544396951 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3593.4514, 3890.927)
 scale = Vector2(0.69290596, 0.69290596)
@@ -697,7 +697,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus162" type="Sprite2D" parent="FreeProps" unique_id=1452087373 instance=ExtResource("5_0lntu")]
+[node name="Cactus162" type="Sprite2D" parent="FreeProps" unique_id=1243600907 instance=ExtResource("5_0lntu")]
 position = Vector2(4902.0425, 3934.9556)
 scale = Vector2(0.5860135, 0.5860135)
 texture = ExtResource("19_8pmwy")
@@ -706,7 +706,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave263" type="Sprite2D" parent="FreeProps" unique_id=232937853 instance=ExtResource("5_0lntu")]
+[node name="Agave263" type="Sprite2D" parent="FreeProps" unique_id=1398080249 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4551.3716, 1561.9907)
 scale = Vector2(0.50222903, 0.50222903)
@@ -715,7 +715,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush364" type="Sprite2D" parent="FreeProps" unique_id=150068495 instance=ExtResource("5_0lntu")]
+[node name="Bush364" type="Sprite2D" parent="FreeProps" unique_id=1103360953 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3884.3547, 4165.0273)
 scale = Vector2(0.50043494, 0.50043494)
@@ -725,7 +725,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm165" type="Sprite2D" parent="FreeProps" unique_id=539666912 instance=ExtResource("5_0lntu")]
+[node name="Palm165" type="Sprite2D" parent="FreeProps" unique_id=459630145 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3574.1228, 4178.423)
 scale = Vector2(0.651739, 0.651739)
@@ -735,7 +735,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass466" type="Sprite2D" parent="FreeProps" unique_id=295993328 instance=ExtResource("5_0lntu")]
+[node name="Drygrass466" type="Sprite2D" parent="FreeProps" unique_id=251505393 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4430.9985, 3940.875)
 scale = Vector2(0.5546591, 0.5546591)
@@ -745,7 +745,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm367" type="Sprite2D" parent="FreeProps" unique_id=2052055234 instance=ExtResource("5_0lntu")]
+[node name="Palm367" type="Sprite2D" parent="FreeProps" unique_id=700085552 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6883.5996, 3107.5034)
 scale = Vector2(0.5047252, 0.5047252)
@@ -755,7 +755,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus168" type="Sprite2D" parent="FreeProps" unique_id=585655734 instance=ExtResource("5_0lntu")]
+[node name="Cactus168" type="Sprite2D" parent="FreeProps" unique_id=2003689921 instance=ExtResource("5_0lntu")]
 position = Vector2(4622.201, 1605.1294)
 scale = Vector2(0.5802365, 0.5802365)
 texture = ExtResource("19_8pmwy")
@@ -764,7 +764,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus169" type="Sprite2D" parent="FreeProps" unique_id=100531157 instance=ExtResource("5_0lntu")]
+[node name="Cactus169" type="Sprite2D" parent="FreeProps" unique_id=1478578685 instance=ExtResource("5_0lntu")]
 position = Vector2(6868.7896, 2954.442)
 scale = Vector2(0.54171026, 0.54171026)
 texture = ExtResource("19_8pmwy")
@@ -772,7 +772,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave270" type="Sprite2D" parent="FreeProps" unique_id=91224023 instance=ExtResource("5_0lntu")]
+[node name="Agave270" type="Sprite2D" parent="FreeProps" unique_id=1755075275 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3963.4412, 3842.8804)
 scale = Vector2(0.65591687, 0.65591687)
@@ -781,7 +781,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush371" type="Sprite2D" parent="FreeProps" unique_id=861059298 instance=ExtResource("5_0lntu")]
+[node name="Bush371" type="Sprite2D" parent="FreeProps" unique_id=542860109 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5786.83, 3522.606)
 scale = Vector2(0.69294655, 0.69294655)
@@ -791,7 +791,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm172" type="Sprite2D" parent="FreeProps" unique_id=1228408516 instance=ExtResource("5_0lntu")]
+[node name="Palm172" type="Sprite2D" parent="FreeProps" unique_id=1894474742 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2317.0732, 4093.889)
 scale = Vector2(0.69552946, 0.69552946)
@@ -800,7 +800,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass473" type="Sprite2D" parent="FreeProps" unique_id=1977346152 instance=ExtResource("5_0lntu")]
+[node name="Drygrass473" type="Sprite2D" parent="FreeProps" unique_id=223176430 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6118.6455, 2514.8257)
 scale = Vector2(0.6726297, 0.6726297)
@@ -810,7 +810,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus174" type="Sprite2D" parent="FreeProps" unique_id=1230418581 instance=ExtResource("5_0lntu")]
+[node name="Cactus174" type="Sprite2D" parent="FreeProps" unique_id=1140939364 instance=ExtResource("5_0lntu")]
 position = Vector2(5494.2803, 2330.8608)
 scale = Vector2(0.6512972, 0.6512972)
 texture = ExtResource("19_8pmwy")
@@ -818,7 +818,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm175" type="Sprite2D" parent="FreeProps" unique_id=2126341393 instance=ExtResource("5_0lntu")]
+[node name="Palm175" type="Sprite2D" parent="FreeProps" unique_id=1025768586 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3958.3828, 3976.8345)
 scale = Vector2(0.50563574, 0.50563574)
@@ -828,7 +828,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush376" type="Sprite2D" parent="FreeProps" unique_id=474083764 instance=ExtResource("5_0lntu")]
+[node name="Bush376" type="Sprite2D" parent="FreeProps" unique_id=1615380303 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6548.68, 3313.2363)
 scale = Vector2(0.63042605, 0.63042605)
@@ -837,7 +837,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass477" type="Sprite2D" parent="FreeProps" unique_id=460145760 instance=ExtResource("5_0lntu")]
+[node name="Drygrass477" type="Sprite2D" parent="FreeProps" unique_id=1948659170 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1637.1198, 1562.0005)
 scale = Vector2(0.6630247, 0.6630247)
@@ -846,7 +846,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm378" type="Sprite2D" parent="FreeProps" unique_id=1489020716 instance=ExtResource("5_0lntu")]
+[node name="Palm378" type="Sprite2D" parent="FreeProps" unique_id=994395082 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1910.46, 1642.3906)
 scale = Vector2(0.50235397, 0.50235397)
@@ -856,7 +856,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass479" type="Sprite2D" parent="FreeProps" unique_id=1707659174 instance=ExtResource("5_0lntu")]
+[node name="Drygrass479" type="Sprite2D" parent="FreeProps" unique_id=215398696 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4904.5737, 1755.0615)
 scale = Vector2(0.64666784, 0.64666784)
@@ -865,7 +865,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass480" type="Sprite2D" parent="FreeProps" unique_id=625334227 instance=ExtResource("5_0lntu")]
+[node name="Drygrass480" type="Sprite2D" parent="FreeProps" unique_id=1430867607 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(1431.5238, 1977.6073)
 scale = Vector2(0.5061694, 0.5061694)
@@ -875,7 +875,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm381" type="Sprite2D" parent="FreeProps" unique_id=1429398007 instance=ExtResource("5_0lntu")]
+[node name="Palm381" type="Sprite2D" parent="FreeProps" unique_id=782321552 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3025.4, 3910.6035)
 scale = Vector2(0.5330291, 0.5330291)
@@ -885,7 +885,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus182" type="Sprite2D" parent="FreeProps" unique_id=481704754 instance=ExtResource("5_0lntu")]
+[node name="Cactus182" type="Sprite2D" parent="FreeProps" unique_id=1324433408 instance=ExtResource("5_0lntu")]
 position = Vector2(1473.2843, 1687.4127)
 scale = Vector2(0.6423079, 0.6423079)
 texture = ExtResource("19_8pmwy")
@@ -893,7 +893,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush383" type="Sprite2D" parent="FreeProps" unique_id=233147099 instance=ExtResource("5_0lntu")]
+[node name="Bush383" type="Sprite2D" parent="FreeProps" unique_id=1544940417 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6927.85, 3170.545)
 scale = Vector2(0.5907612, 0.5907612)
@@ -903,7 +903,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus184" type="Sprite2D" parent="FreeProps" unique_id=1297568642 instance=ExtResource("5_0lntu")]
+[node name="Cactus184" type="Sprite2D" parent="FreeProps" unique_id=1592269407 instance=ExtResource("5_0lntu")]
 position = Vector2(4304.4814, 1616.475)
 scale = Vector2(0.6407285, 0.6407285)
 texture = ExtResource("19_8pmwy")
@@ -912,7 +912,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm185" type="Sprite2D" parent="FreeProps" unique_id=339551195 instance=ExtResource("5_0lntu")]
+[node name="Palm185" type="Sprite2D" parent="FreeProps" unique_id=1155395843 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3927.471, 3845.0078)
 scale = Vector2(0.58103704, 0.58103704)
@@ -922,7 +922,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave286" type="Sprite2D" parent="FreeProps" unique_id=1104222645 instance=ExtResource("5_0lntu")]
+[node name="Agave286" type="Sprite2D" parent="FreeProps" unique_id=1858941419 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6346.4907, 3447.456)
 scale = Vector2(0.5013472, 0.5013472)
@@ -931,7 +931,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass487" type="Sprite2D" parent="FreeProps" unique_id=1361419514 instance=ExtResource("5_0lntu")]
+[node name="Drygrass487" type="Sprite2D" parent="FreeProps" unique_id=236258409 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4255.4893, 1558.302)
 scale = Vector2(0.628888, 0.628888)
@@ -941,7 +941,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm388" type="Sprite2D" parent="FreeProps" unique_id=1805732885 instance=ExtResource("5_0lntu")]
+[node name="Palm388" type="Sprite2D" parent="FreeProps" unique_id=1723321141 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3360.2507, 4487.3853)
 scale = Vector2(0.6233696, 0.6233696)
@@ -951,7 +951,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus189" type="Sprite2D" parent="FreeProps" unique_id=836274247 instance=ExtResource("5_0lntu")]
+[node name="Cactus189" type="Sprite2D" parent="FreeProps" unique_id=154944227 instance=ExtResource("5_0lntu")]
 position = Vector2(2712.9792, 4246.0957)
 scale = Vector2(0.5092995, 0.5092995)
 texture = ExtResource("19_8pmwy")
@@ -960,7 +960,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass490" type="Sprite2D" parent="FreeProps" unique_id=488614751 instance=ExtResource("5_0lntu")]
+[node name="Drygrass490" type="Sprite2D" parent="FreeProps" unique_id=1376153195 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5733.293, 2709.7786)
 scale = Vector2(0.55503094, 0.55503094)
@@ -969,7 +969,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus191" type="Sprite2D" parent="FreeProps" unique_id=1853240447 instance=ExtResource("5_0lntu")]
+[node name="Cactus191" type="Sprite2D" parent="FreeProps" unique_id=1913079043 instance=ExtResource("5_0lntu")]
 position = Vector2(5837.4326, 3520.5134)
 scale = Vector2(0.6218246, 0.6218246)
 texture = ExtResource("19_8pmwy")
@@ -978,7 +978,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass492" type="Sprite2D" parent="FreeProps" unique_id=181935447 instance=ExtResource("5_0lntu")]
+[node name="Drygrass492" type="Sprite2D" parent="FreeProps" unique_id=609168684 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4468.325, 3913.1614)
 scale = Vector2(0.64219034, 0.64219034)
@@ -987,7 +987,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus193" type="Sprite2D" parent="FreeProps" unique_id=2136068798 instance=ExtResource("5_0lntu")]
+[node name="Cactus193" type="Sprite2D" parent="FreeProps" unique_id=1900810550 instance=ExtResource("5_0lntu")]
 position = Vector2(2543.9268, 4019.0386)
 scale = Vector2(0.55310315, 0.55310315)
 texture = ExtResource("19_8pmwy")
@@ -995,7 +995,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus194" type="Sprite2D" parent="FreeProps" unique_id=1080598812 instance=ExtResource("5_0lntu")]
+[node name="Cactus194" type="Sprite2D" parent="FreeProps" unique_id=1304713859 instance=ExtResource("5_0lntu")]
 position = Vector2(4955.478, 1987.8254)
 scale = Vector2(0.54193455, 0.54193455)
 texture = ExtResource("19_8pmwy")
@@ -1003,7 +1003,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus195" type="Sprite2D" parent="FreeProps" unique_id=531605785 instance=ExtResource("5_0lntu")]
+[node name="Cactus195" type="Sprite2D" parent="FreeProps" unique_id=1980092600 instance=ExtResource("5_0lntu")]
 position = Vector2(2918.6843, 4151.84)
 scale = Vector2(0.69031703, 0.69031703)
 texture = ExtResource("19_8pmwy")
@@ -1011,7 +1011,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass496" type="Sprite2D" parent="FreeProps" unique_id=1038373340 instance=ExtResource("5_0lntu")]
+[node name="Drygrass496" type="Sprite2D" parent="FreeProps" unique_id=1318774870 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2033.6802, 1606.3091)
 scale = Vector2(0.59182775, 0.59182775)
@@ -1021,7 +1021,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Bush397" type="Sprite2D" parent="FreeProps" unique_id=28525998 instance=ExtResource("5_0lntu")]
+[node name="Bush397" type="Sprite2D" parent="FreeProps" unique_id=590208060 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6490.661, 2839.1282)
 scale = Vector2(0.66339815, 0.66339815)
@@ -1030,7 +1030,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus198" type="Sprite2D" parent="FreeProps" unique_id=1976483399 instance=ExtResource("5_0lntu")]
+[node name="Cactus198" type="Sprite2D" parent="FreeProps" unique_id=1538772743 instance=ExtResource("5_0lntu")]
 position = Vector2(6619.529, 2911.3276)
 scale = Vector2(0.6650826, 0.6650826)
 texture = ExtResource("19_8pmwy")
@@ -1038,7 +1038,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm199" type="Sprite2D" parent="FreeProps" unique_id=415769819 instance=ExtResource("5_0lntu")]
+[node name="Palm199" type="Sprite2D" parent="FreeProps" unique_id=1609338236 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(4831.7275, 3925.8787)
 scale = Vector2(0.51300585, 0.51300585)
@@ -1047,7 +1047,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass4100" type="Sprite2D" parent="FreeProps" unique_id=1636399963 instance=ExtResource("5_0lntu")]
+[node name="Drygrass4100" type="Sprite2D" parent="FreeProps" unique_id=1759577263 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(6831.3286, 2904.4646)
 scale = Vector2(0.63617796, 0.63617796)
@@ -1057,7 +1057,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus1101" type="Sprite2D" parent="FreeProps" unique_id=1028752649 instance=ExtResource("5_0lntu")]
+[node name="Cactus1101" type="Sprite2D" parent="FreeProps" unique_id=178609644 instance=ExtResource("5_0lntu")]
 position = Vector2(6700.908, 3316.2197)
 scale = Vector2(0.5238505, 0.5238505)
 texture = ExtResource("19_8pmwy")
@@ -1065,7 +1065,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave2102" type="Sprite2D" parent="FreeProps" unique_id=1155715217 instance=ExtResource("5_0lntu")]
+[node name="Agave2102" type="Sprite2D" parent="FreeProps" unique_id=175553290 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(2623.671, 3901.1096)
 scale = Vector2(0.5108811, 0.5108811)
@@ -1075,7 +1075,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm1103" type="Sprite2D" parent="FreeProps" unique_id=1624974755 instance=ExtResource("5_0lntu")]
+[node name="Palm1103" type="Sprite2D" parent="FreeProps" unique_id=1247889104 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3631.267, 3904.9546)
 scale = Vector2(0.5045332, 0.5045332)
@@ -1084,7 +1084,7 @@ offset = Vector2(0, -80)
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus1104" type="Sprite2D" parent="FreeProps" unique_id=907326291 instance=ExtResource("5_0lntu")]
+[node name="Cactus1104" type="Sprite2D" parent="FreeProps" unique_id=404299891 instance=ExtResource("5_0lntu")]
 position = Vector2(1598.2921, 1911.6011)
 scale = Vector2(0.6537035, 0.6537035)
 texture = ExtResource("19_8pmwy")
@@ -1093,7 +1093,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Cactus1105" type="Sprite2D" parent="FreeProps" unique_id=1510075808 instance=ExtResource("5_0lntu")]
+[node name="Cactus1105" type="Sprite2D" parent="FreeProps" unique_id=696433480 instance=ExtResource("5_0lntu")]
 position = Vector2(6383.681, 3392.4658)
 scale = Vector2(0.6622724, 0.6622724)
 texture = ExtResource("19_8pmwy")
@@ -1102,7 +1102,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Drygrass4106" type="Sprite2D" parent="FreeProps" unique_id=2101379138 instance=ExtResource("5_0lntu")]
+[node name="Drygrass4106" type="Sprite2D" parent="FreeProps" unique_id=84127876 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5457.39, 3948.497)
 scale = Vector2(0.5456763, 0.5456763)
@@ -1112,7 +1112,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Agave2107" type="Sprite2D" parent="FreeProps" unique_id=807476376 instance=ExtResource("5_0lntu")]
+[node name="Agave2107" type="Sprite2D" parent="FreeProps" unique_id=1547169188 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5810.731, 3024.5728)
 scale = Vector2(0.55300736, 0.55300736)
@@ -1122,7 +1122,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm3108" type="Sprite2D" parent="FreeProps" unique_id=1826929629 instance=ExtResource("5_0lntu")]
+[node name="Palm3108" type="Sprite2D" parent="FreeProps" unique_id=1066335395 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(3169.401, 4481.51)
 scale = Vector2(0.61006904, 0.61006904)
@@ -1132,7 +1132,7 @@ flip_h = true
 region_rect = Rect2(288, 128, 32, 32)
 script = ExtResource("7_2olgv")
 
-[node name="Palm1109" type="Sprite2D" parent="FreeProps" unique_id=430492586 instance=ExtResource("5_0lntu")]
+[node name="Palm1109" type="Sprite2D" parent="FreeProps" unique_id=508732495 instance=ExtResource("5_0lntu")]
 material = ExtResource("17_hgsa0")
 position = Vector2(5349.238, 3921.217)
 scale = Vector2(0.6149868, 0.6149868)
@@ -1143,86 +1143,120 @@ script = ExtResource("7_2olgv")
 
 [node name="Features" type="Node2D" parent="." unique_id=1358593875]
 
-[node name="Reeds1" type="Node2D" parent="Features" unique_id=2132432773]
+[node name="Reeds1" type="Node2D" parent="Features" unique_id=394094391]
 position = Vector2(1260, 2080)
 script = ExtResource("24_iv5ik")
 radius = 120.0
 
-[node name="Reeds2" type="Node2D" parent="Features" unique_id=1297893532]
+[node name="Reeds2" type="Node2D" parent="Features" unique_id=809145168]
 position = Vector2(1780, 1520)
 script = ExtResource("24_iv5ik")
 radius = 110.0
 
-[node name="Sand3" type="Node2D" parent="Features" unique_id=805373493]
+[node name="Sand3" type="Node2D" parent="Features" unique_id=1928095937]
 position = Vector2(1500, 1830)
 script = ExtResource("24_iv5ik")
 kind = "sand"
 radius = 120.0
 
-[node name="Geyser4" type="Node2D" parent="Features" unique_id=272844040]
+[node name="Geyser4" type="Node2D" parent="Features" unique_id=1178227058]
 position = Vector2(2650, 1350)
 script = ExtResource("24_iv5ik")
 kind = "geyser"
 radius = 95.0
 
-[node name="Geyser5" type="Node2D" parent="Features" unique_id=1531249356]
+[node name="Geyser5" type="Node2D" parent="Features" unique_id=462716035]
 position = Vector2(3150, 1350)
 script = ExtResource("24_iv5ik")
 kind = "geyser"
 radius = 95.0
 phase = 2.6
 
-[node name="Geyser6" type="Node2D" parent="Features" unique_id=355683630]
+[node name="Geyser6" type="Node2D" parent="Features" unique_id=1268236162]
 position = Vector2(3650, 1350)
 script = ExtResource("24_iv5ik")
 kind = "geyser"
 radius = 95.0
 phase = 5.2
 
-[node name="Fire7" type="Node2D" parent="Features" unique_id=1659791324]
+[node name="Fire7" type="Node2D" parent="Features" unique_id=1478768716]
 position = Vector2(4396.4126, 1645.312)
 script = ExtResource("24_iv5ik")
 kind = "fire"
 radius = 72.0
 
-[node name="Fire8" type="Node2D" parent="Features" unique_id=1165766741]
+[node name="Fire8" type="Node2D" parent="Features" unique_id=181354707]
 position = Vector2(4806.0874, 1716.188)
 script = ExtResource("24_iv5ik")
 kind = "fire"
 radius = 72.0
 
-[node name="Fire9" type="Node2D" parent="Features" unique_id=705103764]
+[node name="Fire9" type="Node2D" parent="Features" unique_id=107531990]
 position = Vector2(5061.4126, 2044.312)
 script = ExtResource("24_iv5ik")
 kind = "fire"
 radius = 72.0
 
-[node name="Fire10" type="Node2D" parent="Features" unique_id=998931600]
+[node name="Fire10" type="Node2D" parent="Features" unique_id=1301755255]
 position = Vector2(5471.0874, 2115.188)
 script = ExtResource("24_iv5ik")
 kind = "fire"
 radius = 72.0
 
-[node name="Geyser11" type="Node2D" parent="Features" unique_id=531914399]
+[node name="Geyser11" type="Node2D" parent="Features" unique_id=1836786917]
 position = Vector2(5800, 3280)
 script = ExtResource("24_iv5ik")
 kind = "geyser"
 radius = 70.0
 phase = 1.3
 
-[node name="Spring12" type="Node2D" parent="Features" unique_id=370766124]
+[node name="Spring12" type="Node2D" parent="Features" unique_id=2013558221]
 position = Vector2(7000, 3080)
 script = ExtResource("24_iv5ik")
 kind = "spring"
 
-[node name="Sand13" type="Node2D" parent="Features" unique_id=879415539]
-position = Vector2(3700, 3875)
+[node name="Sinking13" type="Node2D" parent="Features" unique_id=547889348]
+position = Vector2(2900, 1350)
 script = ExtResource("24_iv5ik")
-kind = "sand"
-radius = 130.0
+kind = "sinking"
+radius = 150.0
 
-[node name="Sand14" type="Node2D" parent="Features" unique_id=431366272]
-position = Vector2(2950, 3890)
+[node name="Sinking14" type="Node2D" parent="Features" unique_id=2046228724]
+position = Vector2(3400, 1350)
+script = ExtResource("24_iv5ik")
+kind = "sinking"
+radius = 150.0
+phase = 3.5
+
+[node name="Sinking15" type="Node2D" parent="Features" unique_id=1397725575]
+position = Vector2(5800, 3000)
+script = ExtResource("24_iv5ik")
+kind = "sinking"
+radius = 125.0
+phase = 1.7
+
+[node name="Sinking16" type="Node2D" parent="Features" unique_id=74131262]
+position = Vector2(3300, 3880)
+script = ExtResource("24_iv5ik")
+kind = "sinking"
+radius = 110.0
+phase = 2.2
+
+[node name="Sweeper17" type="Node2D" parent="Features" unique_id=1650212098]
+position = Vector2(6400, 2740)
+script = ExtResource("24_iv5ik")
+kind = "sweeper"
+radius = 190.0
+
+[node name="Sweeper18" type="Node2D" parent="Features" unique_id=1769698870]
+position = Vector2(5000, 3850)
+script = ExtResource("24_iv5ik")
+kind = "sweeper"
+radius = 260.0
+phase = 1.2
+
+[node name="Sand19" type="Node2D" parent="Features" unique_id=37564693]
+position = Vector2(3700, 3875)
 script = ExtResource("24_iv5ik")
 kind = "sand"
 radius = 130.0
@@ -1232,33 +1266,33 @@ position = Vector2(800, 2300)
 
 [node name="Spawns" type="Node2D" parent="." unique_id=1617658207]
 
-[node name="S1" type="Marker2D" parent="Spawns" unique_id=644593915]
+[node name="S1" type="Marker2D" parent="Spawns" unique_id=1185760203]
 position = Vector2(980, 2160)
 
-[node name="S2" type="Marker2D" parent="Spawns" unique_id=62092754]
+[node name="S2" type="Marker2D" parent="Spawns" unique_id=733551768]
 position = Vector2(2150, 1350)
 
-[node name="S3" type="Marker2D" parent="Spawns" unique_id=1942783575]
+[node name="S3" type="Marker2D" parent="Spawns" unique_id=685560946]
 position = Vector2(4050, 1350)
 
-[node name="S4" type="Marker2D" parent="Spawns" unique_id=1134441017]
+[node name="S4" type="Marker2D" parent="Spawns" unique_id=392915282]
 position = Vector2(4925, 1880)
 
-[node name="S5" type="Marker2D" parent="Spawns" unique_id=294369669]
+[node name="S5" type="Marker2D" parent="Spawns" unique_id=2062914810]
 position = Vector2(5800, 2400)
 
-[node name="S6" type="Marker2D" parent="Spawns" unique_id=642279306]
+[node name="S6" type="Marker2D" parent="Spawns" unique_id=472325493]
 position = Vector2(6900, 3050)
 
-[node name="S7" type="Marker2D" parent="Spawns" unique_id=339792171]
+[node name="S7" type="Marker2D" parent="Spawns" unique_id=648794431]
 position = Vector2(5800, 3850)
 
-[node name="S8" type="Marker2D" parent="Spawns" unique_id=278769174]
+[node name="S8" type="Marker2D" parent="Spawns" unique_id=352088291]
 position = Vector2(3300, 4420)
 
-[node name="Grade" type="CanvasLayer" parent="." unique_id=1085574269]
+[node name="Grade" type="CanvasLayer" parent="." unique_id=1070393733]
 
-[node name="Look" type="ColorRect" parent="Grade" unique_id=288186452]
+[node name="Look" type="ColorRect" parent="Grade" unique_id=2086976200]
 material = SubResource("grade_mat")
 anchors_preset = 15
 anchor_right = 1.0
@@ -1267,27 +1301,27 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Start" type="Marker2D" parent="." unique_id=1068226731]
+[node name="Start" type="Marker2D" parent="." unique_id=948865953]
 position = Vector2(800, 2300)
 
-[node name="Checkpoints" type="Node2D" parent="." unique_id=409294384]
+[node name="Checkpoints" type="Node2D" parent="." unique_id=1799303361]
 
-[node name="CP1" type="Marker2D" parent="Checkpoints" unique_id=888231571]
+[node name="CP1" type="Marker2D" parent="Checkpoints" unique_id=1668175007]
 position = Vector2(2150, 1350)
 metadata/radius = 230.0
 
-[node name="CP2" type="Marker2D" parent="Checkpoints" unique_id=1208907222]
+[node name="CP2" type="Marker2D" parent="Checkpoints" unique_id=613578250]
 position = Vector2(4050, 1350)
 metadata/radius = 230.0
 
-[node name="CP3" type="Marker2D" parent="Checkpoints" unique_id=645461672]
+[node name="CP3" type="Marker2D" parent="Checkpoints" unique_id=437609548]
 position = Vector2(5800, 2400)
 metadata/radius = 230.0
 
-[node name="CP4" type="Marker2D" parent="Checkpoints" unique_id=1729773871]
+[node name="CP4" type="Marker2D" parent="Checkpoints" unique_id=1679325974]
 position = Vector2(5800, 3850)
 metadata/radius = 230.0
 
-[node name="Finish" type="Marker2D" parent="Checkpoints" unique_id=1824217994]
+[node name="Finish" type="Marker2D" parent="Checkpoints" unique_id=1744632461]
 position = Vector2(2100, 3900)
 metadata/radius = 260.0

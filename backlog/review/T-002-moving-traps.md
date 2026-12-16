@@ -30,3 +30,15 @@ Speeds, timings, visuals, how many and where.
 
 ## Stop and ask me if
 Dynamic water breaks the bot navigation in a way weights cannot fix.
+
+## Night log (2026-12-17)
+- Review 1: PASS. 89/89 in the race suites and 189/189 in the other 10 suites. In about 210 random sweeper hits each:
+  normal heroes drowned 0 times, Off-Balance heroes were rung out 92 times. A bot race with the traps took 106 s
+  (93 s without them); bots drown now and then but never get stuck.
+- Placed: two sinking patches between the causeway geysers, a sinking island in the Island Hop, a sinking patch on the
+  Sand Cut, a sweeper on the Long Way and one on the Final Road.
+- Choice made: the Sand Cut's second quicksand pool was removed (the first review of T-001 found walking the cut was no
+  faster than the loop); the sinking patch is its risk now. Two rocks moved out of the sweepers' arcs after review.
+- Known: Terrain.clock is each peer's own (the geyser model), so on a client the sinking timing can be a little off
+  from the host's view of other players. Sweeper arms draw under heroes.
+- Screenshots: backlog/reports/img/t002_*.jpg

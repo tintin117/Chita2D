@@ -5,9 +5,10 @@ class_name TerrainFeature extends Node2D
 
 const ART := "res://assets/desert/"
 const COLORS := {"reeds": Color(0.35, 0.8, 0.35), "sand": Color(0.85, 0.55, 0.25), "spring": Color(0.3, 0.9, 0.85),
-	"fire": Color(1.0, 0.45, 0.15), "geyser": Color(0.9, 0.85, 0.7)}
+	"fire": Color(1.0, 0.45, 0.15), "geyser": Color(0.9, 0.85, 0.7), "sweeper": Color(0.95, 0.3, 0.2),
+	"sinking": Color(0.3, 0.55, 1.0)}
 
-@export_enum("reeds", "sand", "spring", "fire", "geyser") var kind := "reeds":
+@export_enum("reeds", "sand", "spring", "fire", "geyser", "sweeper", "sinking") var kind := "reeds":
 	set(v):
 		kind = v
 		queue_redraw()
@@ -15,7 +16,7 @@ const COLORS := {"reeds": Color(0.35, 0.8, 0.35), "sand": Color(0.85, 0.55, 0.25
 	set(v):
 		radius = v
 		queue_redraw()
-@export var phase := 0.0      ## geyser: seconds ahead in its cycle, so two geysers do not blow together
+@export var phase := 0.0      ## geyser, sweeper, sinking: seconds ahead in its cycle, so two of them do not move together
 
 var _cover: Node2D             ## reeds: the clumps, see-through while the local hero hides in them
 var _dust: CPUParticles2D      ## geyser: the rumble, sand puffing up thicker as it gets ready
@@ -215,6 +216,40 @@ func _draw() -> void:
 			draw_colored_polygon(pts, Color(0.3, 0.12, 0.06, 0.45))
 			var glow := 0.16 + 0.06 * sin(t * 9.0)
 			draw_circle(Vector2(0, -14), radius * 0.9, Color(1.0, 0.55, 0.2, glow))
+		"sweeper":   # a striped log on a post; the faint ring is how far it reaches
+			pts.append(pts[0])
+			draw_polyline(pts, Color(1.0, 0.4, 0.3, 0.3), 3.0)
+			var tip := to_local(Terrain.sweep_tip(_entry()))
+			draw_line(Vector2.ZERO, tip, Color(0, 0, 0, 0.3), 30.0)   # its shadow on the floor
+			var lift := Vector2(0, -18)
+			draw_line(lift, tip + lift, Color(0.35, 0.2, 0.1), 24.0)
+			for k in 6:   # red and white danger bands
+				var a := lift.lerp(tip + lift, (k + 0.15) / 6.0)
+				var b := lift.lerp(tip + lift, (k + 0.85) / 6.0)
+				draw_line(a, b, Color(0.9, 0.2, 0.15) if k % 2 == 0 else Color(0.95, 0.92, 0.85), 18.0)
+			draw_circle(lift, 18.0, Color(0.25, 0.15, 0.08))
+			draw_circle(lift, 9.0, Color(0.6, 0.45, 0.25))
+		"sinking":   # cracked ground; it shakes and flashes red, then it is open water
+			var lvl := Terrain.sink_level(_entry())
+			if lvl >= 1.0:
+				draw_colored_polygon(pts, Color(0.12, 0.3, 0.58, 0.97))
+				for k in 2:
+					var s := fposmod(t * 0.7 + k * 0.5, 1.0)
+					var ring := PackedVector2Array()
+					for i in 41:
+						ring.append(_ellipse(i * TAU / 40.0, 0.3 + 0.6 * s))
+					draw_polyline(ring, Color(0.7, 0.85, 1.0, 0.6 * (1.0 - s)), 3.0)
+			else:
+				var shake := Vector2(sin(t * 55.0), cos(t * 47.0)) * 4.0 * lvl
+				draw_set_transform(shake)
+				if lvl > 0.0:
+					draw_colored_polygon(pts, Color(1.0, 0.2, 0.1, 0.18 + 0.3 * absf(sin(t * 14.0))))
+				pts.append(pts[0])
+				draw_polyline(pts, Color(0.3, 0.18, 0.08, 0.8), 4.0)
+				for k in 7:   # the cracks
+					var a := _hash(k) % 628 / 100.0
+					draw_line(_ellipse(a, 0.15), _ellipse(a + 0.3, 0.95), Color(0.3, 0.18, 0.08, 0.7), 3.0)
+				draw_set_transform(Vector2.ZERO)
 		"geyser":
 			var warn := Terrain.warning(_entry())
 			if warn > 0.0:   # the ring closes in as it gets ready to blow

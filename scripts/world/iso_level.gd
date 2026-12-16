@@ -21,6 +21,8 @@ var _radii: Array[float] = []   ## collision radius of each `cover` entry
 var _live := false              ## this is the map being played: its terrain is in Terrain
 
 func is_water(pos: Vector2) -> bool:
+	if _live and Terrain.sunk_at(pos):
+		return true   # sinking ground, under for now
 	return _ground.get_cell_source_id(_ground.local_to_map(_ground.transform.affine_inverse() * pos)) == -1
 
 func hold_radius() -> float:
@@ -79,7 +81,6 @@ func generate_arena(build_visuals := true) -> void:
 
 	if build_visuals:   # the map being played (the menu's view of a level builds without visuals)
 		Terrain.clear()
-		_live = true
 		if has_node("Features"):
 			for f in $Features.get_children():
 				if f is TerrainFeature:
@@ -87,6 +88,7 @@ func generate_arena(build_visuals := true) -> void:
 					f.registered(Terrain.features.back())
 	_build_nav()
 	if build_visuals:
+		_live = true   # after the grid: from here is_water also asks Terrain about sinking ground
 		var body := StaticBody2D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
@@ -136,7 +138,7 @@ func _build_nav() -> void:
 		return
 	# Bots route round hazards when there is another way, and still cross them when there is not (a geyser can sit on
 	# the only spoke to the centre): costly, never walls.
-	var cost := {"fire": 8.0, "geyser": 4.0, "sand": 3.0}
+	var cost := {"fire": 8.0, "geyser": 4.0, "sand": 3.0, "sinking": 5.0}
 	for f in $Features.get_children():
 		if not f is TerrainFeature or not cost.has(f.kind):
 			continue

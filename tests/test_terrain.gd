@@ -70,3 +70,38 @@ func test_geysers_launch_who_stands_on_them_when_they_blow() -> void:
 	p._tick_terrain(0.016)
 	assert_gt(p.knock.x, Terrain.GEYSER_KNOCK * 0.9, "launched away from the vent")
 	Terrain.clear()
+
+func test_sweeper_arm_follows_the_clock_and_knocks_along_its_swing() -> void:
+	Terrain.clear()
+	Terrain.add("sweeper", Vector2.ZERO, 200.0)
+	var f: Dictionary = Terrain.features[0]
+	Terrain.clock = 0.0
+	assert_true(Terrain.sweep_tip(f).distance_to(Vector2(200, 0)) < 1.0, "at 0 the arm points east")
+	Terrain.clock = (PI / 2.0) / Terrain.SWEEP_SPEED
+	assert_true(Terrain.sweep_tip(f).distance_to(Vector2(0, 100)) < 1.0, "a quarter turn later it points south, on the 2:1 floor")
+	assert_true(Terrain.sweep_knock(f, Vector2(0, 50)).x < -Terrain.SWEEP_KNOCK * 0.9, "a south arm turning on swings west")
+	assert_eq(Terrain.sweep_knock(f, Vector2(100, 0)), Vector2.ZERO, "nothing where the arm is not")
+	Terrain.clock = 0.0
+	var p := _hero(Vector2(100, 0))
+	p._tick_terrain(0.016)
+	assert_gt(p.knock.y, Terrain.SWEEP_KNOCK * 0.9, "on the east arm: knocked south, along the swing")
+	var once := p.knock
+	p._tick_terrain(0.016)
+	assert_eq(p.knock, once, "one hit, not one a frame")
+	Terrain.clear()
+
+func test_sinking_ground_shakes_then_is_water_then_rises() -> void:
+	Terrain.clear()
+	Terrain.add("sinking", Vector2.ZERO, 100.0)
+	var f: Dictionary = Terrain.features[0]
+	Terrain.clock = 0.0
+	assert_eq(Terrain.sink_level(f), 0.0, "solid to start")
+	assert_false(Terrain.sunk_at(Vector2(50, 0)))
+	Terrain.clock = Terrain.SINK_PERIOD - Terrain.SINK_DOWN - Terrain.SINK_WARN * 0.5
+	assert_true(Terrain.sink_level(f) > 0.0 and not Terrain.sunk(f), "it shakes before it goes")
+	Terrain.clock = Terrain.SINK_PERIOD - Terrain.SINK_DOWN * 0.5
+	assert_true(Terrain.sunk_at(Vector2(50, 0)), "then it is water")
+	assert_false(Terrain.sunk_at(Vector2(300, 0)), "only over the sinking patch")
+	Terrain.clock = Terrain.SINK_PERIOD + 0.1
+	assert_false(Terrain.sunk(f), "and it rises again")
+	Terrain.clear()

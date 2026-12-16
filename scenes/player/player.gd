@@ -212,6 +212,7 @@ var _launched := false   ## owner only: flying from a Launch; the shore does not
 var _shown_left := 0.0   ## every peer: an attack or a hit keeps a hero in reeds visible this long (Terrain.REVEAL)
 var _terrain_tick := 0.0 ## owner only: the next spring heal / fire burn is due when this runs out
 var _geysers := {}       ## owner only: geyser index -> eruptions already seen (Terrain.eruptions)
+var _sweep_again := 0.0   ## seconds before a sweeper arm can hit us again
 var _launch_fx := 0.0    ## every peer: seconds of launch streaks left (see _net_launch)
 var _launch_dir := Vector2.RIGHT
 var _recoil := Vector2.ZERO   ## sprite kicked back along the last hit (see hit_fx); decays in _apply_look
@@ -1179,8 +1180,16 @@ func _tick_terrain(delta: float) -> void:
 			heal(roundi(Terrain.SPRING_HEAL * Terrain.FIRE_TICK))
 			if online and is_inside_tree():
 				_net_hp.rpc(hp)
+	_sweep_again = maxf(_sweep_again - delta, 0.0)
 	for i in Terrain.features.size():
 		var f: Dictionary = Terrain.features[i]
+		if f.kind == "sweeper" and _sweep_again <= 0.0 and not down:
+			var k := Terrain.sweep_knock(f, feet)
+			if k != Vector2.ZERO:
+				knock += k
+				_punch = 1.0
+				_sweep_again = Terrain.SWEEP_AGAIN
+				Sfx.play("hit", global_position, -4.0, 0.7)
 		if f.kind != "geyser":
 			continue
 		var n := Terrain.eruptions(f)
