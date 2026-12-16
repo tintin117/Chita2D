@@ -46,6 +46,7 @@ static var basic_hit := false
 static var truce := false   ## Extraction (co-op): no player can hurt, target or block the shots of another
 const KNOCK_DECEL := 2200.0        ## slide = v^2 / (2 * this): a 1470 px/s launch carries ~490 px. The Hook sizes its pull from this
 const ATTACK_MOVE := 0.9           ## move speed multiplier during the cast lock (was 0.75: speed pulsed 75/100% on every shot, felt sticky)
+const ATTACK_MOVE_MELEE := 0.4     ## melee heroes plant during a swing, so a hit reads as committed (docs/game_feel_pace.md)
 const HIT_SLOW_LIGHT := [0.75, 0.2] ## [speed multiplier, seconds] on the victim of a light hit: lets a chaser stay on them
 const HIT_SLOW_HEAVY := [0.55, 0.4] ## (was 0.3 / 0.3s light, 0.5 / 0.6s heavy: under steady fire you walked in mud)
 const SINK_TIME := 0.3             ## seconds over water before you drown
@@ -97,6 +98,10 @@ var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (r
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
 var auto_spells: Array[Spell] = []   ## Draft Rounds: the bag's weapons and skills in no hand; they fire by themselves
 var auto_cd: Array[float] = []       ## seconds until each of auto_spells may fire again
+var _levels := {}      ## Draft Rounds: bag item id -> its level with every boost (how big and what tint its casts look)
+const LEVEL_FX_GROW := 0.12   ## a bag item's cast effects grow this much per level above 1
+const LEVEL_TINTS := [Color.WHITE, Color(1.0, 0.97, 0.88), Color(1.25, 1.08, 0.65), Color(1.15, 0.85, 1.3), Color(1.35, 0.75, 1.5)]   ## white, warm, gold, violet, purple
+var _auto_gate := 0.0   ## seconds until any bag item may fire by itself again (Draft.AUTO_GAP)
 var _hand_ids: Array[String] = ["", ""]   ## Draft Rounds: the bag item in each hand ("" = the bare Bonk / Hook)
 var _auto_ids: Array[String] = []    ## the bag item of each of auto_spells
 var _gifts := {}                     ## bag item -> the gifts it gets from its links (Draft.gifts_to)
@@ -339,6 +344,9 @@ static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, sha
 		spark.modulate = tint
 	if sparks:
 		ImpactFx.sparks(victim.get_parent(), victim.global_position + Vector2(0, -14), dir, tint, heavy or killed)   # debris flies on, away from the hitter
+	if show_impact:
+		ImpactFx.streak(victim.get_parent(), victim.global_position + Vector2(0, -14), dir)
+	ImpactFx.flash_white(victim.get("_sprite") as CanvasItem)   # a solid white silhouette for ~6 frames, like Wizard of Legend
 	if killed:
 		ImpactFx.ring(victim.get_parent(), victim.global_position + Vector2(0, 14), Color(1, 1, 1, 0.8), 80.0)
 	if victim is Player:
@@ -353,8 +361,8 @@ static func hit_fx(victim: Node2D, amount: int, felt: bool, killed := false, sha
 	var stop: float = HIT_STOP[2 if killed else (1 if heavy else 0)] + (0.02 if felt else 0.0)
 	if victim is Player:
 		victim.hit_freeze(stop)
-	if attacker is Player and attacker != victim:
-		attacker.hit_freeze(stop * 0.7)
+	if attacker is Player and attacker != victim and (heavy or killed):
+		attacker.hit_freeze(stop * 0.7)   # light hits never stop the hitter: the combo keeps its beat (docs/game_feel_pace.md)
 	hit_sound(victim, amount)
 
 ## The impact sound of a hit that landed: heavier hits are louder and lower. Played here and nowhere else, so a hit the
@@ -499,6 +507,10 @@ func apply_build(new_build: Dictionary) -> void:
 		auto_spells.append(Draft.item_spell(build, id, damage_mult))
 		auto_cd.append(0.5 + auto_cd.size() * 0.3)   # staggered, so a full bag does not all go off on the first frame
 	_hand_ids = [Draft.in_hand(build, 0), Draft.in_hand(build, 1)]
+	_levels.clear()
+	for id in _auto_ids + _hand_ids:
+		if id != "":
+			_levels[id] = int(Draft.boosts(build, id)[0])
 	_gifts.clear()
 	_links.clear()
 	_volleyed.clear()
@@ -1024,7 +1036,7 @@ func _physics_process(delta: float) -> void:
 			refused.emit(-1)
 		if _frozen_left > 0.0:
 			chase = Vector2.ZERO   # rooted: a held attack cannot walk you anywhere either
-		velocity = (move + chase) * speed * _speed_mult() * (ATTACK_MOVE if _cast_time > 0.0 else 1.0)  # a swing slows you a little instead of rooting you (move or chase is zero)
+		velocity = (move + chase) * speed * _speed_mult() * (((ATTACK_MOVE_MELEE if hero.attack_type == "melee" else ATTACK_MOVE) if hero else ATTACK_MOVE) if _cast_time > 0.0 else 1.0)  # a swing slows you a little instead of rooting you (move or chase is zero)
 		velocity = shore_guard(velocity)   # you never walk into the water yourself: only a knockback (added below) puts you in
 		_try_cast()
 		_tick_auto(get_physics_process_delta_time())
@@ -2113,8 +2125,12 @@ func _tick_auto(delta: float) -> void:
 	if auto_spells.is_empty() or peaceful or _chat_locked() or buffed("chicken") or _hex_left > 0.0 or _vanish_left > 0.0:
 		return
 	var foes := Spell.foes(self)
+	_auto_gate -= delta
 	for i in auto_spells.size():
 		auto_cd[i] -= delta
+	if _auto_gate > 0.0:
+		return   # one bag item at a time, so your own hits are not drowned out
+	for i in auto_spells.size():
 		if auto_cd[i] > 0.0:
 			continue
 		var spell := auto_spells[i]
@@ -2127,7 +2143,9 @@ func _tick_auto(delta: float) -> void:
 		if foe == null:
 			continue
 		auto_cd[i] = 0.25   # until the cast comes back with its real cooldown (it is local, so right away offline)
+		_auto_gate = Draft.AUTO_GAP
 		_net_auto_cast.rpc(i, (foe.global_position - global_position).normalized(), foe.global_position, randi(), foe.get_path())
+		return
 
 ## A bag spell going off by itself, on every peer: no cast lock, no animation, no slot cooldown.
 @rpc("authority", "call_local", "reliable")
@@ -2137,13 +2155,31 @@ func _net_auto_cast(i: int, dir: Vector2, pos: Vector2, seed_value: int, lock_pa
 	var spell := auto_spells[i]
 	rng.seed = seed_value
 	spell.lock = get_node_or_null(lock_path) as Node2D
+	var fx_from := _fx_mark()
 	var cd := spell.cast(self, dir, pos)
+	_level_fx(_auto_ids[i] if i < _auto_ids.size() else "", fx_from)
 	spell.lock = null
 	auto_cd[i] = cd * cooldown_mult * Draft.AUTO_CD
 	_item_cast(_auto_ids[i], spell, dir, pos, seed_value)
 
 ## Draft Rounds, every peer: bag item `id` just cast `spell`. Runs the gifts it gets from its links, then the ones it
 ## gives on its own cast (volley, refund).
+func _fx_mark() -> int:
+	return get_tree().current_scene.get_child_count() if is_inside_tree() and get_tree().current_scene else 0
+
+## Upgrades you can see: what a bag item's cast just put in the scene grows LEVEL_FX_GROW a level and takes the level's
+## tint (white, then gold, then purple). ponytail: only effects added to the scene root; ones parented to the hero stay plain.
+func _level_fx(id: String, from: int) -> void:
+	var lv: int = _levels.get(id, 1)
+	if lv <= 1 or not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var scene := get_tree().current_scene
+	for i in range(from, scene.get_child_count()):
+		var n := scene.get_child(i) as Node2D
+		if n:
+			n.scale *= 1.0 + LEVEL_FX_GROW * (lv - 1)
+			n.modulate *= LEVEL_TINTS[mini(lv, LEVEL_TINTS.size()) - 1]
+
 func _item_cast(id: String, spell: Spell, dir: Vector2, pos: Vector2, seed_value: int) -> void:
 	if id == "":
 		return
@@ -2234,7 +2270,9 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 			cast_direction = pos - global_position
 		_face_cast(cast_direction)
 	spell.power = cast_power
+	var fx_from := _fx_mark()
 	var cd := spell.cast(self, dir, pos)
+	_level_fx(_hand_ids[slot] if slot < _hand_ids.size() else "", fx_from)
 	spell.lock = null
 	spell.power = 1.0
 	if weapon != null:
@@ -2540,22 +2578,27 @@ func _flash() -> void:
 
 ## The damage number: pops big and settles, then floats off. Heavier hits are bigger and hotter.
 func _hit_number(amount: int, color := Color.TRANSPARENT) -> void:
-	if not is_inside_tree() or amount <= 0:
+	pop_number(self, Vector2(0, -26), amount, color)
+
+## A chunky pixel damage number at `host` + `offset`: pops big, settles, drifts up and stays about a second. Heavy hits
+## are bigger and redder. `follow` false leaves it in the world (a creep that dies takes its number with it otherwise).
+static func pop_number(host: Node2D, offset: Vector2, amount: int, color := Color.TRANSPARENT, follow := true) -> void:
+	if host == null or not host.is_inside_tree() or amount <= 0:
 		return
 	var w := clampf(amount / 40.0, 0.0, 1.0)
 	if color == Color.TRANSPARENT:
-		color = Color(1.0, 0.97, 0.85).lerp(Color(1.0, 0.45, 0.2), w)
-	var l := world_text(str(amount), 18 + roundi(16 * w), 5)
+		color = Color(1.0, 0.97, 0.85).lerp(Color(1.0, 0.3, 0.2), w)
+	var l := world_text(str(amount), 22 + roundi(18 * w), 6, preload("res://scripts/ui/chita_theme.gd").DISPLAY)
 	l.modulate = color
 	l.z_index = 100
 	var side := 1.0 if randf() < 0.5 else -1.0   # beside the body, clear of the badges and the name over the head
-	l.position = Vector2(side * randf_range(26.0, 40.0), -26)
-	l.scale = Vector2.ONE * 1.9
-	add_child(l)
-	var t := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	l.position = Vector2(side * randf_range(22.0, 40.0), randf_range(-8.0, 8.0)) + offset + (Vector2.ZERO if follow else host.position)
+	l.scale = Vector2.ONE * 2.0
+	(host if follow else host.get_parent()).add_child(l)
+	var t := l.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	t.tween_property(l, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(l, "position", l.position + Vector2(side * 14.0, -30.0), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.tween_property(l, "modulate:a", 0.0, 0.25)
+	t.parallel().tween_property(l, "position", l.position + Vector2(side * 10.0, -44.0), 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(l, "modulate:a", 0.0, 0.3)
 	t.tween_callback(l.queue_free)
 
 func _die() -> void:

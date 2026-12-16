@@ -156,6 +156,14 @@ func test_gifts_go_off_on_cast() -> void:
 	assert_true(p.hero.kindling, "Burn: the slingshot's hits burn for a while")
 	p.free()
 
+func test_grunt_hits_show_what_a_level_buys() -> void:
+	var hp := Draft.GRUNT_HP * Draft.CREEP_HP_BASE
+	var dmg: float = Draft.WEAPONS["hammer"][0]
+	assert_eq(Draft.grunt_hits("w:hammer", 0), "Grunt: %d hits" % ceili(hp / dmg), "a new item: its Lv 1 count")
+	assert_eq(Draft.grunt_hits("w:hammer", 1), "Grunt: %d > %d hits" % [ceili(hp / dmg), ceili(hp / (dmg * Draft.LEVEL_DAMAGE[1]))])
+	assert_eq(Draft.grunt_hits("p:vampire", 0), "", "no hits for a passive")
+	assert_gt(Draft.creep_hp_mult(1), 1.0, "creeps take more hits than before")
+
 func test_rows_are_bought() -> void:
 	var s := Draft.Shop.new()
 	s.gold = 100

@@ -1075,6 +1075,9 @@ class ShopCard extends Button:
 			var cells: int = Draft.SHAPES[Draft.kind(item_id)].size()
 			DraftShop.draw_shape(self, item_id, Rect2(w * 0.5, 36 + 14, w * 0.45, 86), 18.0)
 			draw_string(T.TEXT_600, Vector2(w * 0.5, 36 + 118), "%d cell%s" % [cells, "" if cells == 1 else "s"], HORIZONTAL_ALIGNMENT_CENTER, w * 0.45, 12, T.MUTED)
+			var hits := Draft.grunt_hits(item_id, pips_on)   # what the next level buys, in hits
+			if hits != "":
+				draw_string(T.TEXT_600, Vector2(12, 36 + 118), hits, HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 12, T.GOLD)
 		elif art:
 			draw_texture_rect(art, Rect2((w - 80) * 0.5, 36 + 24, 80, 80), false)
 		else:

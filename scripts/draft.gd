@@ -51,7 +51,8 @@ const GIFT_TEXT := {
 }
 const GIFT_DAMAGE := 0.3
 const GIFT_COOLDOWN := 0.2
-const AUTO_CD := 1.5                   ## an auto-firing weapon or skill waits this much longer than one in a hand
+const AUTO_GAP := 0.8                  ## s; at most one bag item fires by itself this often, so your own hits stand out
+const AUTO_CD := 2.5                   ## an auto-firing weapon or skill waits this much longer than one in a hand
 const AUTO_RANGE := 380.0              ## px; a skill auto-fires at the nearest foe this close (weapons use their own reach)
 ## weapon -> [damage, cooldown] at level 1. The drop versions (FsWeapon.DEFS) are short-lived and far stronger; these
 ## last the whole match, so they sit near the Bonk's own 22 damage a second.
@@ -101,6 +102,8 @@ const CREEP_WAVES := [["grunt", "grunt", "grunt", "grunt"], ["grunt", "grunt", "
 	["grunt", "grunt", "grunt", "grunt", "archer", "archer", "lancer"]]   ## each player's creeps in creep round 1, 2, 3, 4
 const CREEP_EXTRA_PER_CYCLE := 2       ## every wave gains this many grunts for each cycle already played ...
 const CREEP_EXTRA_MAX := 4             ## ... up to this many
+const GRUNT_HP := 40.0                 ## Enemy "grunt" health before any multiplier (grunt_hits)
+const CREEP_HP_BASE := 1.5             ## creeps take more hits, so each level visibly saves one (docs/game_feel_pace.md)
 const CREEP_HP_PER_CYCLE := 1.0        ## creeps gain this share of their health each cycle
 const CREEP_DAMAGE := 1.0              ## share of Enemy's own damage numbers in cycle 1 ...
 const CREEP_DAMAGE_PER_CYCLE := 0.35   ## ... growing by this each cycle
@@ -545,8 +548,24 @@ static func creep_wave(number: int) -> Array:
 		wave.append("grunt")
 	return wave
 
+## How many hits of weapon or skill `id` a round-one grunt takes at `level` and at the next one, for the shop card:
+## "Grunt: 5 hits" for a new item, "Grunt: 5 > 4 hits" for an owned one, "" for items that deal no damage of their own.
+static func grunt_hits(id: String, level: int) -> String:
+	var base := 0.0
+	if kind(id) == "w":
+		base = float(WEAPONS[key(id)][0])
+	elif kind(id) == "s":
+		base = float(Hero.make_skill(key(id)).damage)
+	if base <= 0.0:
+		return ""
+	var hp := GRUNT_HP * CREEP_HP_BASE
+	var hits := func(lv: int) -> int: return ceili(hp / (base * LEVEL_DAMAGE[clampi(lv, 1, LEVEL_DAMAGE.size()) - 1]))
+	if level <= 0 or level >= max_level(id):
+		return "Grunt: %d hits" % hits.call(maxi(level, 1))
+	return "Grunt: %d > %d hits" % [hits.call(level), hits.call(level + 1)]
+
 static func creep_hp_mult(number: int) -> float:
-	return 1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1)
+	return CREEP_HP_BASE * (1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1))
 
 static func creep_damage_mult(number: int) -> float:
 	return CREEP_DAMAGE + CREEP_DAMAGE_PER_CYCLE * (cycle_of(number) - 1)
