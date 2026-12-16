@@ -12,7 +12,10 @@ const FRIENDSLOP := "friendslop"
 const CROWN := "crown"
 const ROUNDS := "rounds"
 const EXTRACTION := "extraction"
-const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS, EXTRACTION]
+const RACE := "fs_race"   ## Friendslop mini-games (Minigame): the same Bonker and drops, but a shared goal instead of kills
+const GOLD := "fs_gold"
+const HILL := "fs_hill"
+const MODES := [CLASSIC, CROWN, FRIENDSLOP, RACE, GOLD, HILL, ROUNDS, EXTRACTION]
 
 ## pickup_every / first_pickup: seconds between drops / until the first one. max_pickups: drops lying around at once.
 ## spawn_clear / apart: how far a drop stays from player spawns / other drops (smaller spawn_clear = drops spread over the whole arena).
@@ -22,6 +25,8 @@ const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS, EXTRACTION]
 ## fall on the centre circle only. events: the match rolls a MatchEvent at FIGHT.
 ## Draft Rounds only: creep_time (seconds a creep round lasts at most), round_time (seconds before a fight's survivors
 ## are ranked by health), shop_time (seconds to shop), reward_time (the shop after a fight, with the big reward).
+## Mini-games only: minigame (the Minigame game id), score_limit (gates / gold / seconds to win), time_limit (seconds;
+## the lobby's time and kill limits do not apply).
 ## Crown only: score_limit (points to win; a point per second worn), crown_delay (seconds after FIGHT until it appears),
 ## crown_grace (seconds a dropped crown lies untouchable), crown_reset (seconds unworn before it returns to the centre),
 ## crown_bounty (points for killing the king), crown_speed (the king's move speed multiplier; he also cannot dash).
@@ -39,6 +44,18 @@ const CONFIG := {
 		"pickup_every": 4.5, "first_pickup": 1.5, "max_pickups": 5, "spawn_clear": 250.0, "apart": 350.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
 		"kill_limit": 20, "time_limit": 300.0, "weapons": true, "crown": false},
+	RACE: {"name": "Slop Race", "blurb": "Touch the gates in order. First through all of them wins. Bonk the leader.", "hero_pick": false, "hero": "bonker",
+		"pickup_every": 6.0, "first_pickup": 2.0, "max_pickups": 4, "spawn_clear": 250.0, "apart": 350.0,
+		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 180.0, "weapons": true, "crown": false, "minigame": "race", "score_limit": 8},
+	GOLD: {"name": "Gold Rush", "blurb": "Grab the coins. Die and you drop half your gold. First to 25.", "hero_pick": false, "hero": "bonker",
+		"pickup_every": 6.0, "first_pickup": 2.0, "max_pickups": 4, "spawn_clear": 250.0, "apart": 350.0,
+		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 150.0, "weapons": true, "crown": false, "minigame": "gold", "score_limit": 25},
+	HILL: {"name": "King of the Hill", "blurb": "Stand in the moving ring alone to score. Shove everyone else out.", "hero_pick": false, "hero": "bonker",
+		"pickup_every": 6.0, "first_pickup": 2.0, "max_pickups": 4, "spawn_clear": 250.0, "apart": 350.0,
+		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 150.0, "weapons": true, "crown": false, "minigame": "hill", "score_limit": 30},
 	ROUNDS: {"name": "Draft Rounds", "blurb": "Farm creeps, shop, then fight. Lose all your HP and you are out.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
@@ -61,8 +78,13 @@ static func valid(mode: String) -> bool:
 static func cfg(mode: String) -> Dictionary:
 	return CONFIG.get(mode, CONFIG[CLASSIC])
 
+## Friendslop and its mini-games: the Bonker, the weapon drops.
 static func is_friendslop(mode: String) -> bool:
-	return mode == FRIENDSLOP
+	return mode == FRIENDSLOP or minigame(mode) != ""
+
+## The mode's Minigame id ("race", "gold", "hill"), or "" for an ordinary match.
+static func minigame(mode: String) -> String:
+	return str(cfg(mode).get("minigame", ""))
 
 ## True when the score is crown time, not kills.
 static func is_crown(mode: String) -> bool:

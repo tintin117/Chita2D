@@ -13,7 +13,10 @@ func test_mode_config() -> void:
 	assert_eq(GameMode.cfg("nope").name, "Classic", "unknown modes fall back to Classic")
 	assert_eq(GameMode.next("classic"), "crown")
 	assert_eq(GameMode.next("crown"), "friendslop")
-	assert_eq(GameMode.next("friendslop"), "rounds")
+	assert_eq(GameMode.next("friendslop"), "fs_race")
+	assert_eq(GameMode.next("fs_hill"), "rounds")
+	assert_true(GameMode.is_friendslop("fs_gold") and GameMode.minigame("fs_gold") == "gold")
+	assert_eq(GameMode.minigame("friendslop"), "")
 	assert_eq(GameMode.next("rounds"), "extraction")
 	assert_eq(GameMode.next("extraction"), "classic")
 	assert_true(GameMode.is_crown("crown"))
@@ -246,3 +249,15 @@ func test_weapon_time_left_matches_def() -> void:
 	p.apply_pickup("frost_gun")
 	var w: FsWeapon = p.weapons[0]
 	assert_true(w.seconds_left() > w.time - 1.0 and w.seconds_left() <= w.time)
+
+func test_race_course_is_reachable_and_spaced() -> void:
+	var m := WorldMap.new()
+	track(m)
+	m.generate_arena(false)
+	var course := Minigame.build_course(m, 8)
+	assert_eq(course.size(), 8)
+	assert_true(course[0].distance_to(m.spawn_point) < 261.0, "the first gate is near the centre")
+	for i in course.size():
+		assert_true(m.is_reachable(course[i]) and not m.is_water(course[i]))
+		if i > 0:
+			assert_gt(course[i].distance_to(course[i - 1]), Minigame.GATE_MIN * 0.5 - 1.0, "gates are spread out")

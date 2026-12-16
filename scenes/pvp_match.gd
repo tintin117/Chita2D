@@ -47,6 +47,7 @@ var _crown := 0             ## peer wearing the crown, 0 = nobody (Classic: the 
 var _cm := false            ## Crown mode: the score is seconds worn, the crown is a pickup (see docs/design_pillars_and_crown_mode.md)
 var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null in every other mode
 var _raid: ExtractionLevel   ## Extraction: the day camp or the night in the wilds, null in every other mode
+var _mini: Minigame          ## Friendslop mini-games (race / gold / hill): the shared goal and its score, null otherwise
 var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: match HP (below 0: out, minus the place)
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
@@ -170,7 +171,8 @@ func _ready() -> void:
 	_fs = GameMode.is_friendslop(Net.mode)
 	_cm = GameMode.is_crown(Net.mode)
 	var rounds := GameMode.is_rounds(Net.mode)
-	_kill_limit = 0 if _cm or rounds else Net.settings.kill_limit   # the lobby's limits rule; Crown ends on points, Draft on rounds
+	var mini := GameMode.minigame(Net.mode)
+	_kill_limit = 0 if _cm or rounds or mini != "" else Net.settings.kill_limit   # the lobby's limits rule; Crown ends on points, Draft on rounds
 	_pickup_timer = _cfg.first_pickup
 	_drops_open = int(_cfg.drop_after_deaths) <= 0
 	MatchEvent.current = MatchEvent.NONE
@@ -188,9 +190,17 @@ func _ready() -> void:
 		_raid.build(_map)   # its own maps and teams: the lobby's arena and team mode do not apply
 	else:
 		_map.generate_arena()
+	if mini != "":
+		_mini = Minigame.new()
+		_mini.name = "Minigame"   # fixed: RPC paths must match on every peer
+		_mini.arena = self
+		_mini.game = mini
+		_map.add_child(_mini)
 	_tdm = Net.is_team_mode() and _raid == null
 	if Net.settings.time_limit > 0 and not rounds and _raid == null:
 		_time_left = float(Net.settings.time_limit)
+	if _mini:
+		_time_left = float(_cfg.time_limit)   # each mini-game has its own clock
 
 	var ids := Net.roster.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return Net.roster[a].slot < Net.roster[b].slot)
@@ -333,10 +343,12 @@ func _on_go() -> void:
 	_banner.text = ""   # the 'Waiting for players...' line; the callouts take over from here
 	_banner_sub.text = ""
 	if _overlay != null and not _rounds:   # 3, 2, 1 first: nobody can move until FIGHT! lands
-		await _overlay.count_to_fight("First to %d kills" % _kill_limit if _kill_limit > 0 and not _cm else "")
+		await _overlay.count_to_fight(_mini.goal_text() if _mini else ("First to %d kills" % _kill_limit if _kill_limit > 0 and not _cm else ""))
 	_running = true
 	_set_players_active(true)
 	Sfx.play("fight")
+	if _mini and multiplayer.is_server():
+		_mini.start()
 	if _raid:
 		if multiplayer.is_server():
 			_raid.start()
@@ -395,6 +407,8 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		_on_death_for_drops()
 	if _raid:
 		_raid.on_fragged(victim)
+	if _mini:
+		_mini.on_fragged(victim)
 	if credited:
 		var reign := vid == _crown   # decided before the credit: killing the king pays a bounty
 		if _cm:
@@ -430,7 +444,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
-	elif not _rounds and not _raid:
+	elif not _rounds and not _raid and not _mini:
 		_update_crown()
 
 ## Every player for the results screen, best first: name, the hero they played (in its colour), K / D (and points in
@@ -442,7 +456,7 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 		out.append({"id": id, "slot": p.player_index, "hero_id": p.hero.id if p.hero else "", "damage": int(_dealt.get(id, -1)),
 			"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
-			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "unit": "HP" if _rounds else "pts",
+			"score": int(_score.get(id, 0.0)) if _cm or _rounds or _mini else -1, "unit": "HP" if _rounds else (_mini.unit() if _mini else "pts"),
 			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -758,7 +772,7 @@ func _net_bomb_boom(peer: int) -> void:
 	_map.add_child(Explosion.new().setup(p.global_position, 150.0, 70, 0.05, null))
 
 func _leader() -> int:
-	if _cm or _rounds:
+	if _cm or _rounds or _mini:
 		return score_leader(_score, _kills, _players.keys())
 	var best := 0
 	for id: int in _players:

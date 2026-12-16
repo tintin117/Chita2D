@@ -469,6 +469,8 @@ func _objective_valid() -> bool:
 		return false
 	if _objective is CrownPickup:
 		return _arena.get("_crown_obj") == _objective and _objective.grace <= 0.0
+	if _objective is Minigame:
+		return _objective.goal_for(_p) != Vector2.INF
 	return _arena._pickups.get(_objective.id) == _objective
 
 ## The tactical layer: walk to the spot BotTactics picked (Monte Carlo position search, re-planned every PLAN_EVERY),
@@ -1391,6 +1393,12 @@ func _best_pickup(me: Vector2, hp_frac: float) -> Dictionary:
 		var distance := _route_dist(me, crown.global_position)
 		if is_finite(distance):
 			best = {"item": crown, "pos": crown.global_position, "score": 1200.0 / (distance + 200.0)}
+	var mini: Minigame = _arena.get("_mini")   # a mini-game's goal (next gate, nearest coin, the hill) beats most drops
+	if mini != null:
+		var goal := mini.goal_for(_p)
+		var distance := _route_dist(me, goal) if goal != Vector2.INF else INF
+		if is_finite(distance):
+			best = {"item": mini, "pos": goal, "score": 1.4 + 1000.0 / (distance + 200.0)}
 	for pk: PvpPickup in _arena._pickups.values():
 		if pk.is_queued_for_deletion():
 			continue

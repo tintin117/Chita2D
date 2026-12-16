@@ -38,7 +38,8 @@ var _under: Node2D   ## drawn first, under the opaque background: the warm-ups r
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
-		get_tree().change_scene_to_file.call_deferred(Net.MENU_SCENE)   # nothing to draw
+		if not Net.solo_auto:   # --solo has already sent us to the match: going to the menu would undo it
+			get_tree().change_scene_to_file.call_deferred(Net.MENU_SCENE)   # nothing to draw
 		return
 	ResourceLoader.load_threaded_request(Net.MENU_SCENE)
 	_build()

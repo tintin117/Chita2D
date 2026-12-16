@@ -41,7 +41,7 @@ class Board extends Control:
 	var _bump_at := -1000
 
 	func _crown_mode() -> bool:
-		return arena._cm or arena._rounds != null   # both rank by points
+		return arena._cm or arena._rounds != null or arena._mini != null   # these rank by points
 
 	func _ranked() -> Array:
 		var ids: Array = arena._players.keys()
@@ -62,6 +62,8 @@ class Board extends Control:
 	func _goal_text() -> String:
 		if arena._rounds:
 			return arena._rounds.label()
+		if arena._mini:
+			return arena._mini.goal_text()
 		if arena._tdm:
 			return "Team match"
 		var goal := int(arena._cfg.score_limit) if arena._cm else int(Net.settings.kill_limit)
