@@ -28,6 +28,10 @@ class Chain extends Node2D:
 		for e in Spell.foes(caster):
 			if e.global_position.distance_to(tip) > RADIUS + 14.0:
 				continue
+			var mini = caster.get_tree().current_scene.get("_mini") if caster.get("swap_hook") else null
+			if mini and e is Player and mini.swap_hit(caster, e):
+				queue_free()
+				return
 			# hit "from behind" the victim, so the hit's own knockback also points at the caster
 			if e.take_damage(dmg, e.global_position + dir * 10.0, false, caster):
 				Spell.stun(e, STUN)

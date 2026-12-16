@@ -27,7 +27,7 @@ const KIND_TIER := {"heal": Tier.COMMON, "speed": Tier.COMMON, "shield": Tier.CO
 	"pas_devils_eye": Tier.RARE, "pas_stalk": Tier.RARE,
 	"ult_meteor": Tier.EPIC, "ult_judgement": Tier.EPIC, "ult_smoke": Tier.EPIC, "ult_storm": Tier.EPIC,
 	"ult_blade_ring": Tier.EPIC, "ult_ebb": Tier.EPIC, "ult_fault": Tier.EPIC, "ult_stillwake": Tier.EPIC,
-	"ult_dark": Tier.EPIC, "ult_angel": Tier.EPIC}
+	"ult_dark": Tier.EPIC, "ult_angel": Tier.EPIC, "swap_hook": Tier.RARE}
 ## Friendslop weapon pickups (the gameplay lives in FsWeapon.DEFS; a test keeps the two lists in step).
 const FS_WEAPONS := ["slingshot", "firecracker", "hammer", "frost_gun", "boomerang", "bomb_launcher", "rocket", "meteor", "gatling"]
 ## Friendslop drop table: the classic kinds, the weapons (all LMB), the passive drops (pas_*, Rare, kept until death)
@@ -52,7 +52,7 @@ const TIER_LOOK := [
 const OUTCOMES := ["heal", "damage", "speed", "giant", "chicken", "bomb"]   ## what a mystery box can turn into (Friendslop)
 const PASSIVE_COLOR := Color(1.0, 0.82, 0.4)   ## passive drops (gold, like the HUD passive tile)
 const ULT_COLOR := Color(0.85, 0.5, 1.0)        ## ult drops (the HUD ult purple)
-const COLORS := {"heal": Color(0.35, 1.0, 0.45), "damage": Color(1.0, 0.3, 0.25), "speed": Color(0.3, 0.9, 1.0),
+const COLORS := {"swap_hook": Color(0.45, 1.0, 0.85), "heal": Color(0.35, 1.0, 0.45), "damage": Color(1.0, 0.3, 0.25), "speed": Color(0.3, 0.9, 1.0),
 	"shield": Color(0.92, 0.95, 1.0), "ult": Color(0.85, 0.5, 1.0), "reset": Color(0.4, 0.95, 0.9), "warcry": Color(1.0, 0.4, 0.2),
 	"mystery": Color(0.75, 0.45, 1.0), "giant": Color(1.0, 0.65, 0.2), "chicken": Color(1.0, 0.95, 0.3), "bomb": Color(0.95, 0.25, 0.55),
 	"slingshot": Color(0.8, 0.65, 0.4), "firecracker": Color(1.0, 0.55, 0.3), "hammer": Color(0.7, 0.72, 0.85), "frost_gun": Color(0.5, 0.85, 1.0),
@@ -64,7 +64,7 @@ const COLORS := {"heal": Color(0.35, 1.0, 0.45), "damage": Color(1.0, 0.3, 0.25)
 	"ult_meteor": ULT_COLOR, "ult_judgement": ULT_COLOR, "ult_smoke": ULT_COLOR, "ult_storm": ULT_COLOR,
 	"ult_blade_ring": ULT_COLOR, "ult_ebb": ULT_COLOR, "ult_fault": ULT_COLOR, "ult_stillwake": ULT_COLOR,
 	"ult_dark": ULT_COLOR, "ult_angel": ULT_COLOR}
-const LABELS := {"heal": "Heal", "damage": "Double damage", "speed": "Speed boost", "mystery": "Mystery box",
+const LABELS := {"swap_hook": "Swap Hook", "heal": "Heal", "damage": "Double damage", "speed": "Speed boost", "mystery": "Mystery box",
 	"shield": "Shield", "ult": "Ult spark", "reset": "RESET", "warcry": "WARCRY!",
 	"giant": "GIANT!", "chicken": "Chicken curse", "bomb": "Hot potato!",
 	"slingshot": "Slingshot", "firecracker": "Firecracker", "hammer": "War Hammer", "frost_gun": "Frost Gun", "boomerang": "Boomerang",
@@ -76,7 +76,7 @@ const LABELS := {"heal": "Heal", "damage": "Double damage", "speed": "Speed boos
 	"ult_storm": "ULT: THUNDERSTORM", "ult_blade_ring": "ULT: BLADE RING", "ult_ebb": "ULT: RAVAGING TIDE",
 	"ult_fault": "ULT: EARTH SPLIT", "ult_stillwake": "ULT: TIME SPHERE", "ult_dark": "ULT: HUNGER VOID",
 	"ult_angel": "ULT: GUARDIAN GRACE"}
-const ICONS := {"heal": "+", "damage": "x2", "speed": ">>", "mystery": "?", "giant": "XL", "chicken": "bk", "bomb": "!!",
+const ICONS := {"swap_hook": "<>", "heal": "+", "damage": "x2", "speed": ">>", "mystery": "?", "giant": "XL", "chicken": "bk", "bomb": "!!",
 	"shield": "()", "ult": "F", "reset": "cd", "warcry": "!>",
 	"slingshot": "sl", "firecracker": "fc", "hammer": "HM", "frost_gun": "ice", "boomerang": "bm", "bomb_launcher": "BL",
 	"rocket": "RK", "meteor": "MT", "gatling": "GT",
@@ -117,6 +117,29 @@ static func roll_fs(r: float, boost := 0.0) -> String:
 	var x := r * total
 	for k: String in FS_WEIGHTS:
 		x -= fs_weight(k, boost)
+		if x < 0.0:
+			return k
+	return "heal"
+
+## Slop Race drops: the Friendslop table without the epics that win from range on any map (epic weapons and ults), plus
+## the Swap Hook for racers in the back half (`swap_ok`). `boost` (0..1, how far behind) works as in roll_fs.
+const RACE_SWAP_WEIGHT := 4.0
+
+static func race_weight(k: String, boost: float) -> float:
+	if tier_of(k) == Tier.EPIC and (is_weapon(k) or k.begins_with("ult_")):
+		return 0.0
+	return fs_weight(k, boost)
+
+static func roll_race(r: float, boost := 0.0, swap_ok := false) -> String:
+	var swap := RACE_SWAP_WEIGHT * (1.0 + clampf(boost, 0.0, 1.0)) if swap_ok else 0.0
+	var total := swap
+	for k: String in FS_WEIGHTS:
+		total += race_weight(k, boost)
+	var x := r * total - swap
+	if x < 0.0:
+		return "swap_hook"
+	for k: String in FS_WEIGHTS:
+		x -= race_weight(k, boost)
 		if x < 0.0:
 			return k
 	return "heal"

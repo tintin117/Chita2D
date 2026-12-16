@@ -356,3 +356,70 @@ func test_heat_ends_15_s_after_the_first_finish_or_when_all_are_in() -> void:
 	fake._players[1002] = null
 	mg.grace_left = Minigame.FINISH_GRACE
 	assert_false(mg.heat_due(0.1), "a finisher who left does not stand in for a racer still running")
+
+func test_race_catchup_follows_race_position_not_kills() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	var mg := _race_on(fake)
+	var pts := PackedVector2Array()
+	for cp: Dictionary in fake._map.checkpoints:
+		pts.append(cp.pos)
+	mg._net_course(pts)
+	var at := {1: pts[2], 1000: pts[0].lerp(pts[1], 0.5), 1001: fake._map.race_start}
+	for id: int in at:
+		var p := Player.new()
+		track(p)
+		p.peer_id = id
+		p.position = at[id]
+		fake._players[id] = p
+	mg.gates = {1: 2, 1000: 1, 1001: 0}
+	var cu := mg.race_catchup()
+	assert_eq(cu.peer, 1001, "the racer at the start is furthest behind, whatever the kills")
+	assert_gt(cu.boost, 0.5, "and far behind")
+	mg.gates[1001] = 1
+	fake._players[1001].position = pts[1] - (pts[1] - pts[0]) * 0.1   # nearly at gate 2: now ahead of 1000
+	assert_eq(mg.race_catchup().peer, 1000, "same gates: the one further from its next gate is behind")
+	assert_true(mg.back_half(1000) and not mg.back_half(1))
+
+func test_swap_hook_swaps_only_with_a_racer_ahead() -> void:
+	var fake := FakeArena.new()
+	track(fake)
+	var mg := _race_on(fake)
+	var pts := PackedVector2Array()
+	for cp: Dictionary in fake._map.checkpoints:
+		pts.append(cp.pos)
+	mg._net_course(pts)
+	var back := Player.new()
+	var front := Player.new()
+	track(back)
+	track(front)
+	back.peer_id = 1000
+	front.peer_id = 1001
+	back.position = fake._map.race_start
+	front.position = pts[1]
+	fake._players = {1000: back, 1001: front}
+	mg.gates = {1000: 0, 1001: 1}
+	assert_false(mg.swap_hit(back, front), "no Swap Hook held: an ordinary hook")
+	back.apply_pickup("swap_hook")
+	assert_true(back.swap_hook)
+	assert_false(mg.swap_hit(front, back), "hooking someone behind you does not swap")
+	assert_true(mg.swap_hit(back, front), "hooking the racer ahead swaps")
+	assert_eq(back.position, pts[1])
+	assert_eq(front.position, fake._map.race_start)
+	assert_false(back.swap_hook, "one swap per pickup")
+	back.swap_hook = true
+	front.position = Vector2(-500, -500)   # in the sea (knocked, dashing over a gap)
+	mg.gates = {1000: 0, 1001: 1}
+	assert_false(mg.swap_hit(back, front), "never a swap that puts someone over water")
+
+func test_race_table_holds_no_epic_weapon() -> void:
+	var seen := {}
+	for boost in [0.0, 1.0]:
+		for i in 2000:
+			seen[PvpPickup.roll_race((i + 0.5) / 2000.0, boost, true)] = true
+	for k: String in seen:
+		assert_false(PvpPickup.tier_of(k) == PvpPickup.Tier.EPIC and (PvpPickup.is_weapon(k) or k.begins_with("ult_")), "%s is an epic that wins from range" % k)
+	assert_true(seen.has("swap_hook"), "the Swap Hook drops for the back half")
+	assert_true(seen.has("hammer") and seen.has("giant"), "the rest of the Friendslop chaos stays")
+	for i in 2000:
+		assert_ne(PvpPickup.roll_race((i + 0.5) / 2000.0, 1.0, false), "swap_hook", "not for the front half")

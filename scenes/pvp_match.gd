@@ -594,6 +594,16 @@ func _host_drop() -> void:
 		taken.append(pk.position)
 	var kind: String
 	var pos: Vector2
+	if _mini and _mini.game == "race" and not _mini.course.is_empty():   # the race: ahead of a racer who is behind
+		var tg := _mini.drop_target()
+		pos = _mini.drop_ahead(tg.peer) if tg.peer != 0 else Vector2.INF
+		if pos == Vector2.INF and _players.has(tg.peer):   # a winding leg: no dry spot on the straight line, so near them
+			pos = pick_pickup_pos_near(_map, taken, _players[tg.peer].global_position, _cfg.spawn_clear, _cfg.apart)
+		if pos == Vector2.INF:
+			pos = pick_pickup_pos(_map, taken, _cfg.spawn_clear, _cfg.apart)
+		kind = PvpPickup.roll_race(randf(), tg.boost, tg.peer != 0 and _mini.back_half(tg.peer))
+		_net_spawn_pickup.rpc(_next_pickup, kind, pos)
+		return
 	var cu := catchup(_living_kills())
 	var trailer: Player = _players.get(cu.peer)
 	var near_trailer: bool = trailer != null and not trailer.down and randf() < CATCHUP_NEAR_CHANCE * float(cu.boost)
@@ -717,7 +727,8 @@ func _claim(id: int, taker: int) -> void:
 		return   # a peer can only claim for its own player (a solo match has the one peer claiming for its bots too)
 	var outcome: String = _pickups[id].kind
 	if outcome == "mystery":
-		outcome = PvpPickup.mystery_outcome(randf(), _fs)   # the host rolls it so every peer sees the same result
+		var race := _mini != null and _mini.game == "race"
+		outcome = PvpPickup.mystery_outcome(randf(), _fs and not race)   # the host rolls it so every peer sees the same result; a race box holds no guns at all
 	var p: Player = _players.get(taker)
 	if outcome == "bomb" and (p == null or p.has_bomb):
 		outcome = "damage"   # one potato per player

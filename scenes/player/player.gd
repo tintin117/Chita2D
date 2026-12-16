@@ -74,6 +74,7 @@ var team := -1              ## 0/1 in a team match (Red/Blue), -1 = free-for-all
 var friendly_fire := true   ## false: hits from a teammate do nothing
 var peer_id := 0            ## who this player is in the match (kills, pickups, bombs); the owning peer, or a made-up id for a bot
 var online := false         ## set by the match before add_child; the node's multiplayer authority is then the owning peer
+var swap_hook := false      ## Slop Race: the next hook that lands on a racer ahead swaps places with them (Minigame.swap_hit)
 var display_name := ""
 var respawn_point := Callable()   ## online: returns a Vector2; set by the match
 var water_check := Callable()     ## online: (Vector2) -> bool, true over deadly water; set by the match
@@ -550,6 +551,9 @@ func apply_pickup(kind: String) -> void:
 					cooldowns[i] = 0.0
 				dash_charges = MAX_DASH
 				dash_recharge = 0.0
+		"swap_hook":
+			swap_hook = true
+			note("Hook someone ahead to swap places", PvpPickup.COLORS[kind], 14)
 		"shield":
 			shield_hp = PvpPickup.SHIELD_HP
 			buffs[kind] = Time.get_ticks_msec() / 1000.0 + BUFF_TIMES[kind]
@@ -2469,6 +2473,7 @@ func _die() -> void:
 	queue_redraw()
 	buffs.clear()
 	if not no_respawn:   # Draft Rounds keeps what was bought: the next round rebuilds it anyway
+		swap_hook = false
 		clear_weapons()
 		clear_passive()   # Friendslop: drops are lost on death, the Bonker comes back with an empty passive and ult
 		clear_drop_ult()
@@ -2542,6 +2547,32 @@ func _net_died(killer_peer: int, cause: String, custom_impact := false) -> void:
 				n.grant_toll()
 	if owns() and not no_respawn:
 		get_tree().create_timer(RESPAWN_TIME).timeout.connect(_respawn)
+
+## Every peer: the owner moves us to `pos` (a Swap Hook). Not a respawn: HP, buffs and the rest stay.
+@rpc("authority", "call_local", "reliable")
+func _net_swap(pos: Vector2) -> void:
+	position = pos
+	reset_physics_interpolation()
+	net_pos = pos
+	knock = Vector2.ZERO
+	_dash_time = 0.0
+	swap_hook = false
+	float_text("SWAP!", PvpPickup.COLORS["swap_hook"], 26)
+	Sfx.play("chain", pos, 0.0, 1.4)
+
+## The owner of the hooked racer asks our owner to move us (`pos`: where the racer stood). Only from a peer whose racer
+## now stands where we threw from (it has just been swapped there), so a client cannot teleport anyone anywhere.
+@rpc("any_peer", "call_local", "reliable")
+func _swap_req(pos: Vector2) -> void:
+	if not owns():
+		return
+	var who := multiplayer.get_remote_sender_id()
+	var ok := who == 0 or who == multiplayer.get_unique_id()
+	for n in get_tree().get_nodes_in_group("players"):
+		if n != self and n.get_multiplayer_authority() == who and n.global_position.distance_to(global_position) < 250.0:
+			ok = true
+	if ok:
+		_net_swap.rpc(pos)
 
 func _respawn() -> void:
 	if is_inside_tree():

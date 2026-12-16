@@ -25,6 +25,8 @@ const HEATS := 3
 const POINTS := [10, 8, 6, 5, 4, 3, 2, 1]
 const FINISH_GRACE := 15.0   ## seconds the rest get once the first racer finishes a heat
 const CARD_TIME := 5.0       ## seconds the standings card stays up between heats
+const RACE_GAP := 3000.0     ## px behind the leader for the full catch-up boost
+const DROP_AHEAD := Vector2(300.0, 650.0)   ## a catch-up drop lands this far ahead of the racer it is for, along the course
 
 var arena: Node              ## the PvpMatch
 var game := ""
@@ -135,6 +137,112 @@ static func _floor_dist(a: Vector2, b: Vector2) -> float:
 ## How far `pos` is from gate `i`: on a track the gates lie on the 2:1 floor, rolled gates are plain circles.
 func _gate_dist(pos: Vector2, i: int) -> float:
 	return _floor_dist(pos, course[i]) if tracked() else pos.distance_to(course[i])
+
+## How far along the course a racer is (px): the legs it has cleared plus how much of the current leg is behind it.
+## Leg 0 runs from `start` to the first gate. Finished racers are past the end.
+static func progress_of(pts: PackedVector2Array, start: Vector2, cleared: int, pos: Vector2) -> float:
+	var done := 0.0
+	var prev := start
+	for i in pts.size():
+		var leg := prev.distance_to(pts[i])
+		if i >= cleared:
+			return done + maxf(leg - pos.distance_to(pts[i]), 0.0)
+		done += leg
+		prev = pts[i]
+	return done + 1000.0
+
+func progress(peer: int) -> float:
+	var p: Player = arena._players.get(peer)
+	var start: Vector2 = arena._map.race_start if arena._map.race_start != Vector2.INF else arena._map.spawn_point
+	return progress_of(course, start, int(gates.get(peer, 0)), p.global_position if p else start)
+
+## Racers by progress, the leader first.
+func race_order() -> Array:
+	var ids: Array = arena._players.keys()
+	var at := {}
+	for id: int in ids:
+		at[id] = progress(id)
+	ids.sort_custom(func(a: int, b: int) -> bool: return at[a] > at[b] or at[a] == at[b] and a < b)
+	return ids
+
+## The race's catch-up: {peer, boost} for the racer furthest behind by gates and distance (not kills). boost grows to 1
+## at RACE_GAP behind the leader; peer 0 when nobody is behind.
+func race_catchup() -> Dictionary:
+	var order := race_order()
+	if order.size() < 2:
+		return {"peer": 0, "boost": 0.0}
+	var last: int = order[order.size() - 1]
+	var gap := progress(order[0]) - progress(last)
+	return {"peer": last if gap > 0.0 else 0, "boost": clampf(gap / RACE_GAP, 0.0, 1.0)}
+
+## True if `peer` is in the back half of the race (where the Swap Hook is rolled).
+func back_half(peer: int) -> bool:
+	var order := race_order()
+	return order.find(peer) >= order.size() / 2
+
+## Host: a racer behind the leader for the next drop (the further back the likelier) and its boost. peer 0: nobody.
+func drop_target() -> Dictionary:
+	var order := race_order()
+	if order.size() < 2:
+		return {"peer": 0, "boost": 0.0}
+	var lead := progress(order[0])
+	var pool := []
+	var total := 0.0
+	for i in range(1, order.size()):
+		var gap := lead - progress(order[i])
+		if gap <= 0.0 or finished.has(order[i]):
+			continue
+		pool.append([order[i], gap])
+		total += gap
+	var x := randf() * total
+	for e: Array in pool:
+		x -= e[1]
+		if x <= 0.0:
+			return {"peer": e[0], "boost": clampf(e[1] / RACE_GAP, 0.0, 1.0)}
+	return {"peer": 0, "boost": 0.0}
+
+## Host: a spot on dry, reachable ground DROP_AHEAD along the course from racer `peer`, toward its next gate and past it.
+## INF if none.
+func drop_ahead(peer: int) -> Vector2:
+	var p: Player = arena._players.get(peer)
+	var i := int(gates.get(peer, 0))
+	if p == null or i >= course.size():
+		return Vector2.INF
+	for k in 20:
+		var want := randf_range(DROP_AHEAD.x, DROP_AHEAD.y)
+		var at := p.global_position
+		var j := i
+		while j < course.size() and want > 0.0:   # walk the course: to the next gate, then on to the one after
+			var leg := at.distance_to(course[j])
+			if leg >= want:
+				at = at.move_toward(course[j], want)
+				want = 0.0
+			else:
+				want -= leg
+				at = course[j]
+				j += 1
+		at += Vector2.from_angle(randf() * TAU) * randf_range(0.0, 50.0)
+		if _land(at):
+			return at
+	return Vector2.INF
+
+## A Swap Hook landing on `target`: if it is a racer ahead of `caster`, they swap places and the hook is spent (true).
+## On every peer the hook sim runs this; the hooked racer's own peer moves it, and asks the caster's owner to move it.
+func swap_hit(caster: Player, target: Player) -> bool:
+	if game != "race" or not caster.swap_hook or progress(target.peer_id) <= progress(caster.peer_id):
+		return false
+	var a := caster.global_position
+	var b := target.global_position
+	var map: WorldMap = arena._map
+	if map.is_water(a + Vector2(0, 14)) or map.is_water(b + Vector2(0, 14)):
+		return false   # one of them is over water (a dash over a gap, a knock, sinking ground): no swap into the sea
+	if not target.online:   # offline (tests, local play): just do it
+		target._net_swap(a)
+		caster._net_swap(b)
+	elif target.owns():
+		target._net_swap.rpc(a)
+		caster._swap_req.rpc_id(caster.get_multiplayer_authority(), b)
+	return true
 
 func gate_r(i: int) -> float:
 	return radii[i] if i < radii.size() else GATE_R
@@ -268,7 +376,7 @@ func _pick_hill() -> Vector2:
 	return map.random_open_point(hill, HILL_HOP)
 
 func _land(p: Vector2) -> bool:
-	return arena._map.is_reachable(p) and not arena._map.is_water(p)
+	return arena._map.is_reachable(p) and not arena._map.is_water(p) and Terrain.at(p, "sinking").is_empty()
 
 func _spawn_clump() -> void:
 	var c: Vector2 = arena._map.random_open_point()
