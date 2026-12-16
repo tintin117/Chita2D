@@ -276,8 +276,8 @@ static func bonker() -> Hero:
 	if _bonker == null:
 		_bonker = _make({"id": "bonker", "display_name": "Bonker", "units": ["14Barbarian", "19UndeadBerserker", "13Berserker", "20Warrior"], "attack_type": "melee", "attack_range": 95.0,
 			"description": "Everyone's the same. A short bonk and a hook; weapons, passives and ults come from the drops.",
-			"basic_name": "Bonk", "basic_damage": 9, "max_hp": 110, "speed": 265.0, "finisher_mult": 1.4,
-			"basic_cd": 0.4, "arc_angle": 2.0,
+			"basic_name": "Bonk", "basic_damage": 7, "max_hp": 110, "speed": 265.0, "finisher_mult": 1.9,
+			"basic_cd": 0.3, "arc_angle": 2.0, "lunge": 250.0,   # tap-tap-TAP then a rest (the finisher's longer recovery), a small step each swing
 			"rmb_skill": "hook", "rmb_text": "Throw a hook: the first foe it touches is dragged to you and stunned."})
 	return _bonker
 

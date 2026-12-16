@@ -58,6 +58,7 @@ const CREEP_WAVES := [["grunt", "grunt", "grunt", "grunt"], ["grunt", "grunt", "
 	["grunt", "grunt", "grunt", "grunt", "archer", "archer", "lancer"]]   ## each player's creeps in creep round 1, 2, 3, 4
 const CREEP_EXTRA_PER_CYCLE := 2       ## every wave gains this many grunts for each cycle already played ...
 const CREEP_EXTRA_MAX := 4             ## ... up to this many
+const CREEP_HP_BASE := 1.5             ## creeps take more hits, so each level visibly saves one (docs/game_feel_pace.md)
 const CREEP_HP_PER_CYCLE := 1.0        ## creeps gain this share of their health each cycle
 const CREEP_DAMAGE := 1.0              ## share of Enemy's own damage numbers in cycle 1 ...
 const CREEP_DAMAGE_PER_CYCLE := 0.35   ## ... growing by this each cycle
@@ -255,7 +256,7 @@ static func creep_wave(number: int) -> Array:
 	return wave
 
 static func creep_hp_mult(number: int) -> float:
-	return 1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1)
+	return CREEP_HP_BASE * (1.0 + CREEP_HP_PER_CYCLE * (cycle_of(number) - 1))
 
 static func creep_damage_mult(number: int) -> float:
 	return CREEP_DAMAGE + CREEP_DAMAGE_PER_CYCLE * (cycle_of(number) - 1)

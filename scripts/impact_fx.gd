@@ -34,6 +34,47 @@ static func sparks(parent: Node, pos: Vector2, dir: Vector2, color: Color, heavy
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
+const FLASH_SHADER := preload("res://scripts/flash_white.gdshader")
+
+## The hit flash: `sprite` turns a solid white silhouette for `hold` s, then fades in 0.05 s (Wizard of Legend holds
+## about 6 frames). Skips a sprite another shader owns (the Chaos Lord's phase, the Knight's jump).
+static func flash_white(sprite: CanvasItem, hold := 0.07) -> void:
+	if sprite == null or not sprite.is_inside_tree():
+		return
+	var m := sprite.material as ShaderMaterial
+	if m == null:
+		m = ShaderMaterial.new()
+		m.shader = FLASH_SHADER
+		sprite.material = m
+	elif m.shader != FLASH_SHADER:
+		return
+	var old: Tween = sprite.get_meta("flash_tween") if sprite.has_meta("flash_tween") else null
+	if old and old.is_valid():
+		old.kill()
+	m.set_shader_parameter("flash", 1.0)
+	var t := sprite.create_tween()
+	t.tween_interval(hold)
+	t.tween_method(func(v: float) -> void: m.set_shader_parameter("flash", v), 1.0, 0.0, 0.05)
+	sprite.set_meta("flash_tween", t)
+
+## A speed streak along the hit's direction: a white slash that shoots through the target and thins out.
+static func streak(parent: Node, pos: Vector2, dir: Vector2, color := Color(1, 1, 1, 0.95)) -> void:
+	if parent == null or not parent.is_inside_tree() or dir == Vector2.ZERO:
+		return
+	var n := Line2D.new()
+	n.points = PackedVector2Array([Vector2.ZERO, dir * 64.0])
+	n.width = 6.0
+	n.default_color = color
+	n.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	n.end_cap_mode = Line2D.LINE_CAP_ROUND
+	n.position = pos - dir * 40.0
+	n.z_index = 21
+	parent.add_child(n)
+	var t := n.create_tween().set_parallel()
+	t.tween_property(n, "position", n.position + dir * 36.0, 0.12).set_ease(Tween.EASE_OUT)
+	t.tween_property(n, "width", 0.0, 0.12)
+	t.chain().tween_callback(n.queue_free)
+
 ## An expanding ring on the ground (a launch, a heavy slam): flattened for the isometric floor.
 static func ring(parent: Node, pos: Vector2, color: Color, radius := 70.0) -> void:
 	if parent == null or not parent.is_inside_tree():

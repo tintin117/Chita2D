@@ -413,10 +413,8 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		var custom := Player.has_custom_impact(cause)
 		if custom:
 			Player.play_custom_impact(self, cause, (global_position - from_pos).normalized(), impact_power)
-		Player.hit_fx(self, amount, Player.is_local(attacker), false, false, attacker, not custom and cause != Player.PURIFY_IMPACT, Vector2.ZERO, not Player.is_hunfx_impact(cause))
-	if _state != "windup":
-		_sprite.modulate = Color(2, 2, 2)
-		create_tween().tween_property(_sprite, "modulate", Color.WHITE, 0.12)
+		var lethal := owns() and roundi(amount * RuleSet.current.damage) >= hp   # the kill gets the kill burst
+		Player.hit_fx(self, amount, Player.is_local(attacker), lethal, false, attacker, not custom and cause != Player.PURIFY_IMPACT, Vector2.ZERO, not Player.is_hunfx_impact(cause))
 	if not owns():
 		return true   # the host's copy of the same hit is the one that counts; its health comes back with sync_state
 	amount = roundi(amount * RuleSet.current.damage)
@@ -498,15 +496,4 @@ func hidden_from(_viewer: Node2D) -> bool:
 	return false
 
 func _spawn_number(amount: int) -> void:
-	var l := Label.new()
-	l.text = str(amount)
-	l.add_theme_font_size_override("font_size", 20)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 6)
-	l.position = global_position + Vector2(-8, bar_y - 6.0)
-	l.z_index = 100
-	get_parent().add_child(l)
-	var t := l.create_tween().set_parallel(true)
-	t.tween_property(l, "position:y", l.position.y - 40.0, 0.5)
-	t.tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.25)
-	t.chain().tween_callback(l.queue_free)
+	Player.pop_number(self, Vector2(0, bar_y + 10.0), amount, Color.TRANSPARENT, false)
