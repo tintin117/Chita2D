@@ -15,4 +15,4 @@ C. In the race only, traps ignore the shore guard (they always throw you in). Mo
 Evidence: backlog/research/critic_after_night1.md (problem 3), backlog/review/T-002-moving-traps.md (review numbers).
 If I do not answer: A (as built).
 
-My answer:
+My answer: A, keep it as is (owner, 2026-12-17). Traps stay a combo tool; I-002 is dropped.
