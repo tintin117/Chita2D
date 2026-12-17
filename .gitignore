@@ -5,8 +5,9 @@
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
 
-# GodotSteam updater leaves temp copies of locked DLLs
+# Godot leaves temporary copies of loaded extension DLLs on Windows
 addons/godotsteam/**/~*
+addons/native_video/~*
 
 # Exported game builds
 /build/

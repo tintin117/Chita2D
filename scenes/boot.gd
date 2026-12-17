@@ -13,6 +13,7 @@ const T := preload("res://scripts/ui/chita_theme.gd")
 const CU := preload("res://scripts/ui/chita_ui.gd")
 const Bar := preload("res://scenes/loading.gd").Bar
 const MageFx := preload("res://spells/mage_fx.gd")
+const INTRO := "res://assets/optics-power-on.mp4"
 
 const LOAD_SHARE := 0.85   ## of the bar: step 1, ~90% of the time on a cold cache (~5.5 s of ~6)
 const ART_SHARE := 0.05    ## of the bar: step 4 (~0.3 s, on threads); step 3 has the rest (~0.6 s)
@@ -22,17 +23,17 @@ const HOLD := 0.96         ## the bar stops here until everything is done
 const SPEED := 2.5         ## bar/s at most
 const BATCH := 4           ## effects drawn at a time in step 3
 const DRAW_FRAMES := 4     ## frames each batch is drawn
-const MIN_TIME := 0.6      ## seconds on screen at least, so a warm start does not just flash
-const WIDTH := 640.0       ## of the logo and the bar
+const WIDTH := 640.0       ## width of the progress bar
 
 var _ids: Array[String] = []
 var _drawn := 0
 var _done := false
 var _left := false
-var _t := 0.0
 var _start_ms := Time.get_ticks_msec()   ## the curve runs on the clock: after a freeze Godot reports a shorter delta
 var _shown := 0.0
 var _bar: Bar
+var _intro: VideoStreamPlayer
+var _temp_movie: FileAccess   ## owns the unpacked MP4 until the player leaves the tree
 var _stage: Node2D
 var _under: Node2D   ## drawn first, under the opaque background: the warm-ups render but nobody sees them
 
@@ -59,16 +60,28 @@ func _build() -> void:
 	_under = Node2D.new()   # first child, so drawn first: the background paints over it. 2D draws what is covered anyway.
 	add_child(_under)
 	var back := ColorRect.new()
-	back.color = T.BG
+	back.color = Color.BLACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
+	var frame := AspectRatioContainer.new()
+	frame.ratio = 1672.0 / 942.0
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(frame)
+	_intro = VideoStreamPlayer.new()
+	_intro.stream = _intro_stream()
+	_intro.expand = true
+	_intro.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	frame.add_child(_intro)
+	if _intro.stream:
+		_intro.play()
 	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	col.custom_minimum_size = Vector2(WIDTH, 0)
-	col.position = Vector2(-WIDTH / 2.0, -90)
-	col.add_theme_constant_override("separation", 40)
+	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	col.offset_left = -WIDTH / 2.0
+	col.offset_right = WIDTH / 2.0
+	col.offset_top = -94.0
+	col.offset_bottom = -32.0
+	col.add_theme_constant_override("separation", 12)
 	add_child(col)
-	col.add_child(TeamLogo.new())
 	_bar = Bar.new()
 	_bar.custom_minimum_size = Vector2(WIDTH, 18)
 	col.add_child(_bar)
@@ -78,6 +91,20 @@ func _build() -> void:
 	_stage = Node2D.new()   # step 3's renders: under the background, but on screen so they are drawn
 	_stage.position = Vector2(640, 360)
 	_under.add_child(_stage)
+
+func _intro_stream() -> VideoStream:
+	if OS.has_feature("editor"):
+		return load(INTRO) as VideoStream
+	# The native decoder needs an OS file. In an exported game the MP4 is inside the pack.
+	_temp_movie = FileAccess.create_temp(FileAccess.READ_WRITE, "chita-optics", "mp4")
+	if not _temp_movie or not _temp_movie.store_buffer(FileAccess.get_file_as_bytes(INTRO)):
+		push_warning("Could not unpack the startup video.")
+		return null
+	var stream := ClassDB.instantiate(&"NativeVideoStream") as VideoStream
+	if stream:
+		stream.file = _temp_movie.get_path_absolute()
+	_temp_movie.close()
+	return stream
 
 func _run() -> void:
 	while not HunFXEffect.catch_up():
@@ -104,7 +131,6 @@ func _run() -> void:
 func _process(delta: float) -> void:
 	if _bar == null:
 		return
-	_t += delta
 	var real := 1.0
 	var goal := 1.0
 	if not _done:
@@ -116,7 +142,7 @@ func _process(delta: float) -> void:
 	_shown = move_toward(_shown, goal, delta * SPEED)
 	_bar.frac = floorf(_shown * 24.0) / 24.0   # stepped, like the loading screen
 	_bar.queue_redraw()
-	if _done and not _left and _t >= MIN_TIME and _shown >= 1.0:
+	if _done and not _left and _shown >= 1.0 and not _intro.is_playing():
 		_left = true
 		Wipe.scene(Net.MENU_SCENE)
 
@@ -182,34 +208,3 @@ class Sampler extends Node2D:
 		draw_texture_rect_region(tex, Rect2(0, 0, 4, 4), Rect2(0, 0, 2, 2))
 		draw_string(ThemeDB.fallback_font, Vector2(0, 8), "0")
 		draw_string_outline(ThemeDB.fallback_font, Vector2(0, 8), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 2)
-
-## The team's logo (OPTICS, with its band jitter), playing in a loop. Godot has no GIF import, so
-## assets/b-optics-band-jitter.gif was cut into assets/ui/optics/: cropped to the letters, the black keyed out to
-## transparent (so it sits on any background), 960 px wide for a 1080p screen, each repeated frame stored once.
-class TeamLogo extends TextureRect:
-	const DIR := "res://assets/ui/optics/"
-	const FRAMES := 41
-	## The GIF's frames in order (an index into DIR) and how long each shows, in ms.
-	const SEQ := [0,1,2,3,4,5,6,7,8,9,10,11,12,13,0,14,15,16,17,18,19,20,21,22,23,20,4,24,25,26,27,28,29,30,3,14,31,32,1,0,33,25,0,11,34,0,2,21,35,36,13,26,37,8,9,38,12,39,28,23,40,14,32,35,34,19,2,0]
-	const MS := [330,60,40,50,40,70,40,120,50,40,80,40,50,140,290,40,50,40,50,40,30,60,40,210,80,60,70,50,90,40,50,80,180,40,50,40,70,60,130,460,50,40,130,50,40,180,70,40,60,30,40,40,70,50,110,70,40,160,40,40,70,40,40,260,50,60,120,170]
-
-	var _tex: Array[Texture2D] = []
-	var _at := 0
-	var _left := 0.0
-
-	func _init() -> void:
-		for i in FRAMES:
-			_tex.append(load(DIR + "%02d.png" % i))
-		expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # smooth art, not pixel art (the project default is Nearest)
-		custom_minimum_size = Vector2(WIDTH, WIDTH * _tex[0].get_height() / _tex[0].get_width())
-		texture = _tex[SEQ[0]]
-		_left = MS[0] / 1000.0
-
-	func _process(delta: float) -> void:
-		_left -= delta
-		while _left <= 0.0:
-			_at = (_at + 1) % SEQ.size()
-			_left += MS[_at] / 1000.0
-			texture = _tex[SEQ[_at]]
