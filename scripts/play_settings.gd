@@ -14,6 +14,8 @@ static var melee_step := false
 static var bot_debug := false
 ## Use Chita's pointer for the standard arrow shape.
 static var custom_cursor := true
+## Apply the CRT filter to the whole game window.
+static var crt_enabled := true
 ## Which screen the game opens on; -1: never picked, leave it where the OS puts it.
 static var monitor := -1
 ## The secret hero (Pactknight) is on the pick screen: unlocked once with the Konami code there, kept from then on.
@@ -34,6 +36,7 @@ static func load_once() -> void:
 	melee_step = bool(cfg.get_value("play", "melee_step", melee_step))
 	bot_debug = bool(cfg.get_value("play", "bot_debug", bot_debug))
 	custom_cursor = bool(cfg.get_value("display", "custom_cursor", custom_cursor))
+	crt_enabled = bool(cfg.get_value("display", "crt_enabled", crt_enabled))
 	monitor = int(cfg.get_value("display", "monitor", monitor))
 	pact_unlocked = bool(cfg.get_value("secret", "pact", pact_unlocked))
 	seven_unlocked = bool(cfg.get_value("secret", "seven", seven_unlocked))
@@ -44,6 +47,7 @@ static func save() -> void:
 	cfg.set_value("play", "melee_step", melee_step)
 	cfg.set_value("play", "bot_debug", bot_debug)
 	cfg.set_value("display", "custom_cursor", custom_cursor)
+	cfg.set_value("display", "crt_enabled", crt_enabled)
 	cfg.set_value("display", "monitor", monitor)
 	cfg.set_value("secret", "pact", pact_unlocked)
 	cfg.set_value("secret", "seven", seven_unlocked)

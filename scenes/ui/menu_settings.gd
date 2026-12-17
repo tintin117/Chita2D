@@ -11,6 +11,7 @@ var _panel: PanelContainer
 var _rail: VBoxContainer
 var _body: VBoxContainer
 var _stage: Control
+var _crt_toggle: Button
 
 func _ready() -> void:
 	theme = ArenaUi.THEME
@@ -21,6 +22,9 @@ func _ready() -> void:
 	ClientDisplay.fullscreen_changed.connect(func(_on: bool) -> void:
 		if visible and _group == 1:
 			_build_panel())
+	ClientDisplay.crt_changed.connect(func(on: bool) -> void:
+		if is_instance_valid(_crt_toggle) and _crt_toggle.is_visible_in_tree():
+			_crt_toggle.button_pressed = on)
 
 func open() -> void:
 	show()
@@ -111,10 +115,11 @@ func _build_panel() -> void:
 		2:
 			_audio()
 
-func _toggle(title: String, about: String, on: bool, set_to: Callable) -> void:
+func _toggle(title: String, about: String, on: bool, set_to: Callable) -> Button:
 	var t := CU.Toggle.new(on)
 	t.toggled.connect(func(v: bool) -> void: set_to.call(v))
 	_body.add_child(CU.OptRow.new(title, about, t, 66.0, 300.0))
+	return t
 
 func _choice(title: String, about: String, value: String, step: Callable, locked := false) -> void:
 	var seg := CU.Seg.new(value, func(d: int) -> void:
@@ -136,6 +141,7 @@ func _gameplay() -> void:
 
 func _video() -> void:
 	_toggle("Fullscreen", "F11 toggles fullscreen.", ClientDisplay.is_fullscreen(), ClientDisplay.set_fullscreen)
+	_crt_toggle = _toggle("CRT filter", "F10 toggles scanlines across the whole game.", PlaySettings.crt_enabled, ClientDisplay.set_crt_enabled)
 	var count := DisplayServer.get_screen_count()
 	var cur := get_window().current_screen
 	_choice("Monitor", "Which screen the game opens on.", "%d of %d" % [cur + 1, count], func(d: int) -> void:
@@ -173,6 +179,7 @@ func _reset() -> void:
 		1:
 			ClientDisplay.set_fullscreen(false)
 			ClientDisplay.set_custom_cursor(true)
+			ClientDisplay.set_crt_enabled(true)
 		2:
 			var bus := AudioServer.get_bus_index("Master")
 			AudioServer.set_bus_mute(bus, false)

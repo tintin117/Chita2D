@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://b4244e50maax4"]
+
+[ext_resource type="Shader" uid="uid://dywxuqdtyoa8d" path="res://scripts/ui/crt.gdshader" id="1"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
+shader = ExtResource("1")
+
+[node name="CRT" type="CanvasLayer"]
+; Embedded windows such as tooltips draw at 1024.
+layer = 1025
+
+[node name="CaptureFrame" type="BackBufferCopy" parent="."]
+; Refresh the screen texture after the arena grade, glass UI and scene wipe.
+copy_mode = 2
+
+[node name="Screen" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_crt")
