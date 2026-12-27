@@ -1,9 +1,9 @@
 extends Control
-## Main menu (the main scene). Gym Arena | Practice vs Bots | Online Match -> Host a match | Join a lobby (list + lobby ID box).
+## Main menu (the main scene). Gym Arena | Practice vs Bots | Leaderboard | Online Match -> Quick match | Host a match | Join a lobby (list + lobby ID box).
 ## Once a session exists (roster not empty) the screen is the waiting room instead: lobby ID, players, rules, Start (host).
 ## The left column holds the menu; behind it MenuBackdrop shows the picked arena, live.
 
-enum Screen { MAIN, ONLINE, JOIN, SOLO }
+enum Screen { MAIN, ONLINE, JOIN, SOLO, BOARD }
 const DIFFICULTY := [["Easy", 0.3], ["Normal", 0.6], ["Hard", 0.9]]
 var _difficulty := 1
 var _bots := 3
@@ -121,6 +121,7 @@ func _add_home() -> void:
 	_home.online_note = "" if Net.available() else "Needs Steam running"
 	_home.mode_chosen.connect(_on_mode)
 	_home.settings_pressed.connect(func() -> void: Wipe.to(_settings.open))
+	_home.board_pressed.connect(func() -> void: _go(Screen.BOARD))
 	_home.quit_pressed.connect(get_tree().quit)
 	add_child(_home)
 
@@ -223,8 +224,11 @@ func _go_now(screen: Screen) -> void:
 	if focused:
 		focused.release_focus()
 	_screen = screen
+	Net.cancel_quick()   # Back, or on to the lobby list: the search must not pull the player into a lobby later
 	if screen == Screen.JOIN:
 		Net.refresh_lobbies()
+	elif screen == Screen.BOARD:
+		Net.ranking.refresh()
 	_refresh()
 
 func _pick_arena(index: int) -> void:
@@ -242,6 +246,8 @@ func _refresh() -> void:
 				kind = "join"
 			Screen.SOLO:
 				kind = "solo"
+			Screen.BOARD:
+				kind = "board"
 	_screens.lobbies = _lobbies
 	_screens.status_text = Net.last_status
 	_screens.show_screen(kind)

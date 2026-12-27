@@ -47,18 +47,22 @@ var mode := GameMode.CLASSIC          ## the match mode: the host's lobby choice
 var arena := 0                        ## index into Arenas.LIST: the host's lobby choice (synced), or the solo menu choice
 var solo_auto := false                ## dev: `-- --solo=N` skips the menu and the hero pick
 var chat_log: Array[Dictionary] = []  ## the session's chat (see ChatBox); cleared on leaving
+var ranking := Ranking.new()          ## the kill leaderboard, and my total on it
 
 var _steam: Object                    ## the GodotSteam singleton, null when the extension is missing
 var _steam_ready := false
 var _loaded := {}                     ## host only: peers whose match scene is built
 var _entering := false                ## host only: the arena switch has been sent
+var _open: Array = []                 ## the last lobby list, as in lobby_list
+var _quick := false                   ## quick_match() is looking for a lobby, until one lets us in
+var _quick_tried := {}                ## lobby ids it has already tried
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func() -> void: _reset("Could not connect to the host"))
-	multiplayer.server_disconnected.connect(func() -> void: _reset("The host left"))
+	multiplayer.connection_failed.connect(func() -> void: _join_failed("Could not connect to the host"))
+	multiplayer.server_disconnected.connect(func() -> void: _join_failed("The host left"))
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--mode=") and GameMode.valid(a.get_slice("=", 1)):
@@ -101,6 +105,7 @@ func _ready() -> void:
 			_steam.lobby_joined.connect(_on_lobby_joined)
 			_steam.lobby_match_list.connect(_on_lobby_match_list)
 			_steam.join_requested.connect(func(id: int, _friend: int) -> void: join(id))
+			ranking.setup(_steam)
 		else:
 			push_warning("Steam init failed: %s" % res)
 
@@ -182,6 +187,7 @@ func host() -> void:
 	if not _steam_ready:
 		_say("Steam is not running (start Steam, then restart the game)")
 		return
+	_quick = false
 	_say("Creating lobby...")
 	_steam.createLobby(LOBBY_PUBLIC, MAX_PLAYERS)
 
@@ -195,6 +201,7 @@ func refresh_lobbies() -> void:
 
 func join(id: int) -> void:
 	if _steam_ready and lobby_id == 0:
+		_quick = false
 		_say("Joining...")
 		_steam.joinLobby(id)
 
@@ -205,6 +212,48 @@ func join_by_id(text: String) -> bool:
 		return false
 	join(text.strip_edges().to_int())
 	return true
+
+## One press into a lobby: the fullest open one, or a new public one when there is none to join (the next player who
+## presses it lands there). Pressing again starts the search over.
+func quick_match() -> void:
+	if not _steam_ready:
+		_say("Steam is not running (start Steam, then restart the game)")
+		return
+	if lobby_id != 0:
+		return
+	_quick = true
+	_quick_tried.clear()
+	_say("Looking for a match...")
+	refresh_lobbies()
+
+func cancel_quick() -> void:
+	_quick = false
+
+## The lobby with the most players that has a free seat and is not in `skip`, or 0. Ties go to the first: Steam lists the
+## nearest first, and already leaves out full lobbies and those in a match.
+static func best_lobby(lobbies: Array, skip := {}) -> int:
+	var best := 0
+	var most := -1
+	for l: Dictionary in lobbies:
+		if l.members > most and l.members < MAX_PLAYERS and not skip.has(l.id):
+			best = l.id
+			most = l.members
+	return best
+
+func _quick_next() -> void:
+	var id := best_lobby(_open, _quick_tried)
+	if id == 0:
+		host()
+		return
+	_quick_tried[id] = true
+	_say("Joining...")
+	_steam.joinLobby(id)
+
+## The lobby did not let us in, or its host left. A quick match goes on to the next one.
+func _join_failed(message: String) -> void:
+	_reset(message)
+	if _quick:
+		_quick_next()
 
 func invite_friends() -> void:
 	if _steam_ready and lobby_id != 0:
@@ -231,12 +280,14 @@ func _on_lobby_joined(id: int, _permissions: int, _locked: bool, response: int) 
 		return   # the lobby's creator also gets this signal
 	if response != LOBBY_OK:
 		_say("Could not join the lobby (error %d)" % response)
+		if _quick:
+			_quick_next()
 		return
 	lobby_id = id
 	var peer: MultiplayerPeer = ClassDB.instantiate("SteamMultiplayerPeer")
 	var err: int = peer.connect_to_lobby(id)
 	if err != OK:
-		_reset("Could not connect (error %d)" % err)
+		_join_failed("Could not connect (error %d)" % err)
 		return
 	multiplayer.multiplayer_peer = peer
 	_say("Connecting...")
@@ -245,7 +296,10 @@ func _on_lobby_match_list(ids: Array) -> void:
 	var out := []
 	for id: int in ids:
 		out.append({"id": id, "name": _steam.getLobbyData(id, "name"), "members": _steam.getNumLobbyMembers(id)})
+	_open = out
 	lobby_list.emit(out)
+	if _quick and lobby_id == 0:
+		_quick_next()
 
 # --- dev ENet shim ---------------------------------------------------------------
 
@@ -369,6 +423,7 @@ func _set_hero(hero: String) -> void:
 
 @rpc("authority", "reliable")
 func roster_sync(r: Dictionary, s: Dictionary) -> void:
+	_quick = false   # the host has let us in
 	roster = r
 	settings = s
 	roster_changed.emit()
@@ -509,6 +564,7 @@ func _push_chat(from: int, text: String) -> void:
 
 ## Drop the connection and return to the lobby screen (also used when the host disappears).
 func leave() -> void:
+	_quick = false
 	_reset("")
 
 func _reset(message: String) -> void:

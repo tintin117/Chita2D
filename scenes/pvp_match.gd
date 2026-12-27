@@ -59,6 +59,7 @@ var _event := MatchEvent.NONE   ## the match event (MatchEvent), rolled by the h
 var _event_clock := 0.0    ## every peer, Meteor Shower: seconds to the next strike, for the HUD chip (the host's timer decides the real one)
 var _meteor_timer := 0.0    ## host, Meteor Shower: seconds to the next strike
 var _event_card: MatchHud.EventCard
+var _post_for := 0          ## my peer id while my kills still have to go on the leaderboard; 0: practice, co-op, or already posted
 
 ## Kills per team from the per-peer kills; `teams` is peer -> 0/1.
 static func team_totals(values: Dictionary, teams: Dictionary) -> Array[int]:
@@ -272,6 +273,8 @@ func _ready() -> void:
 		add_child(_overlay)
 		OverheadHpBar.nameplates = true
 
+	if not Net.solo and _raid == null:
+		_post_for = Net.local_id()
 	_set_players_active(false)
 	Net.match_go.connect(_on_go, CONNECT_ONE_SHOT)
 	Net.player_left.connect(_on_player_left)
@@ -842,9 +845,16 @@ func _net_crown(holder: int, pos: Vector2, grace: float) -> void:
 		Sfx.play("crown")
 		_say("CROWN UP!", 1.8)
 
+## Adds my kills to the leaderboard, once: when the match ends, or when I leave it early or the host does (_exit_tree).
+func _post_kills() -> void:
+	if _post_for != 0:
+		Net.ranking.add_kills(_kills.get(_post_for, 0))
+		_post_for = 0
+
 @rpc("authority", "call_local", "reliable")
 func _end(winner: int, win_team: int) -> void:
 	_over = true
+	_post_kills()
 	_winner = winner
 	Sfx.play("win")
 	_set_players_active(false)
@@ -928,6 +938,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_match_menu.open()
 
 func _exit_tree() -> void:
+	_post_kills()
 	OverheadHpBar.nameplates = false
 	MatchEvent.current = MatchEvent.NONE   # the event is this match's; the next scene starts clean
 

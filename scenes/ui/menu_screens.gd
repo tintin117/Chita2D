@@ -1,11 +1,12 @@
 class_name MenuScreens extends Control
-## The full-screen sub-menus of the redesign: Play online, Open lobbies, the lobby (waiting room) and Practice vs bots.
+## The full-screen sub-menus of the redesign: Play online, Open lobbies, the lobby (waiting room), Practice vs bots and the leaderboard.
 ## main_menu.gd owns the flow (which screen, back, Net calls that change screens); this class draws a screen from Net state.
 
 const CU := preload("res://scripts/ui/chita_ui.gd")
 const T := preload("res://scripts/ui/chita_theme.gd")
 const ICON_CROWN := preload("res://assets/ui/menu/crown.png")
 const ICON_SWORDS := preload("res://assets/ui/menu/crossed-swords.png")
+const ICON_PLAY := preload("res://assets/tiny_swords/ui/Icon_07.png")
 const SHOT := preload("res://assets/ui/menu/arena.jpg")
 
 const DIFFICULTY := [["Easy", 0.3], ["Normal", 0.6], ["Hard", 0.9]]
@@ -35,7 +36,12 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## kind: "online", "join", "room" or "solo".
+func _ready() -> void:
+	Net.ranking.updated.connect(func() -> void:
+		if _kind == "board":
+			rebuild())
+
+## kind: "online", "join", "room", "solo" or "board".
 func show_screen(kind: String) -> void:
 	_kind = kind
 	rebuild()
@@ -65,6 +71,8 @@ func rebuild() -> void:
 			_room()
 		"solo":
 			_solo()
+		"board":
+			_board()
 	_status = CU.text(status_text, 15, T.MUTED)
 	_status.position = Vector2(52, 78)
 	_status.visible = status_text != ""
@@ -275,14 +283,17 @@ func _online() -> void:
 	_stage.add_child(CU.heading("Play online"))
 	var ok := Net.available()
 	var defs := [
+		{"kick": "Fastest", "title": "Quick match", "body": "One press puts you in an open lobby with other players.",
+			"bullets": ["Picks the fullest open lobby", "None open? You host a new one", "The host picks mode and arena"],
+			"icon": ICON_PLAY, "color": T.FOAM, "key": "1", "act": Net.quick_match},
 		{"kick": "Create", "title": "Host a lobby", "body": "Set the rules, share your lobby ID and wait for players to join.",
 			"bullets": ["You choose mode, arena and score", "Time and kill limits are yours", "Start when 2 or more are in"],
-			"icon": ICON_CROWN, "color": T.GOLD, "key": "1", "act": Net.host},
+			"icon": ICON_CROWN, "color": T.GOLD, "key": "2", "act": Net.host},
 		{"kick": "Find", "title": "Join a lobby", "body": "Enter a lobby ID from a friend, or pick one from the open lobbies.",
 			"bullets": ["See the host and the players", "The host's rules apply", "The host starts the match"],
-			"icon": ICON_SWORDS, "color": T.ALLY, "key": "2", "act": func() -> void: go.emit("join")},
+			"icon": ICON_SWORDS, "color": T.ALLY, "key": "3", "act": func() -> void: go.emit("join")},
 	]
-	for i in 2:
+	for i in defs.size():
 		var d: Dictionary = defs[i]
 		var c := Choice.new()
 		c.kick = d.kick
@@ -292,14 +303,14 @@ func _online() -> void:
 		c.art = d.icon
 		c.accent = d.color
 		c.key_text = d.key
-		c.position = Vector2(244 + i * 352, 150)
+		c.position = Vector2(68 + i * 352, 150)
 		c.rest_y = 150.0
 		c.disabled = not ok
 		c.pressed.connect(d.act)
 		_stage.add_child(c)
 	if not ok:
 		var n := CU.text("Start Steam and relaunch Chita to play online.", 17, Color("#efab88"))
-		n.position = Vector2(310, 512)
+		n.position = Vector2(134, 512)
 		_stage.add_child(n)
 	var row := _bar("Pick how you want to play online.")
 	row.add_child(CU.button("Back", back_requested.emit))
@@ -307,11 +318,83 @@ func _online() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _kind == "online" and event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if k == KEY_1 or k == KEY_2:
+		if k in [KEY_1, KEY_2, KEY_3]:
 			for c in _stage.get_children():
 				if c is Choice and (c as Choice).key_text == str(k - KEY_0) and not (c as Choice).disabled:
 					get_viewport().set_input_as_handled()
 					(c as Choice).pressed.emit()
+
+# ---- the leaderboard ----------------------------------------------------------------------------------------------------
+
+## One line of the leaderboard; `entry` is a Ranking.top dictionary, empty for the column heads.
+class BoardRow extends Control:
+	const KILLS_RIGHT := 1108.0   ## right edge of the kills, from the left: rows in the list are a scrollbar narrower
+	var entry := {}
+
+	func _init(e := {}) -> void:
+		entry = e
+		custom_minimum_size.y = 28.0 if e.is_empty() else 46.0
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		Net.ranking.named.connect(queue_redraw)
+
+	func _draw() -> void:
+		var mid := size.y / 2.0
+		var f := T.TEXT_700   # not the display font: its 2, 5 and 8 look alike
+		if entry.is_empty():
+			draw_string(f, Vector2(14, mid + 5), "RANK", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, T.MUTED)
+			draw_string(f, Vector2(94, mid + 5), "PLAYER", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, T.MUTED)
+			draw_string(f, Vector2(KILLS_RIGHT - 160.0, mid + 5), "KILLS", HORIZONTAL_ALIGNMENT_RIGHT, 160, 13, T.MUTED)
+			return
+		draw_rect(Rect2(Vector2.ZERO, size), T.GOLD if entry.me else T.INK)
+		draw_rect(Rect2(Vector2.ZERO, size).grow(-3), T.SLATE if entry.me else T.DEEP)
+		var place := int(entry.rank)
+		draw_string(f, Vector2(14, mid + 7), str(place) if place > 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, 76, 20, T.GOLD_HI if place in [1, 2, 3] else T.MUTED)
+		draw_string(f, Vector2(94, mid + 7), entry.name if entry.name != "" else "...", HORIZONTAL_ALIGNMENT_LEFT, 830, 20, T.CREAM)
+		draw_string(f, Vector2(KILLS_RIGHT - 160.0, mid + 7), str(entry.kills), HORIZONTAL_ALIGNMENT_RIGHT, 160, 22, T.GOLD_HI)
+
+## The scrolling list: Up / Down scroll it while it has the focus, and pass the focus on at either end.
+class BoardScroll extends ScrollContainer:
+	func _init() -> void:
+		focus_mode = Control.FOCUS_ALL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	func _gui_input(event: InputEvent) -> void:
+		var was := scroll_vertical
+		if event.is_action_pressed("ui_down", true):
+			scroll_vertical += 102
+		elif event.is_action_pressed("ui_up", true):
+			scroll_vertical -= 102
+		if scroll_vertical != was:
+			accept_event()
+
+func _board() -> void:
+	_stage.add_child(CU.heading("Leaderboard"))
+	var col := _col(_panel(52, 0, true), "")
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var ranking := Net.ranking
+	if not ranking.loaded or ranking.top.is_empty():
+		var why := "Start Steam and relaunch Chita to see the leaderboard."
+		if ranking.loaded:
+			why = "Nobody is on the board yet. Get a kill in an online match to be the first."
+		elif Net.available():
+			why = "Waiting for Steam..."
+		col.add_child(CU.text(why, 17, T.MUTED, T.TEXT_600))
+	else:
+		col.add_child(BoardRow.new())
+		var scroll := BoardScroll.new()
+		col.add_child(scroll)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation", 5)
+		scroll.add_child(list)
+		for e in ranking.top:
+			list.add_child(BoardRow.new(e))
+	if ranking.kills > 0:   # always in view, also from place 101 down
+		col.add_child(BoardRow.new({"name": Net.my_name, "me": true, "rank": ranking.rank, "kills": ranking.kills}))
+	var bar := _bar("Every kill in an online match adds to your total.")
+	bar.add_child(CU.button("Refresh", ranking.refresh))
+	bar.add_child(CU.button("Back", back_requested.emit))
 
 # ---- Open lobbies -----------------------------------------------------------------------------------------------------------
 

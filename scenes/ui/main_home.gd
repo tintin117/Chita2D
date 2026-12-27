@@ -1,18 +1,19 @@
 class_name MainHome extends Control
 ## The redesigned main menu (prototype #menu): a per-mode backdrop that crossfades as the focus moves, a veil, drifting
 ## motes, the logo, Settings / Exit, the picked mode's pitch, three mode cards and a key-hint footer.
-## Left/Right (or hover) pick a card, Enter / click / 1-3 play it, S opens settings, Esc asks to exit.
+## Left/Right (or hover) pick a card, Enter / click / 1-3 play it, L opens the leaderboard, S settings, Esc asks to exit.
 
 signal mode_chosen(id: String)
 signal settings_pressed
+signal board_pressed
 signal quit_pressed
 
 const VEIL := Color("#061016")
 const MODES := [
-	{"id": "online", "name": "Play online", "line": "Host a lobby or join one", "kick": "Online match",
+	{"id": "online", "name": "Play online", "line": "Quick match, host or join", "kick": "Online match",
 	 "title": "Brawl for the crown", "color": ChitaTheme.GOLD, "img": "res://assets/ui/menu/arena.jpg", "foot": "Arena: Four Quarters",
 	 "desc": "Fight other players on the arena islands. Knock them into the sea, hold the crown, outscore everyone before the clock runs out.",
-	 "facts": ["Host or join by lobby ID", "Free-for-all or teams", "Deathmatch, Draft Rounds, Extraction"]},
+	 "facts": ["Quick match or lobby ID", "Free-for-all or teams", "Deathmatch, Draft Rounds, Extraction"]},
 	{"id": "bots", "name": "Practice vs bots", "line": "Same rules, offline", "kick": "Practice",
 	 "title": "Warm up on the island", "color": ChitaTheme.FOAM, "img": "res://assets/ui/menu/diorama.png", "foot": "Arena: Grass Isle",
 	 "desc": "A full match against bots, with the same rules as online. Learn a hero, test a build, set as many bots as you like.",
@@ -163,6 +164,9 @@ func _motes() -> void:
 			l.tween_property(m, "position:y", -28.0, dur))
 
 func _util() -> void:
+	var board := _util_button("Leaderboard", "res://assets/ui/menu/crown.png", Color.WHITE)
+	board.glyph_scale = 2.0   # a 16px icon next to the 7px ones
+	board.pressed.connect(func() -> void: board_pressed.emit())
 	var settings := _util_button("Settings", "res://assets/ui/menu/icon_settings.png", Color.WHITE)
 	settings.pressed.connect(func() -> void: settings_pressed.emit())
 	var exit := _util_button("Exit", "res://assets/ui/menu/icon_exit.png", Color("#ffb3a3"))
@@ -174,6 +178,7 @@ func _util() -> void:
 	row.offset_right = -36.0
 	row.offset_top = 34.0
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.add_child(board)
 	row.add_child(settings)
 	row.add_child(exit)
 	_stage.add_child(row)
@@ -264,7 +269,7 @@ func _footer() -> void:
 	row.add_theme_constant_override("separation", 14)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(row)
-	for pair in [["<>", "choose"], ["Enter", "play"], ["S", "settings"], ["Esc", "exit"]]:
+	for pair in [["<>", "choose"], ["Enter", "play"], ["L", "leaderboard"], ["S", "settings"], ["Esc", "exit"]]:
 		row.add_child(KeyCap.make(pair[0] if pair[0] != "<>" else "←→"))
 		var l := Label.new()
 		l.text = pair[1]
@@ -442,6 +447,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			var n := k.keycode - KEY_1
 			_cards[n].grab_focus()
 			_start(n)
+		KEY_L:
+			get_viewport().set_input_as_handled()
+			UiTone.click()
+			board_pressed.emit()
 		KEY_S:
 			get_viewport().set_input_as_handled()
 			UiTone.click()
