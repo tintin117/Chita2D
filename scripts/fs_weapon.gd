@@ -83,6 +83,23 @@ func aim(caster: Node2D, dir: Vector2) -> Vector2:
 		return _melee.aim(caster, dir)
 	return Spell.assist_dir(caster, dir, 0.25, 420.0) if id == "slingshot" else dir
 
+## Compute each shot from the base damage, never from the previous shot.
+func cast_camp(caster: Player, dir: Vector2, pos: Vector2) -> float:
+	var base := damage
+	var mult := caster.damage_mult
+	if caster.ambushing() and caster.hero.stalk:
+		mult *= 1.3
+	if caster.fiended() and not _melee: # HeroBasic already handles Demon Form.
+		mult *= Fiendform.DAMAGE
+	damage = maxi(1, roundi(base * mult))
+	if _melee:
+		_melee.damage = damage
+	var cd := cast(caster, dir, pos)
+	damage = base
+	if _melee:
+		_melee.damage = base
+	return cd
+
 func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var scene := caster.get_tree().current_scene
 	var from := caster.global_position + Vector2(0, 8)
@@ -180,7 +197,10 @@ class IceBolt extends Projectile:
 		var live: bool = not passes(body)
 		super(body)
 		if live and body.has_method("apply_slow") and body.has_method("owns") and body.owns():
-			body.apply_slow(0.45, 1.6)
+			if source is Player and source.camp_match:
+				body.apply_slow(0.75, 0.65)
+			else:
+				body.apply_slow(0.45, 1.6)
 
 ## Flies out, then curves back to its thrower, hitting everything on both legs. Passes through rocks.
 class Boomerang extends Projectile:

@@ -359,7 +359,7 @@ func smaller_team() -> int:
 	return 0 if n[0] <= n[1] else 1
 
 func is_team_mode() -> bool:
-	return settings.mode == "tdm"
+	return settings.mode == "tdm" and not GameMode.is_friendslop(mode)
 
 ## Host only: change a lobby setting (mode, time_limit, kill_limit, friendly_fire, rounds).
 func set_setting(key: String, value: Variant) -> void:

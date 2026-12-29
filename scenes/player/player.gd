@@ -97,6 +97,14 @@ var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
 var no_respawn := false     ## Draft Rounds: dead until the next round
+var draft_shell_hp := 0
+var draft_hold_left := 0.0
+var draft_hold_move := ""
+var _draft_silence_left := 0.0
+var _draft_tether := DraftMove.TetherPower.new()
+var camp_match := false
+var choosing_loot := false
+var saved_weapon: FsWeapon
 var pvp_off := false        ## Draft Rounds creep round: players cannot hurt, target or be hit by each other's attacks
 var ui_open := false        ## local human only: a panel over the game (the creep-round shop) holds the controls
 var peaceful := false       ## Extraction's day camp: no attacks or skills (walking and dashing only)
@@ -657,6 +665,23 @@ func equip_passive(pid: String) -> void:
 	hero.passive_name = d.name
 	hero.passive_text = d.text
 	_wave_cd = 0.0   # Tide Breaker: the first wave is ready now
+	if camp_match:
+		# Permanent weapons can apply on-hit effects far faster than Bonk.
+		match pid:
+			"static":
+				hero.static_field = 0.015
+				hero.passive_text = "Hits add 1.5% of the target's current HP."
+			"vampire":
+				hero.lifesteal = 0.15
+				hero.passive_text = "Heal for 15% of damage dealt."
+			"glass":
+				hero.damage_dealt = 1.2
+				hero.taken_mult = 1.2
+				hero.passive_text = "Deal and take 20% more damage."
+			"stalk":
+				hero.passive_text = "Fade after 1.5 s of quiet. Open with a weapon for 30% bonus damage."
+			"tide":
+				hero.passive_text = "Your next attack sends a wave every 7 s."
 	_stalk_cd = STALK_DELAY   # Stalk: fade after the usual quiet time, not instantly
 	_sync_basic_passive()
 	recalc_stats()   # Glass Cannon changes damage_mult
@@ -843,8 +868,49 @@ func _draw() -> void:
 
 # --- emotes
 
+func silence_draft(seconds: float) -> void:
+	if _draft_silence_left <= 0.0:
+		seconds = maxf(seconds, 0.0)
+		float_text("SILENCED", Color("#caa8ff"))
+	_draft_silence_left = maxf(_draft_silence_left, seconds)
+	if _charge_slot > 0:
+		cancel_charge()
+	if _queued > 0:
+		_queued = -1
+
+func start_draft_hold(move: String, seconds: float) -> void:
+	draft_hold_move = move
+	draft_hold_left = seconds
+	if move == "cinderheart":
+		knock = Vector2.ZERO
+		draft_shell_hp = roundi(max_hp * 0.35)
+
+@rpc("authority", "call_local", "reliable")
+func _net_end_draft_hold(move: String, at: Vector2, radius: float, damage: int) -> void:
+	if draft_hold_move != move:
+		return
+	draft_shell_hp = 0
+	draft_hold_left = 0.0
+	draft_hold_move = ""
+	if damage <= 0 or down or peaceful:
+		return
+	for foe in Spell.foes(self):
+		if at.distance_to(foe.global_position) <= radius and foe.take_damage(damage, at, false, self):
+			Spell.stun(foe, 0.9)
+
+func draft_tether_power(delta: float, seconds: float, source: Node) -> void:
+	_draft_tether.set_power(delta, seconds, source)
+
+func draft_outgoing_multiplier() -> float:
+	return _draft_tether.multiplier()
+
+func draft_echo_frame() -> Texture2D:
+	return _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
+
 func _try_emote() -> void:
 	_emote_cd = maxf(_emote_cd - get_physics_process_delta_time(), 0.0)
+	if choosing_loot:
+		return
 	if _emote_cd > 0.0 or _chat_locked():
 		return
 	if ai:
@@ -960,7 +1026,7 @@ func _physics_process(delta: float) -> void:
 		aim_dir = _frozen_aim
 		aim_pos = global_position + _frozen_aim * maxf(aim_pos.distance_to(global_position), 40.0)
 		move = Vector2.ZERO
-	if _rooted_left > 0.0:   # rooted: can turn and aim, not walk
+	if _rooted_left > 0.0 or draft_hold_left > 0.0:   # rooted: can turn and aim, not walk
 		move = Vector2.ZERO
 	var chase := Vector2.ZERO
 	if ai == null and not spells.is_empty():
@@ -1789,6 +1855,10 @@ func _tick_burn(delta: float) -> void:
 
 ## The timed kit statuses, ticked on every peer (they were all started by a cast that ran everywhere).
 func _tick_status(delta: float) -> void:
+	if camp_match:
+		_draft_silence_left = maxf(_draft_silence_left - delta, 0.0)
+		draft_hold_left = maxf(draft_hold_left - delta, 0.0)
+		_draft_tether.tick(delta)
 	mods.tick(delta)
 	_stalk_cd = maxf(_stalk_cd - delta, 0.0)
 	_shown_left = maxf(_shown_left - delta, 0.0)
@@ -1879,15 +1949,16 @@ func focus_firing() -> bool:
 ## Owner only: while focusing, the basic fires at the target by itself whenever it is ready and the target is in reach.
 ## Returns true if it fired this frame.
 func _try_focus_fire() -> bool:
-	if not focus_firing() or _ff_target.down or spells.is_empty() or cooldowns[0] > 0.0 or weapon_active(0):
+	if not focus_firing() or _ff_target.down or spells.is_empty() or cooldowns[0] > 0.0 or (weapon_active(0) and not camp_match):
 		return false
 	if ai and _ff_target is Player and not ai.can_see_foe(_ff_target):
 		return false
 	var b := spell_in(0)
-	if global_position.distance_to(_ff_target.global_position) > b.reach() + 40.0:
+	var reach: float = b.max_range if b is FsWeapon else b.reach()
+	if global_position.distance_to(_ff_target.global_position) > reach + 40.0:
 		return false   # out of range: the fire pauses until it is back in reach
 	var dir := (_ff_target.global_position - global_position).normalized()
-	_net_cast.rpc(0, dir, _ff_target.global_position, randi(), _ff_target.get_path(), 1.0)
+	_net_cast.rpc(WEAPON_CAST if b is FsWeapon else 0, dir, _ff_target.global_position, randi(), _ff_target.get_path(), 1.0)
 	return true
 
 ## Lightning Bolt: seen through any Smoke Screen for `secs`.
@@ -2036,7 +2107,7 @@ func cancel_charge() -> void:
 	charge_show = 0.0
 
 func _try_cast() -> void:
-	if peaceful:
+	if peaceful or draft_hold_left > 0:
 		return
 	if _chat_locked():
 		if _charge_slot >= 0:
@@ -2048,6 +2119,8 @@ func _try_cast() -> void:
 		return   # the bow is drawn: nothing else goes out until it is loosed
 	_try_focus_fire()   # Focus Fire: the basic goes by itself; the other buttons still work
 	for i in SLOTS.size():
+		if i > 0 and _draft_silence_left > 0:
+			continue
 		if ai == null and i < spells.size() and not _on_ui(i) and Input.is_action_just_pressed(_p + SLOTS[i]):
 			if i == ULT_SLOT and ult_ready() and not spells[i].can_cast(self, aim_pos):
 				note("Nobody in reach", Color(0.8, 0.8, 0.8), 16)   # the charge is kept
@@ -2059,6 +2132,8 @@ func _try_cast() -> void:
 				if cooldowns[i] > BUFFER_TIME:
 					refused.emit(i)   # too long to wait for: this press is lost
 	for i in SLOTS.size():
+		if i > 0 and _draft_silence_left > 0:
+			continue
 		var spell := spell_in(i)
 		if i == ULT_SLOT and (not ult_ready() or spell == null or not spell.can_cast(self, aim_pos)):
 			continue
@@ -2103,7 +2178,7 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 				ult_cast.emit(info[0], info[1])
 	if slot == 0 and stalking():
 		_ambush_left = AMBUSH_TIME   # the opener out of the fade is a backstab
-	if slot == 0 and weapon == null and wave_ready():   # Breaker Wave rides this swing (every peer runs this)
+	if slot == 0 and (weapon == null or camp_match) and wave_ready():
 		_wave_cd = WAVE_CD
 		BreakerWave.spawn(self, dir)
 	break_stalk()
@@ -2122,19 +2197,25 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 			cast_direction = pos - global_position
 		_face_cast(cast_direction)
 	spell.power = cast_power
-	var cd := spell.cast(self, dir, pos)
+	var cd := weapon.cast_camp(self, dir, pos) if camp_match and weapon != null else spell.cast(self, dir, pos)
 	spell.lock = null
 	spell.power = 1.0
 	if weapon != null:
 		cd *= cooldown_mult
 		weapon.uses -= 1
 		if weapon.uses <= 0:
-			weapons[slot] = null
+			weapons[slot] = saved_weapon
+			saved_weapon = null
 			note("%s empty" % weapon.display_name, Color(0.8, 0.8, 0.8))
 	if slot == 0 and weapon == null and _overclock_left > 0.0:
 		cd *= 0.5   # Connection Lost: overclocked
 	if slot == 0 and weapon == null and _ff_left > 0.0:
 		cd /= FocusFire.RATE   # Focus Fire: the bow sings
+	if slot == 0 and weapon != null and camp_match:
+		if focus_firing():
+			cd /= 1.65
+		elif _overclock_left > 0.0:
+			cd /= 1.5
 	cooldowns[slot] = cd
 	cooldown_max[slot] = cd
 	_cast_time = clampf(cd, 0.25, SWING_TIME)  # cover fast-attack cooldowns so tapping never unlocks movement
@@ -2277,6 +2358,10 @@ func _run_anim(move: Vector2) -> String:
 func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node = null, cause := "", impact_power := 0.0) -> bool:
 	if down:
 		return false
+	if camp_match and cause == "draft_hp_cost":
+		if owns():
+			_net_hp.rpc(maxi(1, hp - amount))
+		return true
 	if not silent:
 		_shown_left = Terrain.REVEAL
 	if attacker is Player and attacker != self and (pvp_off or truce or (team >= 0 and attacker.team == team and not friendly_fire)):
@@ -2314,6 +2399,8 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			if attacker is Player and attacker != self:
 				_riposte(attacker)
 			return false
+	if camp_match and attacker is Player and not reflected and not silent:
+		amount = maxi(roundi(amount * attacker.draft_outgoing_multiplier()), 1)
 	if attacker is Player and attacker.buffed("damage") and not reflected:   # victim-side hit: read the attacker's copy of the buff
 		amount *= 2
 	if hero and hero.front_mult < 1.0 and not shield_out and faces(from_pos) and not reflected:   # Bulwark: the shield takes the front
@@ -2331,6 +2418,12 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 		amount = roundi(amount * BRACE_MULT)
 	amount = form_damage(roundi(amount * RuleSet.current.damage))
 	break_channel()   # any hit drops a drop channel
+	if draft_shell_hp > 0 and amount > 0:
+		var spent := mini(draft_shell_hp, amount)
+		draft_shell_hp -= spent
+		amount -= spent
+		if amount == 0:
+			return true
 	if shield_hp > 0 and buffed("shield") and amount > 0:   # Shield drop: the bubble eats it first
 		var absorbed := mini(shield_hp, amount)
 		shield_hp -= absorbed
@@ -2450,6 +2543,9 @@ static func pop_number(host: Node2D, offset: Vector2, amount: int, color := Colo
 	t.tween_callback(l.queue_free)
 
 func _die() -> void:
+	draft_shell_hp = 0
+	draft_hold_left = 0
+	draft_hold_move = ""
 	_clear_judgement_art()
 	down = true
 	cancel_charge()
@@ -2459,9 +2555,9 @@ func _die() -> void:
 	shield_hp = 0
 	queue_redraw()
 	buffs.clear()
-	if not no_respawn:   # Draft Rounds keeps what was bought: the next round rebuilds it anyway
+	if not no_respawn and not camp_match:
 		clear_weapons()
-		clear_passive()   # Friendslop: drops are lost on death, the Bonker comes back with an empty passive and ult
+		clear_passive()
 		clear_drop_ult()
 	velocity = Vector2.ZERO
 	if _sprite.sprite_frames.has_animation("die"):   # the pack's fall; it holds on its last frame until the respawn
@@ -2535,7 +2631,7 @@ func _net_died(killer_peer: int, cause: String, custom_impact := false) -> void:
 		get_tree().create_timer(RESPAWN_TIME).timeout.connect(_respawn)
 
 func _respawn() -> void:
-	if is_inside_tree():
+	if is_inside_tree() and not no_respawn:
 		_net_respawn.rpc(respawn_point.call() if respawn_point.is_valid() else position)
 
 @rpc("authority", "call_local", "reliable")

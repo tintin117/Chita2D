@@ -18,6 +18,7 @@ const BOUNTY := 2                 ## kills toward the limit for killing the crow
 var _cfg := GameMode.cfg(GameMode.CLASSIC)   ## the mode's row (set in _ready from Net.mode)
 var _kill_limit := 15
 var _fs := false                            ## Friendslop
+var survival: Friendslop
 var _map: WorldMap
 var _pickups := {}          ## id -> PvpPickup
 var _next_pickup := 1
@@ -192,6 +193,14 @@ func _ready() -> void:
 	_tdm = Net.is_team_mode() and _raid == null
 	if Net.settings.time_limit > 0 and not rounds and _raid == null:
 		_time_left = float(Net.settings.time_limit)
+	if _fs:
+		_kill_limit = 0
+		_time_left = _cfg.time_limit
+		_drops_open = false
+		survival = Friendslop.new()
+		survival.name = "Friendslop"
+		survival.arena = self
+		add_child(survival)
 
 	var ids := Net.roster.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return Net.roster[a].slot < Net.roster[b].slot)
@@ -266,13 +275,14 @@ func _ready() -> void:
 		add_child(_raid)
 		ui.add_child(_raid.hud)
 	ui.add_child(_match_menu)
+	if survival:
+		survival.setup(ui, cam)
 	add_child(ui)
 	if not _raid:
 		_overlay = preload("res://scenes/ui/combat_overlay.gd").new()
 		_overlay.arena = self
 		add_child(_overlay)
 		OverheadHpBar.nameplates = true
-
 	if not Net.solo and _raid == null:
 		_post_for = Net.local_id()
 	_set_players_active(false)
@@ -285,6 +295,7 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.name = str(id)
 	p.online = true
 	p.player_index = info.slot
+	p.camp_match = _fs
 	p.hero = Hero.by_id(_cfg.hero if _cfg.hero != "" else info.hero)
 	p.display_name = info.name
 	if _raid:
@@ -320,6 +331,8 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.emoted.connect(_on_emoted)
 
 func _pick_spawn(id: int) -> Vector2:
+	if survival and survival.closing():
+		return survival.safe_spawn(id)
 	var others: Array[Vector2] = []
 	for k: int in _players:
 		if k != id and not _players[k].down and not (_tdm and _teams.get(k) == _teams.get(id)):
@@ -351,6 +364,8 @@ func _on_go() -> void:
 			_say("FIGHT!", 1.6)
 		if multiplayer.is_server():
 			_crown_spawn_in = _cfg.crown_delay
+	elif survival:
+		survival.start()
 	elif _overlay == null:
 		_say("FIGHT!", 1.6)
 	if multiplayer.is_server() and bool(_cfg.get("events", false)):
@@ -386,6 +401,8 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 			_net_bomb_boom.rpc(vid)
 	_deaths[vid] = _deaths.get(vid, 0) + 1
 	var vs: Dictionary = _stats[vid]
+	if survival:
+		survival.on_death(victim, killer_peer, vs.streak)
 	vs.streak = 0
 	if cause == "fall":
 		vs.falls += 1
@@ -433,7 +450,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
 			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
-	elif not _rounds and not _raid:
+	elif not _rounds and not _raid and not survival:
 		_update_crown()
 
 ## Every player for the results screen, best first: name, the hero they played (in its colour), K / D (and points in
@@ -516,6 +533,9 @@ func _process(delta: float) -> void:
 			_event_clock += MatchEvent.METEOR_EVERY
 	if _running and not _over:
 		_time_left = maxf(_time_left - delta, 0.0)
+		if survival:
+			survival.tick(delta)
+			return
 		if _crown != 0 and _stats.has(_crown):
 			_stats[_crown].crown += delta
 			if _cm:
@@ -568,7 +588,7 @@ func _on_death_for_drops() -> void:
 
 ## Host only: rolls and places the next drop. Classic: the kinds of the Classic table; rares and epics on the centre circle
 ## when the mode says so; a drop sometimes falls near whoever is trailing (the catch-up: first option, never a better kind).
-## Friendslop: any kind anywhere, and the catch-up also tilts the kind a tier up. Double Drop (event): the drop comes in a
+## Double Drop (event): the drop comes in a
 ## pair, on opposite sides of the centre. The kind and the position travel in the spawn RPC, so peers never touch the
 ## map's RNG or the dice.
 func _host_drop() -> void:
@@ -580,21 +600,13 @@ func _host_drop() -> void:
 	var cu := catchup(_living_kills())
 	var trailer: Player = _players.get(cu.peer)
 	var near_trailer: bool = trailer != null and not trailer.down and randf() < CATCHUP_NEAR_CHANCE * float(cu.boost)
-	if _fs:
-		if near_trailer:
-			kind = PvpPickup.roll_fs(randf(), cu.boost)
-			pos = pick_pickup_pos_near(_map, taken, trailer.global_position, _cfg.spawn_clear, _cfg.apart)
-		else:
-			kind = PvpPickup.roll_fs(randf())
-			pos = pick_pickup_pos(_map, taken, _cfg.spawn_clear, _cfg.apart)
+	kind = PvpPickup.roll(randf())
+	if bool(_cfg.get("centre_rares", false)) and PvpPickup.tier_of(kind) >= PvpPickup.Tier.RARE:
+		pos = pick_pickup_pos_centre(_map, taken)
+	elif near_trailer:
+		pos = pick_pickup_pos_near(_map, taken, trailer.global_position)
 	else:
-		kind = PvpPickup.roll(randf())
-		if bool(_cfg.get("centre_rares", false)) and PvpPickup.tier_of(kind) >= PvpPickup.Tier.RARE:
-			pos = pick_pickup_pos_centre(_map, taken)
-		elif near_trailer:
-			pos = pick_pickup_pos_near(_map, taken, trailer.global_position)
-		else:
-			pos = pick_pickup_pos(_map, taken)
+		pos = pick_pickup_pos(_map, taken)
 	_net_spawn_pickup.rpc(_next_pickup, kind, pos)
 	if _event == MatchEvent.DOUBLE and _pickups.size() < _cfg.max_pickups:
 		taken.append(pos)
@@ -854,6 +866,8 @@ func _post_kills() -> void:
 @rpc("authority", "call_local", "reliable")
 func _end(winner: int, win_team: int) -> void:
 	_over = true
+	if survival:
+		survival.finish()
 	_post_kills()
 	_winner = winner
 	Sfx.play("win")
@@ -870,6 +884,8 @@ func _end(winner: int, win_team: int) -> void:
 	results.title = "Victory" if mine else "%s wins!" % who
 	if _tdm:
 		results.title = ("Victory" if mine else "%s team wins!" % Net.TEAM_NAMES[win_team]) if win_team >= 0 else "Draw!"
+	if survival and winner == 0:
+		results.title = "Draw!"
 	results.sub = "%s on %s" % [str(_cfg.name), str(Arenas.info(Net.arena).name)]
 	results.arena_index = Net.arena
 	results.rows = awards(_stats, _kills, _deaths, _killed_by, names)
@@ -1051,6 +1067,8 @@ class Radar extends Control:
 			var half := get_viewport_rect().size / 0.8 * _scale / 2.0
 			var c := _to_radar(mine.global_position)
 			draw_rect(Rect2(c - half, half * 2.0).intersection(_map), Color(T.CREAM, 0.4), false, 1.0)
+		if arena.survival:
+			arena.survival.radar(self, _scale)
 		for pk: PvpPickup in arena._pickups.values():
 			var p := _to_radar(pk.position)
 			var col: Color = PvpPickup.COLORS[pk.kind]
@@ -1165,6 +1183,8 @@ class Radar extends Control:
 
 	## The pin: a pointed tail to the spot, a notched ink-edged badge in the kind's colour with a lit top edge and its icon.
 	func _badge(c: Vector2, kind: String, s: float, a: float, t: float) -> void:
+		if s <= 1.0 / 3.0:
+			return # The three-pixel corners overlap while the pin is still popping in.
 		var col := _kind_color(kind)
 		var b := _badge_centre(c, t)
 		var r := 9.0 * s
