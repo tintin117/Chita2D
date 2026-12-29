@@ -272,6 +272,8 @@ func think(delta: float) -> void:
 		move = _dash_dir   # Player uses this frame's move as the dash direction
 	if _p.camp_match and _arena.survival.retreat(_p):
 		move = _go(_p.global_position, _arena.survival.center)
+	elif _p.camp_match and _arena.survival.wants_hammer(_p):
+		move = _go(_p.global_position, _arena.survival.hammer_pos)
 
 # --- Draft Rounds creep rounds: nobody to outthink. Walk to the nearest creep, hit it with whatever reaches, step out of
 # the telegraphs and arrows, and back off when low (dying costs match HP).
@@ -473,7 +475,7 @@ func _objective_valid() -> bool:
 	if not is_instance_valid(_objective) or _objective.is_queued_for_deletion():
 		return false
 	if _objective is CrownPickup:
-		return _arena.get("_crown_obj") == _objective and _objective.grace <= 0.0
+		return _arena.get("_crown_obj") == _objective
 	return _arena._pickups.get(_objective.id) == _objective
 
 ## The tactical layer: walk to the spot BotTactics picked (Monte Carlo position search, re-planned every PLAN_EVERY),
@@ -1248,7 +1250,7 @@ func _pick_target(foes: Array[Player], me: Vector2) -> void:
 		var finish_chance := 1.0 - smoothstep(finish_range, finish_range + 250.0, d)
 		var s := 900.0 / (d + 120.0) + wounded * 3.0 * finish_chance
 		if f.crowned:
-			s += 2.5   # a bounty
+			s += 6.0 if f.burdened() else 2.5   # possession is the objective in Crown
 		if f.buffed("giant"):
 			s -= 1.5
 		if f == _target:
@@ -1256,7 +1258,7 @@ func _pick_target(foes: Array[Player], me: Vector2) -> void:
 		if _p.team >= 0:
 			s += 1.0 * _hunters(f)   # team modes: focus the same foe
 			s += 2.5 if _threatens_ally(f) else 0.0   # peel: the foe hitting a hurt teammate
-		else:
+		elif not f.burdened():
 			s -= 0.9 * _hunters(f)   # free-for-all: spread out, the bots do not all pile on the human
 		if _disabled(f):
 			s += 1.5   # stunned / hexed / frozen: punish it
@@ -1392,7 +1394,11 @@ func _best_pickup(me: Vector2, hp_frac: float) -> Dictionary:
 	if _p.has_bomb or _p.buffed("chicken"):
 		return best
 	var crown: CrownPickup = _arena.get("_crown_obj")   # Crown mode: a free crown is the objective, worth more than any drop
-	if is_instance_valid(crown) and not crown.is_queued_for_deletion() and crown.grace <= 0.0:
+	# Start approaching during the grace second so ranged heroes can contest a drop.
+	if is_instance_valid(crown) and not crown.is_queued_for_deletion() and crown.grace <= 0.5:
+		var tied = _arena.get("finalists")
+		if tied is Array and not tied.is_empty() and _p.peer_id not in tied:
+			return best
 		var distance := _route_dist(me, crown.global_position)
 		if is_finite(distance):
 			best = {"item": crown, "pos": crown.global_position, "score": 1200.0 / (distance + 200.0)}

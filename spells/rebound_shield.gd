@@ -35,6 +35,7 @@ class Disc extends Node2D:
 	var target: Node2D
 	var _left := RANGE
 	var _hits: Array[Node] = []
+	var fortified := false
 	var _back := false
 	const FLIGHT_HEIGHT := Vector2(0, -20)
 	const LAUNCH_BLEND := 0.08
@@ -69,6 +70,8 @@ class Disc extends Node2D:
 			var to: Vector2 = caster.global_position + Vector2(0, -6) - global_position
 			if to.length() <= step + 10.0:
 				KnightFx.shield_glint(caster, KnightFx.shield_point(caster, false), true)
+				if fortified:
+					Player.EVO.guard(caster, 12, 2.5)
 				queue_free()
 				return
 			dir = to.normalized()
@@ -155,6 +158,7 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var d := aim_dir.normalized() if aim_dir != Vector2.ZERO else Vector2.RIGHT
 	var disc := Disc.new()
 	disc.caster = caster
+	disc.fortified = caster is Player and caster.evolved("rebound_shield")
 	disc.dir = d
 	disc.dmg = damage
 	disc.target = lock if is_instance_valid(lock) else null

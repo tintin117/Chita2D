@@ -54,6 +54,8 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	SheetFrames.play_once(caster.get_parent(), caster.global_position + Vector2(0, 12), SheetFrames.FX + "AoE/IceAoE/", 0, 34.0, 0.3).modulate = COLOR
 	if caster.has_method("owns") and caster.owns():
 		caster.blink_to(land)
+	if caster is Player and caster.evolved("six_seven"):
+		Player.EVO.pulse(caster, land, 165, 0.78, 9, Player.EVO.GOLD, "launch")
 	var y := Yell.new()
 	if "hero" in caster and caster.hero:
 		y.color = caster.hero.basic_color

@@ -102,7 +102,31 @@ var draft_hold_left := 0.0
 var draft_hold_move := ""
 var _draft_silence_left := 0.0
 var _draft_tether := DraftMove.TetherPower.new()
+const EVO := preload("res://scripts/camp_evolution.gd")
+var camp_swings := 0
+var bonk_swings := 0
+var camp_stomps := 0
+
+func evolved(id: String) -> bool:
+	if not camp_match:
+		return false
+	var index := camp_kit.find(id)
+	return index >= 0 and camp_levels[index] == 3
+
 var camp_match := false
+# HUD order: basic, secondary, passive, ultimate. Ranks survive swaps and deaths.
+var camp_kit := ["bonk", "hook", "", ""]
+var camp_levels := [1, 1, 0, 0]
+
+func camp_bonus(slot: int) -> int:
+	return maxi(0, camp_levels[slot] - 1) if camp_match else 0
+
+func camp_power() -> int:
+	return camp_levels[0] + camp_levels[1] + camp_levels[2] + camp_levels[3]
+
+func camp_burn_interval() -> float:
+	return BURN_TICK * (1.0 - 0.07 * camp_bonus(2)) if hero and hero.kindling else BURN_TICK
+
 var choosing_loot := false
 var saved_weapon: FsWeapon
 var pvp_off := false        ## Draft Rounds creep round: players cannot hurt, target or be hit by each other's attacks
@@ -666,26 +690,40 @@ func equip_passive(pid: String) -> void:
 	hero.passive_text = d.text
 	_wave_cd = 0.0   # Tide Breaker: the first wave is ready now
 	if camp_match:
-		# Permanent weapons can apply on-hit effects far faster than Bonk.
-		match pid:
-			"static":
-				hero.static_field = 0.015
-				hero.passive_text = "Hits add 1.5% of the target's current HP."
-			"vampire":
-				hero.lifesteal = 0.15
-				hero.passive_text = "Heal for 15% of damage dealt."
-			"glass":
-				hero.damage_dealt = 1.2
-				hero.taken_mult = 1.2
-				hero.passive_text = "Deal and take 20% more damage."
-			"stalk":
-				hero.passive_text = "Fade after 1.5 s of quiet. Open with a weapon for 30% bonus damage."
-			"tide":
-				hero.passive_text = "Your next attack sends a wave every 7 s."
-	_stalk_cd = STALK_DELAY   # Stalk: fade after the usual quiet time, not instantly
+		scale_passive(pid)
+	_stalk_cd = STALK_DELAY - 0.15 * camp_bonus(2)   # Stalk: fade after the usual quiet time, not instantly
 	_sync_basic_passive()
 	recalc_stats()   # Glass Cannon changes damage_mult
 	note("PASSIVE: %s" % d.name, PvpPickup.PASSIVE_COLOR, 20)
+
+func scale_passive(pid: String) -> void:
+	var rank := camp_bonus(2)
+	match pid:
+		"static":
+			hero.static_field = 0.015 + 0.003 * rank
+			hero.passive_text = "Hits add %.1f%% of current HP." % (hero.static_field * 100)
+		"vampire":
+			hero.lifesteal = 0.15 + 0.025 * rank
+			hero.passive_text = "Heal for %.1f%% of damage dealt." % (hero.lifesteal * 100)
+		"glass":
+			hero.damage_dealt = 1.2 + 0.035 * rank
+			hero.taken_mult = 1.2
+			hero.passive_text = "Deal %.1f%% more damage. Take 20%% more." % (20 + 3.5 * rank)
+		"bulwark":
+			hero.front_mult = 0.75 - 0.04 * rank
+			hero.passive_text = "Block %d%% of frontal damage." % (25 + 4 * rank)
+		"stalk":
+			hero.passive_text = "Fade after %.2f s. Open with a weapon for 30%% bonus damage." % (STALK_DELAY - rank * 0.15)
+		"tide":
+			hero.passive_text = "Your attack sends a wave every %.2f s." % (WAVE_CD - 0.75 * rank)
+		"trampler":
+			hero.passive_text = "Stomp for 3 damage every %d px." % (STRIDE_STEP - 8 * rank)
+		"devils_eye":
+			hero.passive_text = "Reveal nearby foes. Kills grant %d shield." % (TOLL_SHIELD + 4 * rank)
+		"hellwalker":
+			hero.passive_text = "Leave fire every %.0f px. Twice as dense during dash." % (FelTrail.STEP * (1.0 - 0.1 * rank))
+		"kindling":
+			hero.passive_text = "Hits add burn. Each stack deals 1 every %.2f s." % camp_burn_interval()
 
 ## Back to the Bonker's empty passive (death, or a new passive coming in). Never touches a picked hero's own passive.
 func clear_passive() -> void:
@@ -735,6 +773,8 @@ func clear_drop_ult() -> void:
 
 func _speed_mult() -> float:
 	var m := (SPEED_BUFF if buffed("speed") else 1.0) * (_slow_mult if _slow_left > 0.0 else 1.0)
+	if evolved("pas_glass") and hp * 2 <= max_hp:
+		m *= 1.18
 	if crowned:
 		m *= crown_speed
 	if buffed("giant"):
@@ -839,7 +879,66 @@ func _pickup_fx(kind: String) -> void:
 func burdened() -> bool:
 	return crowned and crown_speed < 1.0
 
+const ROAR_RADIUS := 210.0
+const ROAR_CD := 7.0
+const ROAR_WINDUP := 0.28
+const ROAR_FLASH := 0.22
+const ROAR_FORCE := 820.0
+var roar_cd := 0.0
+var _roar_time := 0.0
+var _roar_origin := Vector2.ZERO
+
+func _try_roar() -> void:
+	if roar_cd > 0.0 or _hex_left > 0.0 or _frozen_left > 0.0 or _rooted_left > 0.0:
+		return
+	if ai:
+		for foe in Spell.foes(self):
+			if global_position.distance_to(foe.global_position) < ROAR_RADIUS * 0.78:
+				_net_roar.rpc(global_position)
+				return
+	elif _dash_pressed():
+		_net_roar.rpc(global_position)
+
+@rpc("authority", "call_local", "reliable")
+func _net_roar(at: Vector2) -> void:
+	if not burdened() or down or roar_cd > 0.05:
+		return
+	_roar_origin = at
+	_roar_time = ROAR_WINDUP + ROAR_FLASH
+	roar_cd = ROAR_CD
+	Sfx.play("crown", at, -5.0, 0.8)
+
+func _tick_roar(delta: float) -> void:
+	roar_cd = maxf(0.0, roar_cd - delta)
+	if _roar_time <= 0.0:
+		return
+	queue_redraw()
+	var winding := _roar_time > ROAR_FLASH
+	_roar_time = maxf(0.0, _roar_time - delta)
+	if down or not burdened():
+		_roar_time = 0.0
+	elif winding and _roar_time <= ROAR_FLASH:
+		Sfx.play("dash", _roar_origin, 0.0, 0.65)
+		for foe in Spell.foes(self):
+			if foe is Player and foe.owns() and foe.global_position.distance_to(_roar_origin) <= ROAR_RADIUS:
+				var dir := _roar_origin.direction_to(foe.global_position)
+				Spell.shove(foe, (aim_dir if dir.is_zero_approx() else dir) * ROAR_FORCE)
+				foe.last_hit_peer = peer_id
+				foe.last_hit_msec = Time.get_ticks_msec()
+
 func _draw() -> void:
+	if _roar_time > 0.0:
+		var origin := to_local(_roar_origin)
+		var gold := Color(1.0, 0.76, 0.18)
+		if _roar_time > ROAR_FLASH:
+			var progress := 1.0 - (_roar_time - ROAR_FLASH) / ROAR_WINDUP
+			draw_circle(origin, ROAR_RADIUS, Color(gold, 0.10))
+			draw_arc(origin, ROAR_RADIUS, 0, TAU, 64, gold, 3.0)
+			draw_arc(origin, ROAR_RADIUS * progress, 0, TAU, 64, Color.WHITE, 2.0)
+		else:
+			var fade := _roar_time / ROAR_FLASH
+			draw_arc(origin, ROAR_RADIUS, 0, TAU, 64, Color(gold, fade), 18.0 * fade)
+			draw_arc(origin, ROAR_RADIUS - 30.0 * fade, 0, TAU, 64, Color(Color.WHITE, fade), 5.0)
 	if _judgement_height > 0.0 and not down:
 		KnightFx.draw_jump_shadow(self, _judgement_height / Judgement.HEIGHT)
 	if crowned and not down:
@@ -892,7 +991,11 @@ func _net_end_draft_hold(move: String, at: Vector2, radius: float, damage: int) 
 	draft_shell_hp = 0
 	draft_hold_left = 0.0
 	draft_hold_move = ""
-	if damage <= 0 or down or peaceful:
+	if down or peaceful:
+		return
+	if damage <= 0:
+		if move == "cinderheart" and evolved("ult_cinderheart"):
+			EVO.pulse(self, at, radius, 0.25, 16, EVO.FIRE, "launch")
 		return
 	for foe in Spell.foes(self):
 		if at.distance_to(foe.global_position) <= radius and foe.take_damage(damage, at, false, self):
@@ -1003,6 +1106,8 @@ func _input(event: InputEvent) -> void:
 		_mouse_aim = false
 
 func _physics_process(delta: float) -> void:
+	if roar_cd > 0.0 or _roar_time > 0.0:
+		_tick_roar(delta)
 	_tick_bomb(delta)
 	_tick_weapons()
 	if _tag:   # Fog: name tags off for everyone but yourself
@@ -1058,7 +1163,9 @@ func _physics_process(delta: float) -> void:
 		if _charge_slot >= 0:
 			cancel_charge()   # a stun breaks the draw
 	else:
-		if can_start_dash() and _dash_pressed():
+		if burdened():
+			_try_roar()
+		elif can_start_dash() and _dash_pressed():
 			_start_dash(move)
 		elif ai == null and not down and dash_charges <= 0 and _dash_pressed():
 			refused.emit(-1)
@@ -1501,7 +1608,9 @@ func passive_lit() -> bool:
 
 ## Fiend's Toll: a kill wraps the Pactknight in a short shield. Runs on every peer (from _net_died).
 func grant_toll() -> void:
-	shield_hp = maxi(shield_hp, TOLL_SHIELD)
+	if evolved("pas_devils_eye"):
+		EVO.dash(self, 1)
+	shield_hp = maxi(shield_hp, TOLL_SHIELD + 4 * camp_bonus(2))
 	buffs["shield"] = Time.get_ticks_msec() / 1000.0 + TOLL_TIME
 
 ## Rumble Stride (Rampager passive): every STRIDE_STEP px moved stomps foes close by. Runs on every peer from the
@@ -1515,9 +1624,13 @@ func _tick_stride() -> void:
 		return
 	_stride += minf(global_position.distance_to(_stride_last), 40.0)   # a blink or respawn is not a marathon
 	_stride_last = global_position
-	while _stride >= STRIDE_STEP:
-		_stride -= STRIDE_STEP
+	var stride_step := STRIDE_STEP - 8 * camp_bonus(2)
+	while _stride >= stride_step:
+		_stride -= stride_step
 		var hit := false
+		camp_stomps += 1
+		if evolved("pas_trampler") and camp_stomps % 3 == 0:
+			EVO.pulse(self, global_position, 125, 0.16, 2, EVO.GOLD, "launch")
 		for e in Spell.foes(self):
 			if e.global_position.distance_to(global_position) <= STRIDE_RADIUS:
 				e.take_damage(STRIDE_DMG, global_position, true, self)
@@ -1550,7 +1663,8 @@ func _tick_fel() -> void:
 		return
 	var dashing := step > FelTrail.DASH_PX or _dash_time > 0.0
 	_fel_acc += step
-	if _fel_acc >= FelTrail.STEP or (dashing and _fel_acc >= FelTrail.STEP * 0.5):
+	var spacing := FelTrail.STEP * (1.0 - 0.1 * camp_bonus(2))
+	if _fel_acc >= spacing or (dashing and _fel_acc >= spacing * 0.5):
 		_fel_acc = 0.0
 		_fel.add(feet, FelTrail.THICK if dashing else FelTrail.THIN)
 	_fel_last = feet
@@ -1735,7 +1849,21 @@ func blink_target(dest: Vector2) -> Vector2:
 	return free_spot(target)
 
 
+@rpc("authority", "call_local", "reliable")
+func _net_repel(path: NodePath) -> void:
+	var foe := get_node_or_null(path) as Player
+	if foe and evolved("pas_bulwark"):
+		Spell.shove(foe, global_position.direction_to(foe.global_position) * 320)
+		ImpactFx.ring(get_parent(), global_position, EVO.ICE, 66)
+
+@rpc("authority", "call_local", "reliable")
+func _net_mine(at: Vector2) -> void:
+	if evolved("pas_hellwalker"):
+		EVO.pulse(self, at, 98, 0.65, 8, EVO.FIRE, "slow")
+
 func _start_dash(move: Vector2) -> void:
+	if evolved("pas_hellwalker"):
+		_net_mine.rpc(global_position)
 	dash_charges -= 1
 	cancel_charge()   # the dash is the escape: it drops a drawn bow
 	if dash_recharge <= 0.0:
@@ -1822,6 +1950,10 @@ func on_hit_landed(amount: int) -> void:
 	if hero == null or down or amount <= 0:
 		return
 	var steal := hero.lifesteal + (ANGEL_STEAL if _angel_left > 0.0 else 0.0)
+	if steal > 0 and evolved("pas_vampire") and hp >= max_hp:
+		var stored := shield_hp if buffed("shield") else 0
+		if stored < 8:
+			EVO.guard(self, mini(8, stored + maxi(1, roundi(amount * hero.lifesteal))), 3.0)
 	if steal > 0.0 and hp < max_hp:
 		heal(maxi(roundi(amount * steal), 1))
 		if hero.lifesteal > 0.0 and is_inside_tree():
@@ -1844,7 +1976,7 @@ func _tick_burn(delta: float) -> void:
 		return
 	_burn_tick -= delta
 	if _burn_tick <= 0.0:
-		_burn_tick += BURN_TICK
+		_burn_tick += _burn_by.camp_burn_interval() if is_instance_valid(_burn_by) and _burn_by is Player else BURN_TICK
 		_burning = true
 		take_damage(burn, global_position, true, _burn_by if is_instance_valid(_burn_by) else null)
 		_burning = false
@@ -1906,7 +2038,7 @@ func ambushing() -> bool:
 
 ## Breaks the fade: an attack or a hit puts the Rogue back in the open for STALK_DELAY. Runs on every peer.
 func break_stalk() -> void:
-	_stalk_cd = STALK_DELAY
+	_stalk_cd = STALK_DELAY - 0.15 * camp_bonus(2)
 
 ## True when `viewer` cannot see (or lock onto) this player: a Smoke Screen veil, or a Stalk fade and the viewer is
 ## farther than STALK_SEEN. Allies always see each other.
@@ -2176,11 +2308,25 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 			if hero != null:
 				var info := ArenaUi.skill_info(hero, 3)
 				ult_cast.emit(info[0], info[1])
+	if slot == 0 and camp_match:
+		camp_swings += 1
+		if not weapon and evolved("bonk"):
+			bonk_swings += 1
+			if bonk_swings % 3 == 0:
+				BreakerWave.spawn(self, dir, 6, false)
+		if camp_swings % 3 == 0 and evolved("pas_static"):
+			var first := EVO.arc(self, global_position, null, 270, 3)
+			if is_instance_valid(first):
+				EVO.arc(self, first.global_position, first, 210, 3)
 	if slot == 0 and stalking():
+		if evolved("pas_stalk"):
+			EVO.dart(self, global_position, dir, 9, 400, EVO.VOID_TINT, 1)
 		_ambush_left = AMBUSH_TIME   # the opener out of the fade is a backstab
 	if slot == 0 and (weapon == null or camp_match) and wave_ready():
-		_wave_cd = WAVE_CD
+		_wave_cd = WAVE_CD - 0.75 * camp_bonus(2)
 		BreakerWave.spawn(self, dir)
+		if evolved("pas_tide"):
+			BreakerWave.spawn(self, -dir, 9, false)
 	break_stalk()
 	rng.seed = seed_value
 	_cast_facing = Vector2.ZERO
@@ -2197,6 +2343,10 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 			cast_direction = pos - global_position
 		_face_cast(cast_direction)
 	spell.power = cast_power
+	if camp_match and slot in [1, ULT_SLOT]:
+		var column := 3 if slot == ULT_SLOT else 1
+		if camp_levels[column] == 3:
+			EVO.release(self, camp_kit[column], dir, pos, cast_power, spell.lock)
 	var cd := weapon.cast_camp(self, dir, pos) if camp_match and weapon != null else spell.cast(self, dir, pos)
 	spell.lock = null
 	spell.power = 1.0
@@ -2216,6 +2366,10 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 			cd /= 1.65
 		elif _overclock_left > 0.0:
 			cd /= 1.5
+	if camp_match and slot == 1:
+		cd *= 1.0 - 0.10 * camp_bonus(1)
+	elif camp_match and slot == 0 and (not weapon or weapon.display_name != "Golden Bonk"):
+		cd *= 1.0 - 0.075 * camp_bonus(0)
 	cooldowns[slot] = cd
 	cooldown_max[slot] = cd
 	_cast_time = clampf(cd, 0.25, SWING_TIME)  # cover fast-attack cooldowns so tapping never unlocks movement
@@ -2406,6 +2560,8 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if hero and hero.front_mult < 1.0 and not shield_out and faces(from_pos) and not reflected:   # Bulwark: the shield takes the front
 		var blocked := amount - roundi(amount * hero.front_mult)
 		amount -= blocked
+		if blocked > 0 and evolved("pas_bulwark") and attacker is Player and attacker != self and global_position.distance_to(attacker.global_position) < 155:
+			_net_repel.rpc(attacker.get_path())
 		if blocked >= 3:
 			ImpactFx.sparks(get_parent(), global_position + Vector2(0, -14) + (from_pos - global_position).normalized() * 18.0, (from_pos - global_position).normalized(), Color(0.7, 0.85, 1.0))   # sparks off the shield
 	if attacker is Player and attacker != self and attacker.hero and attacker.hero.static_field > 0.0 and not _burning and not reflected:
@@ -2437,7 +2593,12 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 	if attacker is Player and attacker != self and attacker.owns() and not reflected:
 		attacker.on_hit_landed(amount)   # attacker and victim simulated on the same peer (a bot, offline co-op)
 	if attacker is Player and attacker != self and attacker.hero and attacker.hero.kindling and not _burning and not reflected:
-		add_burn(1, attacker)   # Kindling: every Mage hit stacks another Burn
+		if burn >= 3 and attacker.evolved("pas_kindling"):
+			burn = 0
+			amount += 9
+			ImpactFx.ring(get_parent(), global_position, EVO.FIRE, 74)
+		else:
+			add_burn(1, attacker)   # Kindling: every Mage hit stacks another Burn
 	charge_ult(amount * ULT_TAKEN * (hero.ult_taken_mult if hero else 1.0))
 	var saved := false
 	if amount >= hp and lives_ready():   # 67 Lives: the killing blow leaves him at 67 instead

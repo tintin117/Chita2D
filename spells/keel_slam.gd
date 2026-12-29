@@ -38,7 +38,8 @@ static func caught(at: Vector2, foes: Array[Node2D]) -> Array[Node2D]:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var at := caster.global_position + Vector2(0, 10)
 	for e in caught(at, Spell.foes(caster)):
-		e.take_damage(damage, at, false, caster)
+		if e.take_damage(damage, at, false, caster) and caster is Player and caster.evolved("keel_slam"):
+			Spell.shove(e, at.direction_to(e.global_position) * 520)
 		if e.has_method("weaken"):
 			e.weaken(WEAK_TIME)
 	var r := Ring.new()

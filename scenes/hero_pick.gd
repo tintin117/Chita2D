@@ -78,6 +78,8 @@ var _typed := ""           ## the last few characters typed here
 ##  - the Konami code (arrows + B A, or the d-pad + B A): Pactknight
 ##  - typing "67": Six Seven
 func _input(event: InputEvent) -> void:
+	if _has_roster and Net.mode == GameMode.CROWN:
+		return
 	if ChatBox.typing:
 		return
 	if not PlaySettings.seven_unlocked and event is InputEventKey and event.pressed and not event.echo and event.unicode > 0:
@@ -218,7 +220,8 @@ func _ready() -> void:
 		initial.button_pressed = true
 	_show_hero(_hero, false)
 	_refresh_status()
-	call_deferred("_pv_build")
+	if DisplayServer.get_name() != "headless":
+		call_deferred("_pv_build")
 
 	if _online and (Net.dev_enet or Net.solo_auto):
 		_on_lock()
@@ -238,6 +241,8 @@ func _build_grid() -> void:
 	_stage.add_child(_tiles_box)
 	_tile_group = ButtonGroup.new()
 	for hero in Hero.pickable():
+		if _has_roster and Net.mode == GameMode.CROWN and hero.id not in GameMode.CROWN_HEROES:
+			continue
 		_tiles_box.add_child(_make_tile(hero))
 
 func _make_tile(hero: Hero) -> Tile:
@@ -744,7 +749,8 @@ func _party_chip(hero: Hero, me: bool, is_ready: bool, tag: String) -> Control:
 	return c
 
 func _process(delta: float) -> void:
-	_tick_preview(delta)
+	if _pv_map:
+		_tick_preview(delta)
 	if not _online:
 		return
 	_time_left = maxf(_time_left - delta, 0.0)
@@ -838,7 +844,9 @@ class TimerRing extends Control:
 		var c := size / 2.0
 		draw_circle(c, 25.0, Color("#0b141b"))
 		var steps := maxi(int(64.0 * frac), 2)
-		if frac > 0.01:
+		if frac >= 0.999:
+			draw_circle(c, 25.0, Color("#f0b545"))
+		elif frac > 0.01:
 			var pts := PackedVector2Array([c])
 			for i in steps + 1:
 				pts.append(c + Vector2.from_angle(-PI / 2.0 + TAU * frac * i / steps) * 25.0)

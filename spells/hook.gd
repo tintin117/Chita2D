@@ -13,6 +13,7 @@ class Chain extends Node2D:
 	var dir := Vector2.RIGHT
 	var dmg := 6
 	var _len := 0.0
+	var caught := []
 
 	func _physics_process(delta: float) -> void:
 		if not is_instance_valid(caster) or caster.down:
@@ -26,10 +27,11 @@ class Chain extends Node2D:
 		_len += step
 		var tip := position + dir * _len
 		for e in Spell.foes(caster):
-			if e.global_position.distance_to(tip) > RADIUS + 14.0:
+			if e in caught or e.global_position.distance_to(tip) > RADIUS + 14.0:
 				continue
 			# hit "from behind" the victim, so the hit's own knockback also points at the caster
 			if e.take_damage(dmg, e.global_position + dir * 10.0, false, caster):
+				caught.append(e)
 				Spell.stun(e, STUN)
 				var gap := e.global_position.distance_to(position) - STOP
 				if gap > 0.0:   # launch speed whose slide (v^2 / 2 decel) ends STOP px in front of the caster
@@ -62,4 +64,13 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	c.z_index = 5
 	c.position = caster.global_position + Vector2(0, 8)
 	caster.get_tree().current_scene.add_child(c)
+	if caster is Player and caster.evolved("hook"):
+		var second := Chain.new()
+		second.caster = caster
+		second.caught = c.caught
+		second.dir = c.dir.rotated(0.34)
+		second.dmg = damage
+		second.z_index = 5
+		second.position = c.position
+		caster.get_tree().current_scene.add_child(second)
 	return cooldown

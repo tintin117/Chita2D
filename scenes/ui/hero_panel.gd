@@ -260,6 +260,11 @@ func _draw_dash() -> void:
 	row.position.x += _no_dx("dash")
 	var hint: String = HINTS_DASH[0 if player.online else player.player_index % 2]
 	var key_w := _cap_width(hint, 12)
+	if player.burdened():
+		var label := "ROYAL ROAR" if player.roar_cd <= 0.0 else "ROAR  %.1fs" % player.roar_cd
+		_text(T.DISPLAY, row.position + Vector2(0, 15), label, 14, GOLD)
+		_draw_cap(Vector2(row.end.x - key_w, row.position.y), hint, 12, 20.0, 3.0)
+		return
 	var gap := 6.0
 	var pip_w := (row.size.x - gap * Player.MAX_DASH - key_w) / Player.MAX_DASH
 	for i in Player.MAX_DASH:
@@ -367,7 +372,21 @@ func _draw_skills() -> void:
 				_text(T.DISPLAY, r.position + Vector2(SLOT - 22, 22), "+", 18, T.LIME, HORIZONTAL_ALIGNMENT_CENTER, 16.0)
 		_draw_cap(Vector2(r.get_center().x - _cap_width(hints[i], 13) / 2.0, r.end.y - 9.0), hints[i], 13, 22.0, 4.0)
 
-## `ready`: a white ring that settles back to ink in three steps (the prototype's @keyframes ready).
+	if player.camp_match:
+		for c in cols.size():
+			var rank: int = player.camp_levels[c]
+			if rank == 0:
+				continue
+			var r := column_rect(c)
+			var tint := GOLD if rank == 3 else T.FOAM
+			if rank == 3:
+				draw_rect(r, GOLD, false, 2)
+			var pos := r.position + Vector2(3, 3)
+			draw_rect(Rect2(pos, Vector2(28, 8)), T.INK)
+			for level in 3:
+				draw_rect(Rect2(pos + Vector2(2 + level * 8, 2), Vector2(7, 4)), tint if level < rank else T.SLATE2)
+
+## Ready: a white ring that settles back to ink in three steps (the prototype's @keyframes ready).
 func _draw_ready_flash(r: Rect2, left: float) -> void:
 	if left <= 0.0:
 		return
@@ -406,7 +425,7 @@ func _draw_passive(r: Rect2) -> void:
 	if h.lives_67:   # 67 Lives and Tide Breaker have a wait: shown like a skill cooldown
 		_draw_cooldown(r, player._lives_cd, Player.LIVES_CD)
 	if h.tide_wave:
-		_draw_cooldown(r, player._wave_cd, Player.WAVE_CD)
+		_draw_cooldown(r, player._wave_cd, Player.WAVE_CD - 0.75 * player.camp_bonus(2))
 
 ## The held weapon covers the slot with its icon; a timed one also shows uses left and its lifetime bar.
 func _draw_weapon(i: int, r: Rect2) -> void:
@@ -525,6 +544,11 @@ func _draw_tooltip() -> void:
 		parts = {"name": "Dash", "type": "Move", "key": HINTS_DASH[0 if player.online else player.player_index % 2],
 			"text": "A quick burst in your move direction. Every hero has it; it is not a skill.",
 			"meta": "%d charges, %.1f s to recharge each" % [Player.MAX_DASH, Player.DASH_RECHARGE]}
+		if player.burdened():
+			parts.name = "Royal Roar"
+			parts.type = "Crown"
+			parts.text = "Knock nearby enemies away after a short warning. Push them into water for a ring-out."
+			parts.meta = "No damage  •  %.0fs cooldown" % Player.ROAR_CD
 		anchor = _dash_rect()
 	else:
 		return
@@ -550,10 +574,20 @@ func _draw_tooltip() -> void:
 
 ## Name, kind, key, text and the small gold line for a column.
 func tip_parts(column: Variant) -> Dictionary:
+	var parts := _base_tip(column)
+	var slot: int = 2 if column is String else (3 if column == Player.ULT_SLOT else column)
+	if player.camp_match and player.camp_levels[slot] == 3 and not (slot == 0 and player.weapon_active(0) and player.weapons[0].display_name == "Golden Bonk"):
+		parts.text += "\nEvolution • " + Player.EVO.TEXT[player.camp_kit[slot]]
+	return parts
+
+func _base_tip(column: Variant) -> Dictionary:
 	var slot: int = 2 if column is String else (3 if column == Player.ULT_SLOT else column)
 	var key := "" if slot == 2 else ArenaUi.skill_key(slot, 0 if player.online else player.player_index)
 	if slot < 2 and player.weapon_active(slot):
 		var w: FsWeapon = player.weapons[slot]
+		if player.camp_match and w.display_name != "Golden Bonk":
+			return {"name": "%s   Lv %d" % [w.display_name, player.camp_levels[0]], "type": TYPES[slot], "key": key,
+				"text": "%d damage per hit." % w.damage, "meta": "Attack interval %.2f s" % (w.cooldown * player.cooldown_mult * (1.0 - 0.075 * player.camp_bonus(0)))}
 		return {"name": w.display_name, "type": TYPES[slot], "key": key, "text": "Your weapon: %d damage." % w.damage if w.permanent() else "Held weapon: %d uses left." % w.uses,
 			"meta": "" if w.permanent() else "%d s left" % ceili(w.seconds_left())}
 	var info := ArenaUi.skill_info(player.hero, slot)
@@ -561,7 +595,11 @@ func tip_parts(column: Variant) -> Dictionary:
 	var name: String = info[0]
 	if slot == 1 and player.spells.size() > 1:
 		name = player.spells[1].display_name
-		meta = "Cooldown %s s" % _num(player.spells[1].cooldown)
+		meta = "Cooldown %s s" % _num(player.spells[1].cooldown * (1.0 - 0.1 * player.camp_bonus(1)))
+	if player.camp_match and player.camp_levels[slot] > 0:
+		name += "   Lv %d" % player.camp_levels[slot]
+		if slot == 3:
+			meta = "Requires %s charge" % _num(player.hero.ult_cost)
 	return {"name": name, "type": TYPES[slot], "key": key, "text": info[1], "meta": meta}
 
 func _num(v: float) -> String:

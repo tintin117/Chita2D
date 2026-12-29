@@ -96,6 +96,8 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 			trail.caught.append(e.global_position)
 	if caster.owns():   # only the owner moves it; everyone else sees it arrive through the replicated position
 		caster.blink_to(to)
+		if not trail.caught.is_empty() and caster is Player and caster.evolved("shadow_rush"):
+			Player.EVO.dash(caster, 1)
 		if not caught.is_empty():
 			caster.aim_dir = (caught.back().global_position - caster.global_position).normalized()   # turn to face the backs
 	caster.get_parent().add_child(trail)

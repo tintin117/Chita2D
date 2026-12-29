@@ -20,16 +20,20 @@ var color := Color(0.15, 0.85, 0.85)
 var _r := START
 var _hits: Array[Node] = []
 var _refunded := false
+var hit_damage := DMG
+var refunds_wave := true
 
 ## The wave's reach for a hero whose swing reaches `attack_range`.
 static func reach_for(attack_range: float) -> float:
 	return (attack_range + BASE_LENGTH) * 0.5
 
-static func spawn(c: Node2D, d: Vector2) -> void:
+static func spawn(c: Node2D, d: Vector2, amount := DMG, refund := true) -> void:
 	if not c.is_inside_tree():
 		return
 	var w := BreakerWave.new()
 	w.caster = c
+	w.hit_damage = amount
+	w.refunds_wave = refund
 	w.dir = d.normalized() if d.length() > 0.01 else Vector2.RIGHT
 	if "hero" in c and c.hero:
 		w.arc = c.hero.arc_angle
@@ -58,11 +62,11 @@ func _physics_process(delta: float) -> void:
 		_hits.append(e)
 		var out: Vector2 = (e.global_position - global_position).normalized()
 		Player.basic_hit = true   # it rides a basic: a flinch, no push
-		var landed: bool = e.take_damage(DMG, e.global_position - out * 20.0, false, caster)
+		var landed: bool = e.take_damage(hit_damage, e.global_position - out * 20.0, false, caster)
 		Player.basic_hit = false
 		if landed and SHOVE > 0.0:
 			Spell.shove(e, out * SHOVE)
-		if not _refunded and caster.has_method("wave_refund"):
+		if refunds_wave and not _refunded and caster.has_method("wave_refund"):
 			_refunded = true
 			caster.wave_refund(REFUND)
 	if _r >= reach:

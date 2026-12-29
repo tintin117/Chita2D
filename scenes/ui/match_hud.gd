@@ -60,6 +60,12 @@ class Board extends Control:
 		return int(arena._score[id]) if _crown_mode() else int(arena._kills[id])
 
 	func _goal_text() -> String:
+		if arena._cm:
+			if not arena.finalists.is_empty():
+				return "Hold for 3s" if Net.local_id() in arena.finalists else "Finalists only"
+			if arena.final_hunt:
+				var lead: int = arena._leader()
+				return "HUNT  •  %d to win" % (int(arena._cfg.score_limit) - _points(lead)) if lead != 0 else "FINAL HUNT"
 		if arena.survival:
 			return arena.survival.status()
 		if arena._rounds:
@@ -73,6 +79,11 @@ class Board extends Control:
 
 	func _draw() -> void:
 		var vw := get_viewport_rect().size.x
+		if arena._cm and (arena.final_hunt or not arena.finalists.is_empty()):
+			var heat := 0.55 + 0.18 * sin(Time.get_ticks_msec() * 0.005)
+			var frame := get_viewport_rect()
+			draw_rect(frame, Color(1.0, 0.32, 0.06, heat * 0.07))
+			draw_rect(frame.grow(-3), Color(1.0, 0.42, 0.09, heat), false, 6.0)
 		var plate := Rect2(Vector2(roundf((vw - SCORE.x * SCORE_SCALE) * 0.5), 12), SCORE * SCORE_SCALE)   # where it lands on screen
 		draw_set_transform(plate.position, 0.0, Vector2(SCORE_SCALE, SCORE_SCALE))
 		_base = Transform2D(0.0, Vector2(SCORE_SCALE, SCORE_SCALE), 0.0, plate.position)
@@ -129,21 +140,29 @@ class Board extends Control:
 			_last_mine = mine
 			var bk := (Time.get_ticks_msec() - _bump_at) / 250.0
 			var bump: float = [1.12, 1.25, 1.12][clampi(int(bk * 3.0), 0, 2)] if bk < 1.0 else 1.0
-			_group(Vector2(plate.position.x + SIDE, plate.position.y), ArenaUi.SWORDS, 20.0, str(mine), T.GOLD_HI, "You", bump)
+			_group(Vector2(plate.position.x + SIDE, plate.position.y), ArenaUi.CROWN if arena._cm else ArenaUi.SWORDS, 20.0, str(mine), T.GOLD_HI, "You", bump)
 			# right: the leader
-			if not ids.is_empty():
+			if arena.survival:
+				var alive := 0
+				for player: Player in arena._players.values():
+					if not player.down:
+						alive += 1
+				_group(Vector2(plate.end.x - SIDE, plate.position.y), ArenaUi.CROWN, 22.0, str(alive), T.CREAM, "Alive")
+			elif not ids.is_empty():
 				var lead: int = ids[0]
 				var lp: Player = arena._players[lead]
 				_group(Vector2(plate.end.x - SIDE, plate.position.y), ArenaUi.CROWN, 22.0, str(_points(lead)), T.CREAM, "You lead" if lead == me_id else "%s leads" % lp.display_name)
 		# centre: the clock and the goal
 		var clock := "--:--"
-		if arena._time_left != INF:
+		if arena._cm and not arena.finalists.is_empty():
+			clock = "OT %.1f" % maxf(0.0, arena.OVERTIME_GOAL - arena.overtime_hold)
+		elif arena._time_left != INF:
 			var t := int(ceil(arena._time_left))
 			clock = "%d:%02d" % [t / 60, t % 60]
 		MatchHud.outlined(self, T.DISPLAY, Vector2(plate.position.x, plate.position.y + 40), clock, 32, T.CREAM, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x)
 		var goal := _goal_text()
 		if goal != "":
-			MatchHud.outlined(self, T.TEXT_600, Vector2(plate.position.x, plate.end.y - 17), goal, 13, T.MUTED, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x)
+			MatchHud.outlined(self, T.TEXT_600, Vector2(plate.position.x, plate.end.y - 17), goal, 13, T.GOLD_HI if arena._cm and arena.final_hunt else T.MUTED, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x)
 
 	## The match event, top-left: a pulsing dot and its name in the event's colour.
 	func _draw_event_chip() -> float:

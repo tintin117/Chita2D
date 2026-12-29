@@ -50,6 +50,10 @@ var _rounds: DraftRounds     ## Draft Rounds: runs the rounds and the shop, null
 var _raid: ExtractionLevel   ## Extraction: the day camp or the night in the wilds, null in every other mode
 var _score := {}            ## peer -> points. Crown mode: a point per second worn, plus the bounty. Draft Rounds: match HP (below 0: out, minus the place)
 var _crown_obj: CrownPickup ## Crown mode: the crown lying on the ground, null while somebody wears it (or before it appears)
+var final_hunt := false
+var finalists: Array = []
+var overtime_hold := 0.0
+const OVERTIME_GOAL := 3.0
 var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first appears
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
 var _kill_count := 0        ## every death so far (paces the drops)
@@ -191,7 +195,9 @@ func _ready() -> void:
 	else:
 		_map.generate_arena()
 	_tdm = Net.is_team_mode() and _raid == null
-	if Net.settings.time_limit > 0 and not rounds and _raid == null:
+	if _cm:
+		_time_left = _cfg.time_limit
+	elif Net.settings.time_limit > 0 and not rounds and _raid == null:
 		_time_left = float(Net.settings.time_limit)
 	if _fs:
 		_kill_limit = 0
@@ -300,6 +306,14 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.display_name = info.name
 	if _raid:
 		_raid.seat(p, _players.size())
+	elif _cm:
+		var seat := 0
+		for entry: Dictionary in Net.roster.values():
+			if entry.slot < info.slot:
+				seat += 1
+		p.position = _map.spawn_points[GameMode.CROWN_STARTS[seat]]
+	elif survival and Net.arena == 0:
+		p.position = Friendslop.opening(_map, _players.size())
 	elif _tdm:
 		p.team = int(info.get("team", 0))
 		p.friendly_fire = Net.settings.friendly_fire
@@ -331,7 +345,7 @@ func _spawn(id: int, info: Dictionary) -> void:
 	p.emoted.connect(_on_emoted)
 
 func _pick_spawn(id: int) -> Vector2:
-	if survival and survival.closing():
+	if survival:
 		return survival.safe_spawn(id)
 	var others: Array[Vector2] = []
 	for k: int in _players:
@@ -349,7 +363,12 @@ func _on_go() -> void:
 	_banner.text = ""   # the 'Waiting for players...' line; the callouts take over from here
 	_banner_sub.text = ""
 	if _overlay != null and not _rounds:   # 3, 2, 1 first: nobody can move until FIGHT! lands
-		await _overlay.count_to_fight("First to %d kills" % _kill_limit if _kill_limit > 0 and not _cm else "")
+		var goal := "First to %d kills" % _kill_limit if _kill_limit > 0 and not _cm else ""
+		if _cm:
+			goal = "Hold for %d points   •   Dash becomes Royal Roar" % _cfg.score_limit
+		if survival:
+			goal = "Clear camps for gear   •   Last alive wins"
+		await _overlay.count_to_fight(goal)
 	_running = true
 	_set_players_active(true)
 	Sfx.play("fight")
@@ -411,7 +430,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 	var credited := killer_peer != 0 and killer_peer != vid and _kills.has(killer_peer)
 	var killer_name := _name_of(killer_peer) if credited else ""
 	_kill_count += 1
-	if multiplayer.is_server() and not _over:
+	if multiplayer.is_server() and not _over and not _cm:
 		_on_death_for_drops()
 	if _raid:
 		_raid.on_fragged(victim)
@@ -419,8 +438,8 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		var reign := vid == _crown   # decided before the credit: killing the king pays a bounty
 		if _cm:
 			_kills[killer_peer] += 1   # kills stay on the board, but only the king's death pays points
-			if reign:
-				_score[killer_peer] = _score.get(killer_peer, 0.0) + float(_cfg.crown_bounty)
+			if reign and multiplayer.is_server() and finalists.is_empty() and _players.has(killer_peer):
+				_add_crown_score(killer_peer, _cfg.crown_bounty)
 		else:
 			_kills[killer_peer] += BOUNTY if reign else 1
 		_killed_by[Vector2i(killer_peer, vid)] = _killed_by.get(Vector2i(killer_peer, vid), 0) + 1
@@ -441,7 +460,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 					_end.rpc(killer_peer, 0 if totals[0] >= limit else 1)
 			elif _kills[killer_peer] >= limit:
 				_end.rpc(killer_peer, -1)
-	var bounty := (int(_cfg.crown_bounty) if _cm else BOUNTY) if credited and vid == _crown else 0
+	var bounty := (int(_cfg.crown_bounty) if _cm else BOUNTY) if finalists.is_empty() and credited and vid == _crown else 0
 	_feed.add_kill(killer_name, _color_of(killer_peer) if credited else Color.WHITE, _name_of(vid), _color_of(vid), cause, bounty, killer_peer == Net.local_id() or vid == Net.local_id())
 	if _radar != null and victim != null:
 		_radar.ping(victim.global_position, "combat")   # a fight just ended there
@@ -449,7 +468,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		_overlay.callout("SPLASH!", "%s went for a swim" % _name_of(vid), "splash")
 	if _cm:
 		if vid == _crown and multiplayer.is_server() and not _over:
-			_net_crown.rpc(0, victim.global_position, _cfg.crown_grace)   # the crown falls where the king fell
+			_drop_crown(victim.global_position, cause == "fall")
 	elif not _rounds and not _raid and not survival:
 		_update_crown()
 
@@ -466,6 +485,8 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if _cm and a.won != b.won:
+			return a.won
 		if a.score != b.score:
 			return a.score > b.score
 		if a.kills != b.kills:
@@ -512,9 +533,13 @@ func _on_player_left(id: int) -> void:
 		if p.has_bomb and multiplayer.is_server():
 			_net_bomb_boom.rpc(id)
 		if _cm and id == _crown and multiplayer.is_server() and not _over:
-			_net_crown.rpc(0, p.global_position, _cfg.crown_grace)   # a king who leaves drops the crown where he stood
+			_drop_crown(p.global_position)
 		p.queue_free()
 		_players.erase(id)
+	if id in finalists:
+		finalists.erase(id)
+		if multiplayer.is_server() and finalists.size() == 1 and not _over:
+			_end.rpc(finalists[0], -1)
 	if not multiplayer.is_server() or _over or _raid:
 		return   # Extraction ends on its own (see Extraction)
 	if _tdm:
@@ -538,15 +563,14 @@ func _process(delta: float) -> void:
 			return
 		if _crown != 0 and _stats.has(_crown):
 			_stats[_crown].crown += delta
-			if _cm:
-				_score[_crown] = _score.get(_crown, 0.0) + delta   # every peer counts the same seconds; only the host calls the end
-		if _cm and multiplayer.is_server():
-			_tick_crown(delta)
+		if _cm:
+			if multiplayer.is_server():
+				_tick_crown(delta)
+				if not _over and _time_left <= 0.0 and finalists.is_empty():
+					_finish_regulation()
+			return
 		if _time_left <= 0.0 and multiplayer.is_server() and not _rounds and not _raid:
-			if _cm:
-				var top := _leader()
-				_end.rpc(top, _teams.get(top, -1))
-			elif _tdm:
+			if _tdm:
 				_end.rpc(0, leading_team(_kills, _deaths, _teams))
 			else:
 				_end.rpc(_leader(), -1)
@@ -796,6 +820,50 @@ static func score_leader(score: Dictionary, kills: Dictionary, present: Array) -
 
 # --- Crown mode: the crown is a pickup, the score is seconds worn; the host owns every state change
 
+func _drop_crown(at: Vector2, fell := false) -> void:
+	if fell or _map.is_water(at) or _map.off_ground(at):
+		at = _map.spawn_point
+	_net_crown.rpc(0, at, _cfg.crown_grace)
+
+# Keep fractional possession on the host. Clients only need changes to visible points.
+func _add_crown_score(id: int, amount: float) -> void:
+	var before := int(_score[id])
+	_score[id] = minf(_score[id] + amount, _cfg.score_limit)
+	var points := int(_score[id])
+	if points != before:
+		_crown_points.rpc(id, points)
+	if points >= _cfg.score_limit and not _over:
+		_end.rpc(id, -1)
+
+@rpc("authority", "call_local", "reliable")
+func _crown_points(id: int, points: int) -> void:
+	if not multiplayer.is_server():
+		_score[id] = points
+	if not final_hunt and points >= ceili(_cfg.score_limit * 0.8):
+		final_hunt = true
+		Sfx.play("fight")
+		_say("FINAL HUNT!   %s needs %d" % [_name_of(id), _cfg.score_limit - points], 2.0)
+
+func _finish_regulation() -> void:
+	var leader := _leader()
+	var tied := _players.keys().filter(func(id): return int(_score[id]) == int(_score[leader]))
+	if tied.size() <= 1:
+		_end.rpc(leader, -1)
+		return
+	_net_crown.rpc(0, _map.spawn_point, _cfg.crown_grace)
+	_overtime.rpc(tied)
+
+@rpc("authority", "call_local", "reliable")
+func _overtime(tied: Array) -> void:
+	finalists = tied
+	_time_left = 0.0
+	Sfx.play("fight")
+	_say("OVERTIME!   Hold for 3 seconds" if Net.local_id() in tied else "OVERTIME!   Only tied leaders can claim", 2.0)
+
+@rpc("authority", "call_remote", "reliable")
+func _hold_progress(seconds: float) -> void:
+	overtime_hold = seconds
+
 ## Host only: the first appearance, the win check and the return to the centre of a crown nobody picks up.
 func _tick_crown(delta: float) -> void:
 	if _over:
@@ -807,8 +875,15 @@ func _tick_crown(delta: float) -> void:
 			_net_crown.rpc(0, _map.spawn_point, 0.0)
 		return
 	if _crown != 0:
-		if _score.get(_crown, 0.0) >= float(_cfg.score_limit):
-			_end.rpc(_crown, _teams.get(_crown, -1))   # in a team match the king's team wins
+		if finalists.is_empty():
+			_add_crown_score(_crown, delta)
+		else:
+			var previous := int(overtime_hold * 10)
+			overtime_hold += delta
+			if overtime_hold >= OVERTIME_GOAL:
+				_end.rpc(_crown, -1)
+			elif int(overtime_hold * 10) != previous:
+				_hold_progress.rpc(overtime_hold)
 		return
 	if _crown_obj == null:
 		return
@@ -819,11 +894,15 @@ func _tick_crown(delta: float) -> void:
 			_net_crown.rpc(0, _map.spawn_point, 0.0)   # every peer announces it from the RPC
 
 func _on_crown_touched(peer: int) -> void:
+	if not finalists.is_empty() and peer not in finalists:
+		return
 	_crown_claim.rpc_id(1, peer)
 
 ## The host serialises claims: the first living player to touch a free crown wears it.
 @rpc("any_peer", "call_local", "reliable")
 func _crown_claim(taker: int) -> void:
+	if not finalists.is_empty() and taker not in finalists:
+		return
 	if not multiplayer.is_server() or _over or _crown != 0 or _crown_obj == null or _crown_obj.grace > 0.0:
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -841,18 +920,22 @@ func _net_crown(holder: int, pos: Vector2, grace: float) -> void:
 		_crown_obj.queue_free()
 		_crown_obj = null
 	_crown = holder
+	overtime_hold = 0.0
 	_crown_free = 0.0
 	for id: int in _players:
 		_players[id].crowned = id == holder
 	if holder != 0:
 		Sfx.play("crown")
-		_say("%s took the crown!" % _name_of(holder), 1.8)
+		if holder == Net.local_id() and finalists.is_empty():
+			_say("You're king!   Dash to push hunters away", 1.8)
+		else:
+			_say("%s took the crown!" % _name_of(holder), 1.8)
 		return
 	_crown_obj = CrownPickup.new()
 	_crown_obj.position = pos
 	_crown_obj.grace = grace
 	_crown_obj.touched.connect(_on_crown_touched)
-	_map.add_child(_crown_obj)
+	_map.add_child.call_deferred(_crown_obj) # deaths can arrive during physics queries
 	if grace <= 0.0:
 		Sfx.play("crown")
 		_say("CROWN UP!", 1.8)

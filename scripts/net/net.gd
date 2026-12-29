@@ -44,7 +44,9 @@ var solo := false                     ## practice against bots: no network, the 
 var bot_skill := 0.6
 var solo_rounds := 5                  ## Draft Rounds length chosen on the solo menu
 var mode := GameMode.CLASSIC          ## the match mode: the host's lobby choice (synced to every peer), or the solo menu choice
-var arena := 0                        ## index into Arenas.LIST: the host's lobby choice (synced), or the solo menu choice
+var arena := 0:
+	get:
+		return GameMode.CROWN_ARENA if mode == GameMode.CROWN else arena
 var solo_auto := false                ## dev: `-- --solo=N` skips the menu and the hero pick
 var chat_log: Array[Dictionary] = []  ## the session's chat (see ChatBox); cleared on leaving
 var ranking := Ranking.new()          ## the kill leaderboard, and my total on it
@@ -131,6 +133,9 @@ func start_solo(bots: int, skill: float) -> void:
 	settings.map_seed = randi()
 	_add(1, my_name, my_hero)
 	var heroes := Hero.all()
+	if mode == GameMode.CROWN:
+		heroes = heroes.filter(func(h: Hero): return h.id in GameMode.CROWN_HEROES and h.id != my_hero)
+		heroes.shuffle()
 	for i in clampi(bots, 1, MAX_PLAYERS - 1):
 		roster[BOT_ID + i] = {"name": "Bot " + BOT_NAMES[i % BOT_NAMES.size()], "hero": heroes[i % heroes.size()].id, "slot": i + 1, "ready": true, "bot": true, "skill": skill}
 	solo = true
@@ -145,6 +150,10 @@ func start_solo(bots: int, skill: float) -> void:
 
 ## Friendslop: everyone plays the mode's hero, so the pick screen is skipped. Classic keeps the roster's own picks.
 func _lock_heroes() -> void:
+	if mode == GameMode.CROWN:
+		for r: Dictionary in roster.values():
+			if r.hero not in GameMode.CROWN_HEROES:
+				r.hero = GameMode.CROWN_HEROES[0]
 	var forced: String = GameMode.cfg(mode).hero
 	if forced != "":
 		for r: Dictionary in roster.values():
@@ -359,7 +368,7 @@ func smaller_team() -> int:
 	return 0 if n[0] <= n[1] else 1
 
 func is_team_mode() -> bool:
-	return settings.mode == "tdm" and not GameMode.is_friendslop(mode)
+	return mode != GameMode.CROWN and settings.mode == "tdm" and not GameMode.is_friendslop(mode)
 
 ## Host only: change a lobby setting (mode, time_limit, kill_limit, friendly_fire, rounds).
 func set_setting(key: String, value: Variant) -> void:
@@ -406,6 +415,8 @@ func register(pname: String, hero: String) -> void:
 	_broadcast()
 
 func set_hero(hero: String) -> void:
+	if in_match and mode == GameMode.CROWN and hero not in GameMode.CROWN_HEROES:
+		return
 	my_hero = hero
 	if multiplayer.has_multiplayer_peer() and not roster.is_empty():
 		if multiplayer.is_server():
@@ -416,6 +427,8 @@ func set_hero(hero: String) -> void:
 
 @rpc("any_peer", "reliable")
 func _set_hero(hero: String) -> void:
+	if mode == GameMode.CROWN and hero not in GameMode.CROWN_HEROES:
+		return
 	var id := multiplayer.get_remote_sender_id()
 	if multiplayer.is_server() and roster.has(id):
 		roster[id].hero = hero

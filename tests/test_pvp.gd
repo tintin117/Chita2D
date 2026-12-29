@@ -370,6 +370,24 @@ func test_crown_mode_config() -> void:
 	assert_gt(c.crown_grace, 0.0)
 	assert_gt(c.crown_reset, c.crown_grace, "a dropped crown lies longer than its grace before it returns")
 
+func test_crown_prototype() -> void:
+	var c := GameMode.cfg("crown")
+	assert_false(c.events)
+	assert_eq(c.score_limit, 55)
+	assert_eq(c.time_limit, 180.0)
+	assert_eq(GameMode.CROWN_HEROES.size(), 6)
+	for id in GameMode.CROWN_HEROES:
+		assert_eq(Hero.by_id(id).id, id)
+	var court := Arenas.create(GameMode.CROWN_ARENA)
+	court.generate_arena(false)
+	for i in 8:
+		assert_true(i in GameMode.CROWN_STARTS)
+		var spawn := court.spawn_points[GameMode.CROWN_STARTS[i]]
+		assert_false(court.is_water(spawn))
+		if i < 4:
+			assert_eq(spawn.distance_to(court.spawn_point), 640.0)
+	court.free()
+
 func test_score_leader_by_points_then_kills() -> void:
 	assert_eq(PvpMatch.score_leader({}, {}, []), 0)
 	assert_eq(PvpMatch.score_leader({1: 10.0, 2: 25.5, 3: 3.0}, {}, [1, 2, 3]), 2)

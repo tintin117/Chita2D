@@ -22,6 +22,7 @@ static func shot_damage(base: int, hp_frac: float) -> int:
 
 class Lock extends Node2D:
 	var caster: Node2D
+	var splash := false
 	var victim: Node2D
 	var dmg := 55
 	var _age := 0.0
@@ -51,7 +52,11 @@ class Lock extends Node2D:
 		if v.has_method("dodging") and v.dodging():
 			return
 		var frac: float = float(v.hp) / maxf(v.max_hp, 1.0) if "hp" in v else 1.0
-		v.take_damage(Assassinate.shot_damage(dmg, frac), caster.global_position, false, caster)
+		if v.take_damage(Assassinate.shot_damage(dmg, frac), caster.global_position, false, caster) and splash:
+			ImpactFx.ring(get_parent(), v.global_position, Player.EVO.GOLD, 150)
+			for foe in Spell.foes(caster):
+				if foe != v and foe.global_position.distance_to(v.global_position) <= 150:
+					foe.take_damage(16, v.global_position, true, caster)
 
 	func _draw() -> void:
 		var a: Vector2 = to_local(caster.global_position + Vector2(0, -20))
@@ -94,6 +99,7 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var l := Lock.new()
 	l.caster = caster
 	l.victim = v
+	l.splash = caster is Player and caster.evolved("ult_assassinate")
 	l.dmg = damage
 	caster.get_parent().add_child(l)
 	return cooldown

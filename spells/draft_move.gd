@@ -53,6 +53,7 @@ func cast(caster: Node2D, dir: Vector2, aim_pos: Vector2) -> float:
 	var actor := caster as Player
 	var fx := Effect.new()
 	fx.caster = actor
+	fx.evolved = actor.evolved(("ult_" if DEFS[move_id].has("charge") else "") + move_id)
 	fx.anchor = caster.global_position
 	fx.dir = dir.normalized() if dir != Vector2.ZERO else Vector2.RIGHT
 	fx.id = move_id
@@ -66,7 +67,20 @@ func cast(caster: Node2D, dir: Vector2, aim_pos: Vector2) -> float:
 		"echo_step":
 			fx.echo_art = actor.draft_echo_frame()
 			var offset := (aim_pos - caster.global_position).limit_length(cast_range)
-			actor.blink_to(caster.global_position + offset)
+			var landing := caster.global_position + offset
+			actor.blink_to(landing)
+			if fx.evolved:
+				var twin := Effect.new()
+				twin.caster = actor
+				twin.anchor = caster.global_position
+				twin.echo_art = fx.echo_art
+				twin.id = move_id
+				twin.radius = hit_radius
+				twin.damage = 4
+				twin.duration = 2.5
+				twin.tint = tint
+				caster.get_parent().add_child(twin)
+				twin.global_position = landing
 		"stone_ridge":
 			fx.distance = fx.clear_line()
 		"caustic_cloud":
@@ -97,6 +111,7 @@ class Effect extends Node2D:
 	var last_hit := Vector2.INF
 	var blade_hits := [{}, {}]
 	var affected := false
+	var evolved := false
 
 	func _ready() -> void:
 		z_index = 2
@@ -166,12 +181,15 @@ class Effect extends Node2D:
 					pulse += 1
 					if victim.take_damage(damage, caster.global_position, false, caster):
 						stolen += 1
+						if evolved:
+							Player.EVO.mend(caster, 3)
 						caster.draft_tether_power(stolen * 0.06, duration - age, caster)
 						if victim.has_method("draft_tether_power"):
 							victim.draft_tether_power(-stolen * 0.06, duration - age, caster)
 		queue_redraw()
 
 	func _burst() -> void:
+		var healed := false
 		for foe in Spell.foes(caster):
 			if global_position.distance_to(foe.global_position) > radius:
 				continue
@@ -181,8 +199,18 @@ class Effect extends Node2D:
 				"hush_wave":
 					if foe is Player:
 						foe.silence_draft(duration)
+						if evolved:
+							foe.weaken(1.8)
 				"scrap_ring", "caustic_cloud", "whiteout":
 					foe.apply_slow(0.72, 0.6)
+					if evolved:
+						if id == "scrap_ring":
+							Spell.shove(foe, foe.global_position.direction_to(global_position) * 395)
+						elif id == "whiteout" and pulse == 6:
+							Spell.freeze(foe, 0.7)
+						elif id == "caustic_cloud" and not healed:
+							Player.EVO.mend(caster, 2)
+							healed = true
 
 	func _blade_pos(index: int, t: float) -> Vector2:
 		var p := clampf(t / duration, 0.0, 1.0)
@@ -200,7 +228,8 @@ class Effect extends Node2D:
 				var hit_key := foe.get_instance_id() * 2 + pass_index
 				if not blade_hits[i].has(hit_key) and Geometry2D.get_closest_point_to_segment(foe.global_position, start, end).distance_to(foe.global_position) <= radius:
 					blade_hits[i][hit_key] = true
-					foe.take_damage(damage, start, false, caster)
+					if foe.take_damage(damage, start, false, caster) and evolved and pass_index == 1:
+						foe.apply_slow(0.45, 1.2)
 		if age >= duration:
 			queue_free()
 
@@ -212,6 +241,8 @@ class Effect extends Node2D:
 			if Geometry2D.get_closest_point_to_segment(foe.global_position, start, start + dir * distance).distance_to(foe.global_position) <= radius:
 				if foe.take_damage(damage, anchor, false, caster):
 					Spell.stun(foe, 0.65)
+		if evolved:
+			Player.EVO.pulse(caster, start + dir * distance, 94, 0.32, 8, tint, "launch")
 		var wall := StaticBody2D.new()
 		wall.collision_layer = Player.WALL_MASK
 		wall.collision_mask = 0

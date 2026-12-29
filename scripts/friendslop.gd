@@ -2,13 +2,23 @@ class_name Friendslop extends Node2D
 ## One shared arena. Host owns camps, offers, boss loot and the survival clock.
 const BOSS := 4
 const OFFSETS := [Vector2.UP * 390, Vector2.DOWN * 390, Vector2.LEFT * 630, Vector2.RIGHT * 630, Vector2.ZERO]
+# Four Quarters has a wide, short playfield. Leave a clear run into each camp.
+const QUARTER_CAMPS := [Vector2(0,-304), Vector2(0,304), Vector2(-720,0), Vector2(720,0), Vector2.ZERO]
+const QUARTER_STARTS := [Vector2(-1040,0), Vector2(1040,0), Vector2(-256,-496), Vector2(256,496),
+	Vector2(-400,0), Vector2(400,0), Vector2(256,-496), Vector2(-256,496)]
+const CLOSE := 150.0
+const FINAL := 180.0
+const BOSS_TIME := 90.0
 const GOLD := Color("ffcd52")
 const BLUE := Color("75e5ff")
 const DANGER := Color("ff604f")
-const LABELS := ["WEAPON / RMB", "WEAPON / RMB", "PASSIVE / ULT", "PASSIVE / ULT", "BOSS BONKER"]
 const WEAPONS := ["slingshot", "firecracker", "boomerang", "hammer", "frost_gun", "bomb_launcher", "rocket", "gatling", "meteor"]
-const SPECIAL_WEAPONS := {"hammer": [18, 0.8], "meteor": [15, 3.2], "gatling": [5, 0.26],
-	"rocket": [26, 1.7], "frost_gun": [6, 0.4]}
+# Permanent weapons have a separate damage / interval budget from Draft purchases.
+const WEAPON_STATS := {
+	"hammer": [19, 0.8], "meteor": [14, 2.7], "gatling": [5, 0.28],
+	"rocket": [23, 1.75], "frost_gun": [6, 0.4], "slingshot": [8, 0.4],
+	"boomerang": [12, 1.1], "firecracker": [18, 1.15], "bomb_launcher": [24, 1.6],
+}
 const PASSIVES := ["pas_vampire", "pas_bulwark", "pas_static", "pas_kindling", "pas_glass",
 	"pas_trampler", "pas_hellwalker", "pas_tide", "pas_devils_eye", "pas_stalk"]
 const ULTS := ["ult_meteor", "ult_blade_ring", "ult_thunderstorm", "ult_guardian_angel",
@@ -41,6 +51,9 @@ const HINT := {
 	"scrap_ring": "Sweep", "echo_step": "Decoy", "stone_ridge": "Wall", "hush_wave": "Silence",
 	"caustic_cloud": "Toxic aura"
 }
+# Only the host queues future rewards. Roll them when the previous decision is settled.
+var backlog := {}
+var starter_earned := {}
 var last_options := {}
 var arena: Node2D
 var camera: GameCamera
@@ -48,40 +61,81 @@ var center: Vector2
 var points: Array[Vector2] = []
 var creeps := {}
 var contributors := {}
-var due := [0.0, 0.0, 0.0, 0.0, 90.0]
+var due := [0.0, 0.0, 0.0, 0.0, BOSS_TIME]
 var serial := 0
 var sync_in := 0.0
 var damage_in := 0.0
 var final := false
 var elapsed := 0.0
-var radius := 1450.0
+var radius := ring_size(0)
 var hammer_pos := Vector2.INF
 var hammer_uses := 0
 var grace := 0.0
 var offers := {}
 var tray := HBoxContainer.new()
-var buttons: Array[Button] = []
+var buttons: Array[Choice] = []
+var pad := false
+var skip_emote_until := 0
+
+class Choice extends Button:
+	const T := preload("res://scripts/ui/chita_theme.gd")
+	var title := ""
+	var hint := ""
+	var hotkey := ""
+	var slot := ""
+	var accent := Color.WHITE
+	var evolution := false
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		flat = true
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func _draw() -> void:
+		var hover := is_hovered()
+		var bg := T.SEA if hover else T.DEEP
+		draw_rect(Rect2(Vector2.ZERO, size), bg)
+		draw_rect(Rect2(Vector2.ZERO, size), T.GOLD_HI if hover else T.INK, false, 2)
+		draw_rect(Rect2(2, 2, 4, size.y - 4), accent)
+		if evolution:
+			draw_rect(Rect2(Vector2.ZERO, size), T.GOLD_HI, false, 2)
+			draw_string(T.TEXT_700, Vector2(size.x - 42, 26), "LV 3", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, T.GOLD_HI)
+		draw_rect(Rect2(13, 10, 23, 22), accent)
+		draw_string(T.TEXT_700, Vector2(13,27), hotkey, HORIZONTAL_ALIGNMENT_CENTER, 23, 17, T.INK)
+		var title_width := size.x - (89 if evolution else 49)
+		var font_size := 18
+		while font_size > 13 and T.TEXT_700.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > title_width:
+			font_size -= 1
+		draw_string(T.TEXT_700, Vector2(43,27), title, HORIZONTAL_ALIGNMENT_LEFT, title_width, font_size, T.CREAM)
+		draw_string(T.TEXT_600, Vector2(13,51), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
+		var left := 13 + T.TEXT_600.get_string_size(slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var hint_size := 15
+		while hint_size > 12 and T.TEXT_500.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hint_size).x > size.x-left-6:
+			hint_size -= 1
+		draw_string(T.TEXT_500, Vector2(left,51), hint, HORIZONTAL_ALIGNMENT_LEFT, size.x-left-6, hint_size, T.CREAM)
+
 var waiting := false
 var announced := false
 
 func setup(ui: CanvasLayer, cam: GameCamera) -> void:
 	camera = cam
 	center = open_near(arena._map, arena._map.spawn_point)
-	for offset: Vector2 in OFFSETS:
+	for offset: Vector2 in (QUARTER_CAMPS if Net.arena == 0 else OFFSETS):
 		points.append(open_near(arena._map, center + offset))
 	z_index = 15
 	ui.add_child(tray)
 	tray.theme = ArenaUi.THEME
 	tray.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	tray.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	tray.offset_top = 110
+	tray.offset_top = 144
 	tray.visible = false
-	tray.add_theme_constant_override("separation", 6)
+	tray.add_theme_constant_override("separation", 5)
 	for i in 4:
-		var b := ArenaUi.button("", choose.bind(i))
-		b.custom_minimum_size = Vector2(160 if i < 3 else 82, 64)
-		b.add_theme_font_size_override("font_size", 15)
-		b.focus_mode = Control.FOCUS_NONE
+		var b := Choice.new()
+		b.pressed.connect(choose.bind(i))
+		b.custom_minimum_size = Vector2(218 if i < 3 else 107, 62)
 		tray.add_child(b)
 		buttons.append(b)
 
@@ -93,13 +147,13 @@ static func open_near(map: WorldMap, desired: Vector2) -> Vector2:
 				return point
 	return map.spawn_point
 
+static func opening(map: WorldMap, seat: int) -> Vector2:
+	return open_near(map, map.spawn_point + QUARTER_STARTS[seat % QUARTER_STARTS.size()])
+
 func start() -> void:
-	arena._say("Clear camps • Last alive wins", 1.5)
 	if multiplayer.is_server():
-		for id: int in arena._players:
-			offer(id, WEAPONS)
 		for i in BOSS:
-			_spawn.rpc(i, next_id())
+			_spawn.rpc(i, next_id(), wave(elapsed))
 
 func next_id() -> int:
 	serial += 1
@@ -109,26 +163,62 @@ func status() -> String:
 	if final:
 		return "Final life"
 	if closing():
-		return "Ring closing"
-	return "Boss live" if creeps.has(BOSS) else "Survival"
+		return "Last life in %ds" % ceili(FINAL - elapsed)
+	if elapsed < BOSS_TIME:
+		return "Boss in %ds" % ceili(BOSS_TIME - elapsed)
+	return "Ring in %ds" % ceili(CLOSE - elapsed)
 
 func closing() -> bool:
-	return elapsed >= 150.0
+	return elapsed >= CLOSE
 
 static func ring_size(seconds: float) -> float:
-	return lerpf(1450.0, 0.0, clampf((seconds - 150.0) / 90.0, 0.0, 1.0))
+	if seconds < FINAL:
+		return lerpf(1180, 580, clampf((seconds - CLOSE) / (FINAL - CLOSE), 0, 1))
+	return lerpf(580, 0, clampf((seconds - FINAL) / 60.0, 0, 1))
 
-func safe_spawn(id: int) -> Vector2:
-	return open_near(arena._map, center + (arena._players[id].position - center).normalized() * radius * 0.55)
+func safe_spawn(id: int, reserved: Array = []) -> Vector2:
+	var candidates: Array[Vector2] = []
+	if closing():
+		for i in 16:
+			var target := center + Vector2.RIGHT.rotated(TAU * i / 16) * minf(radius - 135, 535)
+			var spot := open_near(arena._map, target)
+			if spot.distance_to(center) < radius - 80:
+				candidates.append(spot)
+	elif Net.arena == 0:
+		for seat in QUARTER_STARTS.size():
+			candidates.append(opening(arena._map, seat))
+	else:
+		candidates.assign(arena._map.spawn_points)
+	var best := center
+	var score := -INF
+	for pos in candidates:
+		var clearance := 2000.0
+		for taken: Vector2 in reserved:
+			clearance = minf(clearance, pos.distance_to(taken))
+		for other: Player in arena._players.values():
+			if other.peer_id != id and not other.down:
+				clearance = minf(clearance, pos.distance_to(other.position))
+		for e: Enemy in creeps.values():
+			if pos.distance_to(e.position) < e.aggro_range:
+				clearance -= 1200
+		if clearance > score:
+			score = clearance
+			best = pos
+	return best
 
 func retreat(p: Player) -> bool:
 	return closing() and p.position.distance_to(center) > maxf(radius - 110, 10)
 
+func wants_hammer(p: Player) -> bool:
+	return hammer_pos.is_finite() and p.position.distance_to(hammer_pos) < 420 and (not closing() or center.distance_to(hammer_pos) < radius - 80)
+
 func hunt(p: Player) -> bool:
-	if closing() or creeps.is_empty() or p.hp < 35:
+	if closing() or creeps.is_empty() or p.hp < 35 or wants_hammer(p):
 		return false
+	var building := p.hero.ult_skill == "" or p.hero.passive_name == ""
 	for e: Enemy in creeps.values():
-		if p.position.distance_to(e.position) < (380 if e.kind == "boss" else 280):
+		var reach := 520 if e.kind == "boss" else (640 if building else 245)
+		if p.position.distance_to(e.position) < reach:
 			return true
 	return false
 
@@ -138,6 +228,9 @@ func tick(delta: float) -> void:
 	queue_redraw()
 	var me: Player = arena._players.get(Net.local_id())
 	if me:
+		var pending: bool = not offers.get(me.peer_id, []).is_empty()
+		me.choosing_loot = pending or Engine.get_physics_frames() < skip_emote_until
+		tray.visible = pending and not arena._match_menu.visible and not Input.is_physical_key_pressed(KEY_TAB)
 		me.pointer_on_ui = tray.visible and tray.get_global_rect().has_point(tray.get_global_mouse_position())
 	if final and me and me.down:
 		for p: Player in arena._players.values():
@@ -148,9 +241,16 @@ func tick(delta: float) -> void:
 		return
 	if closing() and not announced:
 		announced = true
+		for i in points.size():
+			_remove.rpc(i, INF)
 		_notice.rpc("Ring closing • Final life in 30s")
-	if elapsed >= 180 and not final:
-		_final.rpc()
+	if elapsed >= FINAL and not final:
+		# The host resolves simultaneous deaths once, including spacing between revivals.
+		var revivals := {}
+		for p: Player in arena._players.values():
+			if p.down:
+				revivals[p.peer_id] = safe_spawn(p.peer_id, revivals.values())
+		_final.rpc(revivals)
 	if closing():
 		damage_in -= delta
 		if damage_in <= 0:
@@ -174,7 +274,7 @@ func tick(delta: float) -> void:
 	elif not closing():
 		for i in due.size():
 			if not creeps.has(i) and elapsed >= due[i]:
-				_spawn.rpc(i, next_id())
+				_spawn.rpc(i, next_id(), wave(elapsed))
 	grace -= delta
 	if hammer_pos.is_finite() and grace <= 0:
 		for p: Player in arena._players.values():
@@ -191,14 +291,19 @@ func tick(delta: float) -> void:
 		_sync.rpc(arena._time_left, states)
 
 @rpc("authority", "call_local", "reliable")
-func _final() -> void:
+func _final(revivals: Dictionary) -> void:
 	final = true
+	offers.clear()
+	backlog.clear()
+	tray.hide()
 	arena._say("FINAL LIFE • No respawns", 2.0)
 	for p: Player in arena._players.values():
 		p.no_respawn = true
+		p.choosing_loot = false
+		p.pointer_on_ui = false
 		# A death just before the cutoff must still get its last respawn.
-		if p.down:
-			p._net_respawn(safe_spawn(p.peer_id))
+		if revivals.has(p.peer_id):
+			p._net_respawn(revivals[p.peer_id])
 	for e: Enemy in creeps.values():
 		e.die()
 	creeps.clear()
@@ -209,27 +314,72 @@ func _burn(r: float) -> void:
 		if p.owns() and not p.down and p.position.distance_to(center) > r:
 			p.take_damage(18 if final else 10, p.position, true, null, "zone")
 
+# A camp occupies up to three enemy keys, spaced by the number of sites.
+const WAVES := [[9, 9, 9], [22, 9, 9], [18, 18, 18], [45, 10, 10]]
+const FORMATION := [Vector2(0, -32), Vector2(-51, 24), Vector2(51, 24)]
+
+static func wave(seconds: float) -> int:
+	return clampi(int(seconds / 30.0), 0, WAVES.size() - 1)
+
+func members(site: int) -> Array:
+	var live := []
+	for n in 3:
+		var key := site + n * (BOSS + 1)
+		if creeps.has(key):
+			live.append(key)
+	return live
+
 @rpc("authority", "call_local", "reliable")
-func _spawn(i: int, id: int) -> void:
-	var e := Enemy.new()
-	e.name = "Camp%d" % id
-	e.position = points[i]
-	e.camp_home = e.position
-	e.kind = "boss" if i == BOSS else "grunt"
-	e.leash = 360 if i == BOSS else 140
-	e.hp_mult = (300.0 + 100 * arena._players.size()) / 700.0 if i == BOSS else 0.65
-	e.aggro_range = e.leash + 70
-	if i == BOSS:
-		arena._say("BOSS BONKER • Take the Golden Bonk!", 2)
-	creeps[i] = e
+func _spawn(i: int, id: int, phase: int) -> void:
 	contributors[i] = []
 	due[i] = INF
-	e.hurt_by.connect(func(peer: int) -> void:
-		contributors[i].erase(peer)
-		contributors[i].append(peer))
-	e.died.connect(func(_enemy: Enemy) -> void: cleared(i))
-	e.winding.connect(func(_enemy: Enemy, dir: Vector2, action: String) -> void: _wind.rpc(i, dir, action))
-	arena._map.add_child(e)
+	var boss := i == BOSS
+	if boss:
+		arena._say("Boss Bonker   Defeat it for the Golden Bonk", 2)
+	for n in (1 if boss else 3):
+		var key := i + n * (BOSS + 1)
+		var e := Enemy.new()
+		e.name = "Camp%d_%d" % [id, n]
+		e.position = points[i] if boss else open_near(arena._map, points[i] + FORMATION[n])
+		e.camp_home = points[i]
+		e.camp_rest = e.position
+		e.kind = "boss" if boss else "grunt"
+		e.leash = 185 if boss else 115
+		e.aggro_range = e.leash + 55
+		if boss:
+			e.hp_mult = (180.0 + 65 * arena._players.size()) / 700.0
+		else:
+			var hp: int = WAVES[phase][n]
+			e.hp_mult = hp / 40.0
+			e.camp_scale = 0.68 if hp <= 10 else (1.14 if hp == 45 else 0.85)
+			e.damage_mult = 0.32 if hp <= 10 else (0.85 if hp == 45 else 0.48)
+			e.wake_delay = 0.18 * n
+		creeps[key] = e
+		e.hurt_by.connect(_credit.bind(i))
+		e.died.connect(_defeated.bind(i, key))
+		e.winding.connect(_telegraph.bind(key))
+		arena._map.add_child(e)
+		if not boss:
+			e._cd = 0.9 + n * 0.33
+
+func _credit(peer: int, site: int) -> void:
+	contributors[site].erase(peer)
+	contributors[site].append(peer)
+
+func _telegraph(_enemy: Enemy, dir: Vector2, action: String, key: int) -> void:
+	_wind.rpc(key, dir, action)
+
+func _defeated(_enemy: Enemy, site: int, key: int) -> void:
+	if members(site).size() == 1:
+		cleared(site)
+	else:
+		_despawn.rpc(key)
+
+@rpc("authority", "call_local", "reliable")
+func _despawn(key: int) -> void:
+	if creeps.has(key):
+		creeps[key].die()
+		creeps.erase(key)
 
 @rpc("authority", "call_remote", "reliable")
 func _wind(i: int, dir: Vector2, action: String) -> void:
@@ -254,19 +404,35 @@ func cleared(i: int) -> void:
 		_drop.rpc(open_near(arena._map, creeps[i].position), 3)
 		for peer: int in hit:
 			skill(peer)
+		if not hit.is_empty():
+			skill(hit.back())
 	else:
 		for peer: int in hit:
-			if i < 2:
-				offer(peer, MOVES)
-			else:
-				skill(peer)
-	_remove.rpc(i, elapsed + (20 if i < 2 else 30))
+			var pool := reward_pool(peer, i)
+			if pool == WEAPONS:
+				starter_earned[peer] = true
+			offer(peer, pool)
+	# Larger parties need more clears per minute, without adding more guards.
+	_remove.rpc(i, elapsed + reset_delay(arena._players.size()))
+
+static func reset_delay(players: int) -> float:
+	# Shared credit already accelerates crowded camps.
+	return clampf(23.0 - players * 1.5, 16.0, 20.0)
+
+func reward_pool(peer: int, camp: int) -> Array:
+	if not starter_earned.has(peer):
+		return WEAPONS
+	var missing := missing_skill(peer)
+	if not missing.is_empty():
+		return missing
+	if camp < 2:
+		return MOVES
+	return PASSIVES if camp == 2 else ULTS
 
 @rpc("authority", "call_local", "reliable")
 func _remove(i: int, respawn_at: float) -> void:
-	if creeps.has(i):
-		creeps[i].die()
-		creeps.erase(i)
+	for key: int in members(i):
+		_despawn(key)
 	due[i] = INF if i == BOSS else respawn_at
 
 func on_death(p: Player, killer: int, streak: int) -> void:
@@ -274,10 +440,12 @@ func on_death(p: Player, killer: int, streak: int) -> void:
 		return
 	if p.weapons[0] and p.weapons[0].display_name == "Golden Bonk":
 		_drop.rpc(open_near(arena._map, p.position), p.weapons[0].uses, p.peer_id)
-	if killer == p.peer_id or not arena._players.has(killer):
+	if final or killer == p.peer_id or not arena._players.has(killer):
 		return
 	if streak >= 3:
 		_notice.rpc("Bounty claimed by %s!" % arena._name_of(killer))
+		skill(killer)
+	elif p.camp_power() - arena._players[killer].camp_power() >= 3:
 		skill(killer)
 	elif arena._kills[killer] == 0: # on_death runs before the kill is recorded
 		skill(killer, true)
@@ -309,18 +477,25 @@ func _grab(peer: int) -> void:
 		arena._say("%s took the Golden Bonk!" % p.display_name, 1.2)
 	hammer_pos = Vector2.INF
 
-func skill(peer: int, missing_only := false) -> void:
+func missing_skill(peer: int) -> Array:
 	var p: Player = arena._players.get(peer)
 	if not p:
-		return
+		return []
 	var passive := p.hero.passive_name != ""
 	var ult := p.hero.ult_skill != ""
 	for pending: Array in offers.get(peer, []):
 		passive = passive or pending[1][0] in PASSIVES
 		ult = ult or pending[1][0] in ULTS
-	if missing_only and passive and ult:
-		return
-	offer(peer, PASSIVES if not passive or (ult and randf() < 0.5) else ULTS)
+	if not passive:
+		return PASSIVES
+	return [] if ult else ULTS
+
+func skill(peer: int, missing_only := false) -> void:
+	var pool := missing_skill(peer)
+	if not pool.is_empty():
+		offer(peer, pool)
+	elif not missing_only:
+		offer(peer, PASSIVES if randf() < 0.5 else ULTS)
 
 static func draw(pool: Array, equipped: String, last: Array) -> Array:
 	var fresh := pool.duplicate()
@@ -333,65 +508,190 @@ static func draw(pool: Array, equipped: String, last: Array) -> Array:
 			repeated.append(id)
 	return (fresh + repeated).slice(0, 3)
 
+static func slot_of(item: String) -> int:
+	if item in MOVES:
+		return 1
+	if item in PASSIVES:
+		return 2
+	if item in ULTS:
+		return 3
+	return 0
+
+func available(item: String) -> bool:
+	if item == "hook":
+		return true
+	for other: Player in arena._players.values():
+		if item in other.camp_kit:
+			return false
+	return true
+
+func free_pool(pool: Array) -> Array:
+	return pool.filter(available)
+
+func hand(p: Player, pool: Array) -> Array:
+	var key := "%d/%s" % [p.peer_id, pool[0]]
+	var last: Array = last_options.get(key, [])
+	var options := draw(free_pool(pool), p.camp_kit[slot_of(pool[0])], last)
+	if pool == MOVES:
+		var weapons := draw(free_pool(WEAPONS), p.camp_kit[0], last)
+		if not weapons.is_empty():
+			options[0] = weapons[0]
+		if p.camp_kit[1] != "hook" and "hook" not in options:
+			options[2] = "hook"
+	# Preserve the three unlocks first. A full build gets two upgrades and a swap.
+	if pool != WEAPONS and p.camp_levels[2] > 0 and p.camp_levels[3] > 0:
+		var upgrades := []
+		for slot in 4:
+			if p.camp_levels[slot] < 3:
+				upgrades.append("+%d" % slot)
+		upgrades.shuffle()
+		# Once an evolution is possible, show at least one on the next clear.
+		for token: String in upgrades:
+			if p.camp_levels[int(token.substr(1))] == 2:
+				var index := upgrades.find(token)
+				upgrades[index] = upgrades[0]
+				upgrades[0] = token
+				break
+		if pool == MOVES:
+			options.shuffle()
+		options = (upgrades.slice(0, 2) + options).slice(0, 3)
+	last_options[key] = options
+	return options
+
 func offer(peer: int, pool: Array) -> void:
 	var p: Player = arena._players.get(peer)
-	if not p:
+	if not p or final:
 		return
-	var weapon: FsWeapon = p.saved_weapon if p.saved_weapon else p.weapons[0]
-	var current := weapon.id if weapon else ""
-	var equipped := current
-	if pool == MOVES:
-		equipped = p.hero.rmb_skill
-	elif pool == ULTS:
-		equipped = "ult_" + p.hero.ult_skill
-	elif pool == PASSIVES:
-		for pid: String in FsLoot.PASSIVES:
-			if FsLoot.PASSIVES[pid].name == p.hero.passive_name:
-				equipped = "pas_" + pid
-	var key := "%d/%s" % [peer, pool[0]]
-	var options := draw(pool, equipped, last_options.get(key, []))
-	if pool == MOVES:
-		# One weapon and two RMB choices. Hook can always be recovered.
-		options[0] = draw(WEAPONS, current, last_options.get(key, []))[0]
-		if equipped != "hook" and "hook" not in options:
-			options[2] = "hook"
-	last_options[key] = options
+	if not offers.get(peer, []).is_empty():
+		if not backlog.has(peer):
+			backlog[peer] = []
+		backlog[peer].append(pool)
+		return
+	var options := hand(p, pool)
+	if options.is_empty():
+		return
 	var ticket := next_id()
 	if p.ai:
-		_equip.rpc(peer, options.pick_random(), ticket)
-		return
-	_offer.rpc(peer, options.slice(0, 3), ticket)
+		var choice: String = options.pick_random()
+		if options[0].begins_with("+"):
+			choice = options[0]
+			if pool == MOVES and options.back() in MOVES and p.camp_kit[1] == "hook":
+				choice = options.back()
+		_equip.rpc(peer, choice, ticket)
+	else:
+		_offer.rpc(peer, options, ticket, pool[0])
 
 @rpc("authority", "call_local", "reliable")
-func _offer(peer: int, options: Array, ticket: int) -> void:
-	if not offers.has(peer):
-		offers[peer] = []
-	offers[peer].append([ticket, options])
+func _offer(peer: int, options: Array, ticket: int, source: String) -> void:
+	offers[peer] = [[ticket, options, source]]
+	if source == WEAPONS[0]:
+		starter_earned[peer] = true
 	if peer == Net.local_id():
+		waiting = false
 		refresh()
+
+func next_offer(peer: int) -> void:
+	if not backlog.get(peer, []).is_empty():
+		var pool: Array = backlog[peer].pop_front()
+		var missing := missing_skill(peer)
+		offer(peer, missing if not missing.is_empty() and pool != WEAPONS else pool)
+
+func reroll(peer: int, source: String) -> void:
+	for pool: Array in [WEAPONS, MOVES, PASSIVES, ULTS]:
+		if pool[0] == source:
+			var options := hand(arena._players[peer], pool)
+			_offer.rpc(peer, options, next_id(), source)
+			return
+
+const PASSIVE_GAIN := {
+	"pas_vampire": "+2.5% leech", "pas_glass": "+3.5% damage", "pas_static": "+0.3% HP hit",
+	"pas_bulwark": "+4% block", "pas_stalk": "Fade 0.15s sooner", "pas_tide": "Wave 0.75s sooner",
+	"pas_kindling": "7% faster ticks", "pas_devils_eye": "+4 shield", "pas_trampler": "Stomp 8px sooner",
+	"pas_hellwalker": "10% tighter trail"
+}
+
+static func gain(item: String) -> String:
+	if item in PASSIVES:
+		return PASSIVE_GAIN[item]
+	if item in ULTS:
+		return "−10% charge cost"
+	if item in MOVES:
+		return "−10% cooldown"
+	return "−7.5% attack time"
 
 func refresh() -> void:
 	var id := Net.local_id()
 	var me: Player = arena._players.get(id)
 	if not me:
 		return
-	waiting = false
-	me.choosing_loot = not offers[id].is_empty() and not arena._over
-	tray.visible = me.choosing_loot
+	tray.visible = not offers[id].is_empty() and not arena._over and not final
+	me.choosing_loot = tray.visible or Engine.get_physics_frames() < skip_emote_until
 	if not tray.visible:
+		me.pointer_on_ui = false
 		return
-	for i in 3:
-		var item: String = offers[id][0][1][i]
-		var kind := "Passive" if item in PASSIVES else ("F" if item in ULTS else ("RMB" if item in MOVES else "LMB"))
-		var title := str(PvpPickup.LABELS.get(item, ""))
+	for i in 4:
+		var b := buttons[i]
+		b.hotkey = ["←", "↑", "→", "↓"][i] if pad else str(i + 1)
+		b.evolution = false
+		b.queue_redraw()
+		if i == 3:
+			b.accent = Choice.T.MUTED
+			b.title = "Keep"
+			b.slot = ""
+			b.hint = "Current kit"
+			continue
+		b.visible = i < offers[id][0][1].size()
+		if not b.visible:
+			continue
+		var token: String = offers[id][0][1][i]
+		var upgrade := token.begins_with("+")
+		var slot := int(token.substr(1)) if upgrade else slot_of(token)
+		var item: String = me.camp_kit[slot] if upgrade else token
+		b.title = str(PvpPickup.LABELS.get(item, "")).capitalize()
 		if item in ULTS or item in MOVES:
-			title = make_spell(item.trim_prefix("ult_")).display_name
-		var hint: String = HINT.get(item, SKILL_ROLES.get(item, "Skill"))
-		buttons[i].text = "%d  %s\n%s • %s" % [i + 1, title, kind, hint]
-		buttons[i].add_theme_color_override("font_color", BLUE if item in WEAPONS else Color.PLUM)
-	buttons[3].text = "4  Skip"
+			b.title = make_spell(item.trim_prefix("ult_")).display_name
+		if not upgrade and not available(item):
+			b.accent = Choice.T.CORAL
+			b.slot = "Taken   "
+			b.hint = "Redraw for free"
+			continue
+		if item == "bonk":
+			b.title = "Bonk"
+		if (upgrade and me.camp_levels[slot] == 2) or (not upgrade and me.camp_levels[slot] == 3):
+			b.evolution = true
+			b.accent = GOLD if upgrade else Choice.T.FOAM
+			b.slot = "Evolve   " if upgrade else "Swap   "
+			b.hint = Player.EVO.TEXT[item]
+			continue
+		if upgrade:
+			b.accent = GOLD
+			b.slot = "Lv %d > %d   " % [me.camp_levels[slot], me.camp_levels[slot] + 1]
+			b.hint = gain(item)
+			continue
+		b.hint = HINT.get(item, SKILL_ROLES.get(item, "Skill"))
+		if item in PASSIVES:
+			b.accent = Color.PLUM
+			b.slot = "Swap passive   " if me.hero.passive_name != "" else "Passive   "
+		elif item in ULTS:
+			b.accent = Choice.T.FOAM
+			b.slot = "Swap F   " if me.hero.ult_skill != "" else "F   "
+		elif item in MOVES:
+			b.accent = Choice.T.FOAM
+			b.slot = "Swap RMB   "
+		else:
+			b.accent = BLUE
+			b.slot = "Swap LMB   "
+		if me.camp_levels[slot] > 1:
+			b.slot = "%s Lv %d   " % [["LMB", "RMB", "Passive", "F"][slot], me.camp_levels[slot]]
 
 func _input(event: InputEvent) -> void:
+	var controller := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if event is InputEventJoypadMotion and absf(event.axis_value) < 0.4:
+		return
+	if controller != pad and (controller or event is InputEventKey or event is InputEventMouseButton):
+		pad = controller
+		if tray.visible:
+			refresh()
 	if not tray.visible or ChatBox.typing or arena._match_menu.visible:
 		return
 	for i in 4:
@@ -401,41 +701,81 @@ func _input(event: InputEvent) -> void:
 			return
 
 func choose(i: int) -> void:
-	if waiting or not tray.visible:
+	if waiting or not tray.visible or not buttons[i].visible or ChatBox.typing or arena._match_menu.visible:
 		return
 	waiting = true
+	skip_emote_until = Engine.get_physics_frames() + 2
 	_request.rpc_id(1, offers[Net.local_id()][0][0], i)
 
 @rpc("any_peer", "call_local", "reliable")
 func _request(ticket: int, i: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	if not multiplayer.is_server() or arena._over or i < 0 or i > 3 or not offers.has(peer) or offers[peer].is_empty():
+	if not multiplayer.is_server() or arena._over or final or i < 0 or i > 3 or not offers.has(peer) or offers[peer].is_empty():
 		return
 	var first: Array = offers[peer][0]
-	if first[0] == ticket:
-		_equip.rpc(peer, first[1][i] if i < 3 else "", ticket)
+	if first[0] != ticket or (i != 3 and i >= first[1].size()):
+		return
+	var item: String = first[1][i] if i < 3 else ""
+	# Resolve simultaneous picks on the host. A losing request retains its reward.
+	if item != "" and not item.begins_with("+") and not available(item):
+		reroll(peer, first[2])
+		return
+	_equip.rpc(peer, item, ticket)
+	next_offer(peer)
+
+static func upgrade_slot(p: Player, slot: int) -> void:
+	if slot < 0 or slot >= 4 or p.camp_levels[slot] not in [1, 2]:
+		return
+	p.camp_levels[slot] += 1
+	if slot == 2:
+		p.scale_passive(p.camp_kit[2].substr(4))
+		p.recalc_stats()
+	elif slot == 3:
+		var fraction := p.ult_fraction()
+		p.hero.ult_cost = ult_cost(p, p.hero.ult_skill)
+		p.ult_charge = fraction * p.hero.ult_cost
+	if p.camp_levels[slot] == 3 and p.is_inside_tree():
+		SheetFrames.play_once(p, Vector2(0, -30), SheetFrames.FX + "Effects/LevelUp/", 0, 22.0, 1.3).modulate = GOLD
+	p.float_text("%s Lv. %d" % [["Attack", "RMB", "Passive", "Ultimate"][slot], p.camp_levels[slot]], GOLD)
+	if p.peer_id == Net.local_id():
+		Sfx.play("pickup")
+
+static func ult_cost(p: Player, id: String) -> float:
+	var source := Hero.owner_of(id)
+	var base := clampf(source.ult_cost if source else 160.0, 150.0, 200.0)
+	return base * (1.0 - 0.1 * p.camp_bonus(3))
 
 @rpc("authority", "call_local", "reliable")
 func _equip(peer: int, item: String, ticket: int) -> void:
 	var p: Player = arena._players.get(peer)
 	if not p:
 		return
-	if offers.has(peer) and not offers[peer].is_empty() and offers[peer][0][0] == ticket:
+	var answered: bool = offers.has(peer) and not offers[peer].is_empty() and offers[peer][0][0] == ticket
+	if answered:
 		offers[peer].pop_front()
-		if peer == Net.local_id():
-			refresh()
+	if item.begins_with("+"):
+		upgrade_slot(p, int(item.substr(1)))
+	elif item != "":
+		var slot := slot_of(item)
+		p.camp_kit[slot] = item
+		p.camp_levels[slot] = maxi(1, p.camp_levels[slot])
 	if item in PASSIVES:
 		p.equip_passive(item.substr(4))
 	elif item in ULTS or item in MOVES:
 		equip_spell(p, item)
 	elif item in WEAPONS:
-		var stats: Array = SPECIAL_WEAPONS.get(item, Draft.WEAPONS.get(item))
+		var stats: Array = WEAPON_STATS[item]
 		var w := FsWeapon.make_permanent(item, stats[0], stats[1])
 		if p.weapons[0] and p.weapons[0].display_name == "Golden Bonk":
 			p.saved_weapon = w
 		else:
 			p.weapons[0] = w
 		p.float_text(w.display_name, GOLD)
+	if answered and peer == Net.local_id():
+		waiting = false
+		refresh()
+	elif tray.visible and peer != Net.local_id() and item != "" and not item.begins_with("+"):
+		refresh()
 
 static func make_spell(id: String) -> Spell:
 	if DraftMove.DEFS.has(id):
@@ -458,7 +798,7 @@ static func equip_spell(p: Player, item: String) -> void:
 	if ult:
 		# A switch never grants another full cast.
 		var fraction := p.ult_fraction() if p.hero.ult_skill != "" else 1.0
-		p.hero.ult_cost = clampf(source.ult_cost if source else 160.0, 150.0, 200.0)
+		p.hero.ult_cost = ult_cost(p, id)
 		p.hero.ult_skill = id
 		p.hero.ult_text = source.ult_text if source else data.get("text", "")
 		if id == "meteor_storm":
@@ -489,8 +829,9 @@ static func equip_spell(p: Player, item: String) -> void:
 	p.float_text(spell.display_name, Color.PLUM)
 
 func radar(view: Control, factor: float) -> void:
-	for i: int in creeps:
-		view.draw_circle(view._to_radar(creeps[i].position), 5 if i == BOSS else 3, GOLD if i == BOSS else (BLUE if i < 2 else Color.PLUM))
+	for i in points.size():
+		if not members(i).is_empty():
+			view.draw_circle(view._to_radar(points[i]), 5 if i == BOSS else 3, camp_color(i))
 	if hammer_pos.is_finite():
 		view.draw_circle(view._to_radar(hammer_pos), 5, GOLD)
 	if closing():
@@ -501,23 +842,50 @@ func caption(at: Vector2, message: String, tint: Color) -> void:
 	draw_string_outline(ArenaUi.BODY, pos, message, HORIZONTAL_ALIGNMENT_CENTER, 280, 19, 5, Color.BLACK)
 	draw_string(ArenaUi.BODY, pos, message, HORIZONTAL_ALIGNMENT_CENTER, 280, 19, tint)
 
+func camp_color(i: int) -> Color:
+	if i == BOSS:
+		return GOLD
+	var player: Player = arena._players.get(Net.local_id())
+	if player and player.camp_levels[2] and player.camp_levels[3] and player.camp_power() < 12 and starter_earned.has(player.peer_id):
+		return GOLD
+	var pool := reward_pool(Net.local_id(), i)
+	if pool == PASSIVES:
+		return Color.PLUM
+	return Choice.T.FOAM if pool == ULTS else BLUE
+
+func camp_label(i: int) -> String:
+	if i == BOSS:
+		return "BOSS BONKER"
+	var pool := reward_pool(Net.local_id(), i)
+	if pool == WEAPONS:
+		return "DEFEAT FOR WEAPON"
+	var player: Player = arena._players.get(Net.local_id())
+	if player and player.camp_levels[2] and player.camp_levels[3] and player.camp_power() < 12:
+		return "UPGRADE"
+	if pool == MOVES:
+		return "WEAPON / RMB"
+	return "PASSIVE" if pool == PASSIVES else "ULTIMATE"
+
 func _draw() -> void:
 	if not arena._running or arena._over:
 		return
 	for i in points.size():
-		var col := GOLD if i == BOSS else (BLUE if i < 2 else Color.PLUM)
-		if creeps.has(i):
-			var e: Enemy = creeps[i]
-			draw_arc(points[i], 70, 0, TAU, 48, Color(col, 0.65), 3)
-			caption(e.position + Vector2.UP * (195 if i == BOSS else 83), LABELS[i], col)
-		elif not closing() and is_finite(due[i]) and due[i] < 150:
-			caption(points[i], "%s  %ds" % [LABELS[i], maxi(0, ceili(due[i] - elapsed))], col)
+		var col := camp_color(i)
+		var live := members(i)
+		if not live.is_empty():
+			draw_arc(points[i], 83, 0, TAU, 48, Color(col, 0.65), 3)
+			if i == BOSS:
+				caption(creeps[i].position + Vector2.UP * 195, camp_label(i), col)
+			else:
+				caption(points[i] + Vector2.UP * 116, "%s  %d/3" % [camp_label(i), live.size()], col)
+		elif not closing() and is_finite(due[i]) and due[i] < CLOSE and due[i] - elapsed <= 10:
+			caption(points[i] + Vector2.DOWN * 68, "%s  %ds" % [camp_label(i), maxi(0, ceili(due[i] - elapsed))], col)
 	for p: Player in arena._players.values():
 		if p.down:
 			continue
 		var golden: bool = p.weapons[0] and p.weapons[0].display_name == "Golden Bonk"
 		var label := "GOLDEN BONK ×%d" % p.weapons[0].uses if golden else ""
-		if arena._stats[p.peer_id].streak >= 3:
+		if not final and arena._stats[p.peer_id].streak >= 3:
 			label += "  WANTED"
 		if label != "":
 			caption(p.position + Vector2.UP * 105, label, GOLD)

@@ -33,8 +33,57 @@ func test_mode_config() -> void:
 
 func test_ring_timing() -> void:
 	assert_eq(Friendslop.ring_size(0), Friendslop.ring_size(150))
+	assert_eq(Friendslop.ring_size(180), 580.0)
 	assert_gt(Friendslop.ring_size(180), Friendslop.ring_size(210))
 	assert_eq(Friendslop.ring_size(240), 0.0)
+
+func test_quarters_opening_lanes() -> void:
+	var map := Arenas.create(0)
+	track(map)
+	map.generate_arena(false)
+	var starts: Array[Vector2] = []
+	var lanes := [2, 3, 0, 1, 2, 3, 0, 1]
+	for seat in lanes.size():
+		var spawn := Friendslop.opening(map, seat)
+		assert_true(map.is_reachable(spawn) and not map.off_ground(spawn))
+		for prior in starts:
+			assert_gt(spawn.distance_to(prior), 300.0)
+		starts.append(spawn)
+		for index in Friendslop.BOSS:
+			var camp: Vector2 = map.spawn_point + Friendslop.QUARTER_CAMPS[index]
+			assert_eq(Friendslop.open_near(map, camp), camp)
+			assert_gt(spawn.distance_to(camp), 300.0)
+			if index == lanes[seat]:
+				assert_eq(map.nav_length(spawn, camp), 320.0)
+
+func test_camp_waves_and_pacing() -> void:
+	var totals := [27, 40, 54, 65]
+	for phase in 4:
+		assert_eq(Friendslop.wave(phase * 30.0), phase)
+		assert_eq(Friendslop.wave(phase * 30.0 + 29.99), phase)
+		var group: Array = Friendslop.WAVES[phase]
+		assert_eq(group.size(), 3)
+		assert_eq(group[0] + group[1] + group[2], totals[phase])
+	assert_eq(Friendslop.wave(149.9), 3)
+	assert_eq(Friendslop.reset_delay(2), 20.0)
+	assert_eq(Friendslop.reset_delay(4), 17.0)
+	assert_eq(Friendslop.reset_delay(8), 16.0)
+
+func test_rank_effects_and_mode_isolation() -> void:
+	var p := _player()
+	p.ai = BotBrain.new() # Offline fixture has no multiplayer authority or popup UI.
+	p.camp_levels = [3, 3, 3, 3]
+	assert_eq(p.camp_bonus(1), 0)
+	p.camp_match = true
+	assert_eq(p.camp_bonus(1), 2)
+	p.equip_passive("vampire")
+	assert_true(is_equal_approx(p.hero.lifesteal, 0.2))
+	p.equip_passive("bulwark")
+	assert_true(is_equal_approx(p.hero.front_mult, 0.67))
+	assert_eq(p.hero.lifesteal, 0.0)
+	var reduced := Friendslop.ult_cost(p, "judgement")
+	p.camp_levels[3] = 1
+	assert_true(is_equal_approx(reduced, 0.8 * Friendslop.ult_cost(p, "judgement")))
 
 func test_survival_roster() -> void:
 	var roster := Hero.all().duplicate()
@@ -46,11 +95,19 @@ func test_survival_roster() -> void:
 		assert_true(id in Friendslop.MOVES or "ult_" + id in Friendslop.ULTS, id)
 	for id: String in FsWeapon.DEFS:
 		assert_true(id in Friendslop.WEAPONS, id)
-		assert_true(id in Friendslop.SPECIAL_WEAPONS or id in Draft.WEAPONS, id)
+		assert_true(id in Friendslop.WEAPON_STATS, id)
 	for id: String in FsLoot.PASSIVES:
 		assert_true("pas_" + id in Friendslop.PASSIVES, id)
 	for id: String in Friendslop.MOVES + Friendslop.ULTS + Friendslop.PASSIVES + Friendslop.WEAPONS:
 		assert_true(id in Friendslop.HINT or id in Friendslop.SKILL_ROLES, id)
+
+func test_unique_evolution_descriptions() -> void:
+	var names := {}
+	for id: String in Friendslop.MOVES + Friendslop.ULTS + Friendslop.PASSIVES + Friendslop.WEAPONS + ["bonk"]:
+		var effect: String = Player.EVO.TEXT.get(id, "")
+		assert_true(effect != "" and not names.has(effect), id)
+		names[effect] = true
+	assert_eq(names.size(), 63)
 
 func test_survival_offer_excludes_equipped_and_last_hand() -> void:
 	for pool: Array in [Friendslop.MOVES, Friendslop.ULTS, Friendslop.PASSIVES, Friendslop.WEAPONS]:

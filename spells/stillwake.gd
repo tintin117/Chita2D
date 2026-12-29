@@ -111,4 +111,6 @@ func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	f.z_index = 3
 	caster.get_parent().add_child(f)
 	f.global_position = spot(caster.global_position, aim_pos)
+	if caster is Player and caster.evolved("ult_stillwake"):
+		Player.EVO.pulse(caster, f.global_position, RADIUS, f.dur + 0.13, 10, Player.EVO.VOID_TINT, "pull", false, 0, Vector2(1, 0.5))
 	return cooldown

@@ -9,9 +9,9 @@ Design review of the current working tree. All tuning below is a playtest propos
 | Mode | What players learn | What to ship |
 |---|---|---|
 | Friendslop, default | Where to stand, when to hook, when to steal | Equal Bonkers, temporary weapons, marked leader worth two points, first to 10 points or highest after 180 seconds |
-| Crown | Who to chase, when to disengage, which hero suits me | Hero select with six tested picks, existing 60-point target, +2 for killing the holder, 180-second cap, match events off for the first test |
+| Crown | Who to chase, when to disengage, which hero suits me | Pillar Court, six heroes, Royal Roar on dash, 55 points or 180 seconds, +3 for killing the holder, no random drops or events |
 
-Use a bounty poster over the Friendslop leader and reserve the physical crown for Crown. Explain the difference on the score bar. Show a 10-second tiebreak countdown on a tied finish, then declare a draw if still tied. Check Crown's bounty crossing 60 immediately, even when the killer hasn't picked up the crown.
+Use a bounty poster over the Friendslop leader and reserve the physical crown for Crown. Explain the difference on the score bar. Crown enters Final Hunt at 44 points. At timeout, leaders tied on visible points fight for three uninterrupted seconds of possession. Killing the holder can win immediately at 55.
 
 Start with FFA and three distinct maps. Test Pillar Court for cover, Three Bridges for hook fights and Four Quarters for flanks. Keep Classic, Draft Rounds, Auto Arena, Extraction and team variants in development. Classic duplicates the kill race. The other three need their own teaching, pacing and balance work. Keep Gym under Learn. Use one release list for solo, host, network validation and defaults.
 

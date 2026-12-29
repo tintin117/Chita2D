@@ -17,6 +17,7 @@ const DEFS := {
 }
 
 var id := ""
+var evolved_shots := 0
 var slot := 0
 var uses := 1
 var time := 12.0
@@ -94,11 +95,42 @@ func cast_camp(caster: Player, dir: Vector2, pos: Vector2) -> float:
 	damage = maxi(1, roundi(base * mult))
 	if _melee:
 		_melee.damage = damage
+	if display_name != "Golden Bonk" and caster.evolved(id):
+		evolved_shots += 1
+		_evolve(caster, dir, pos)
 	var cd := cast(caster, dir, pos)
 	damage = base
 	if _melee:
 		_melee.damage = base
 	return cd
+
+func _evolve(p: Player, dir: Vector2, pos: Vector2) -> void:
+	var at := p.global_position
+	var scene := p.get_tree().current_scene
+	match id:
+		"slingshot":
+			if evolved_shots % 3 == 0:
+				for angle in [-0.21, 0.21]:
+					Player.EVO.dart(p, at, dir.rotated(angle), 4, 390, Player.EVO.GOLD)
+		"firecracker":
+			for side in [-1, 1]:
+				var point: Vector2 = _lob_target(p, pos, 320) + dir.orthogonal() * 93 * side
+				scene.add_child(Explosion.new().setup(point, 76, 6, 0.73, p))
+		"boomerang":
+			var out := dir.rotated(0.32)
+			var blade := Boomerang.new()
+			blade.setup(at + out * 24, out * 680, 4, true, p)
+			blade.home = p
+			blade.pierce = 99
+			blade.radius = 16
+			scene.add_child(blade)
+		"hammer":
+			if evolved_shots % 2 == 0:
+				Player.EVO.pulse(p, at, 155, 0.25, 6, Player.EVO.GOLD, "launch")
+		"bomb_launcher":
+			Player.EVO.pulse(p, _lob_target(p, pos, 480), 160, 0.51, 0, Player.EVO.VOID_TINT, "pull")
+		"meteor":
+			Player.EVO.pulse(p, _lob_target(p, pos, 450), 192, 0.54, 0, Player.EVO.FIRE, "pull")
 
 func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var scene := caster.get_tree().current_scene
@@ -107,15 +139,23 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 		"slingshot":
 			_bolt(scene, caster, aim_dir, 720.0, 0.55, 9.0, Color(0.85, 0.7, 0.4))
 		"frost_gun":
-			var p := IceBolt.new().setup(from + aim_dir * 28.0, aim_dir * 760.0, damage, true, caster)
+			var p := IceBolt.new()
+			p.setup(from + aim_dir * 28.0, aim_dir * 760.0, damage, true, caster)
 			p.radius = 10.0
 			p.life = 0.5
 			p.color = Color(0.55, 0.88, 1.0)
+			if evolved_shots > 0 and evolved_shots % 4 == 0:
+				p.freeze_hit = true
+				p.radius = 15
+				p.color = Color.WHITE
 			scene.add_child(p)
 		"gatling":
 			var rng: RandomNumberGenerator = caster.get("rng")
 			var dir := aim_dir.rotated(rng.randf_range(-0.09, 0.09))
-			_bolt(scene, caster, dir, 800.0, 0.55, 8.0, Color(1.0, 0.9, 0.35))
+			if evolved_shots > 0 and evolved_shots % 5 == 0:
+				Player.EVO.dart(caster, from, aim_dir, damage + 3, 550, Player.EVO.ICE, 3)
+			else:
+				_bolt(scene, caster, dir, 800.0, 0.55, 8.0, Color(1.0, 0.9, 0.35))
 		"hammer":
 			return _melee.cast(caster, aim_dir, aim_pos)
 		"firecracker":
@@ -133,10 +173,12 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 			b.radius = 16.0
 			scene.add_child(b)
 		"rocket":
-			var r := Rocket.new().setup(from + aim_dir * 30.0, aim_dir * 900.0, damage, true, caster)
+			var r := Rocket.new()
+			r.setup(from + aim_dir * 30.0, aim_dir * 900.0, damage, true, caster)
 			r.radius = 12.0
 			r.life = 1.0
 			r.silent = true
+			r.afterblast = evolved_shots > 0
 			scene.add_child(r)
 		"meteor":
 			var rng: RandomNumberGenerator = caster.get("rng")
@@ -193,6 +235,14 @@ class Lob extends Node2D:
 
 ## Frost Gun bolt: a hit also slows the victim (applied on the victim's own peer, which is the one that simulates its movement).
 class IceBolt extends Projectile:
+	var freeze_hit := false
+
+	func _damage_body(body: Node, amount: int, from: Vector2) -> bool:
+		var landed := super._damage_body(body, amount, from)
+		if landed and freeze_hit:
+			Spell.freeze(body, 0.32)
+		return landed
+
 	func _on_body_entered(body: Node) -> void:
 		var live: bool = not passes(body)
 		super(body)
@@ -238,6 +288,7 @@ class Boomerang extends Projectile:
 
 ## Rocket: explodes on the first body or when its fuel runs out. The blast, not the missile, does the damage.
 class Rocket extends Projectile:
+	var afterblast := false
 	var _done := false
 
 	func _physics_process(delta: float) -> void:
@@ -258,6 +309,9 @@ class Rocket extends Projectile:
 		_done = true
 		var boom := Explosion.new().setup(global_position, 150.0, damage, 0.03, source)
 		get_parent().add_child.call_deferred(boom)
+		if afterblast:
+			var echo := Explosion.new().setup(global_position, 107, 8, 0.48, source)
+			get_parent().add_child.call_deferred(echo)
 		queue_free()
 
 	func _draw() -> void:

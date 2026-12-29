@@ -1,5 +1,18 @@
 # Chita — Design Pillars & Crown Mode
 
+## Current playable prototype
+
+Crown is a free-for-all on Pillar Court. Knight, Rogue, Mage, Ranger, Tidecaller and Shade have their full kits. The first four players spawn 640 px from the centre on opposite diagonals. Random drops and events are disabled.
+
+- The crown appears at 5 seconds. Earn 1 point per second worn and 3 for killing the holder. First to 55 wins, otherwise the highest score after 180 seconds wins.
+- The holder moves 10% slower. Dash becomes Royal Roar. After a 0.28 s warning, push enemies within 210 px of the cast point away without dealing damage. The personal 7 s cooldown survives a change of holder.
+- A dropped crown unlocks after 1 s and returns to the centre after 6 s. A water death returns it immediately with the same pickup delay.
+- Final Hunt starts at 44 points. When the timer expires with a tie on displayed points, the crown returns to the centre. Only tied leaders can collect it. Others can still interfere. Scoring stops and three continuous seconds of possession wins.
+
+Run `godot --headless --script res://tests/_crown_smoke.gd` to check Roar, recovery and overtime. Append `-- --bounty` for the instant victory check or `-- --bots --pick=ranger` for an accelerated four-bot match.
+
+## Original proposal
+
 Status: proposal, 2026-11-26. Research + diagnosis of the current 4-player FFA, then the plan.
 
 ## 1. Where the pillars come from

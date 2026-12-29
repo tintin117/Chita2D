@@ -130,6 +130,13 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	c.position = caster.global_position + Vector2(0, 10)
 	c.z_index = 2
 	caster.get_parent().add_child(c)
+	if caster is Player and caster.evolved("ult_fault_line"):
+		var back := Crack.new()
+		back.caster = caster
+		back.dir = -c.dir
+		back.position = c.position
+		back.z_index = 2
+		caster.get_parent().add_child(back)
 	if caster.has_method("root"):
 		caster.root(grow_time())   # he plants his feet while the crack runs
 	return cooldown

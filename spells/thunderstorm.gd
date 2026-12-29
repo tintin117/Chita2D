@@ -48,6 +48,7 @@ class Storm extends Node2D:
 	var dmg := 9
 	var _age := 0.0
 	var _next := STRIKE_EVERY
+	var chain := false
 	var _struck := {}                   ## foe -> strikes so far (the shred)
 	var _fx: HunFX2D
 	var _stopped := false
@@ -70,7 +71,8 @@ class Storm extends Node2D:
 			var e := Thunderstorm.pick(global_position, Spell.foes(caster))
 			if e:
 				var n: int = _struck.get(e, 0)
-				e.take_damage(Thunderstorm.strike_damage(dmg, n), e.global_position, true, caster, IMPACT)
+				if e.take_damage(Thunderstorm.strike_damage(dmg, n), e.global_position, true, caster, IMPACT) and chain:
+					Player.EVO.arc(caster, e.global_position, e, 185, 3)
 				_struck[e] = n + 1
 				SorcererHunFx.blast(get_parent(), e.global_position + Vector2(0, 14))
 				LightningBolt.victim_impact(e)   # the strike is silent (no stagger), so it has no confirmed-hit art: the flash plays here
@@ -94,6 +96,7 @@ func worth_casting(caster: Node2D, _aim_pos: Vector2) -> bool:
 func cast(caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var s := Storm.new()
 	s.caster = caster
+	s.chain = caster is Player and caster.evolved("ult_thunderstorm")
 	s.dmg = damage
 	s.global_position = caster.global_position
 	caster.get_parent().add_child(s)

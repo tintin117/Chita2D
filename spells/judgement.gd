@@ -112,6 +112,8 @@ class Slam extends Node2D:
 		if not is_instance_valid(caster) or caster.down:
 			return
 		Sfx.play("slam", global_position, 0.0, 0.8)
+		if caster is Player and caster.evolved("ult_judgement"):
+			Player.EVO.fan(caster, global_position, 6, 6, 295, Player.EVO.GOLD)
 		for e in Judgement.caught(global_position, Spell.foes(caster)):
 			if not e.take_damage(dmg, global_position, false, caster, KnightFx.SLAM):
 				continue   # dodged (dash / phase): no stun, no shove

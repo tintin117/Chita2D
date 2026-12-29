@@ -17,6 +17,7 @@ class Curse extends Node2D:
 
 	func _ready() -> void:
 		add_to_group("dodgeables")
+	var spread := false
 	var target: Node2D
 	var life := RANGE / SPEED
 
@@ -38,6 +39,12 @@ class Curse extends Node2D:
 				continue
 			if e.has_method("hex"):
 				e.hex(TIME)
+				if spread:
+					for other in Spell.foes(caster):
+						if other != e and other is Player and not other.dodging() and e.global_position.distance_to(other.global_position) <= 145:
+							other.hex(0.68)
+							ImpactFx.ring(get_parent(), other.global_position, COLOR, 45)
+							break
 			Sfx.play("cluck", global_position)
 			queue_free()
 			return
@@ -67,6 +74,7 @@ func aim(caster: Node2D, dir: Vector2) -> Vector2:
 func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	var c := Curse.new()
 	c.caster = caster
+	c.spread = caster is Player and caster.evolved("cluckcurse")
 	c.dir = aim_dir.normalized() if aim_dir != Vector2.ZERO else Vector2.RIGHT
 	c.target = lock if is_instance_valid(lock) else null
 	if c.target:

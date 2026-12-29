@@ -10,6 +10,10 @@ class_name GameMode extends RefCounted
 const CLASSIC := "classic"
 const FRIENDSLOP := "friendslop"
 const CROWN := "crown"
+const CROWN_ARENA := 1 # Pillar Court
+# Team markers are west first, then east. Open on opposite diagonals at equal range.
+const CROWN_STARTS := [2, 7, 6, 3, 0, 5, 4, 1]
+const CROWN_HEROES := ["knight", "rogue", "wizard", "ranger", "tidecaller", "shade"]
 const ROUNDS := "rounds"
 const EXTRACTION := "extraction"
 const MODES := [CLASSIC, CROWN, FRIENDSLOP, ROUNDS, EXTRACTION]
@@ -30,11 +34,11 @@ const CONFIG := {
 		"pickup_every": 15.0, "first_pickup": 3.0, "max_pickups": 2, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 3, "drop_per_deaths": 3, "pickup_life": 15.0, "channel": [0.0, 0.5, 1.0], "centre_rares": true, "events": true,
 		"kill_limit": 15, "time_limit": 300.0, "weapons": false, "crown": false},
-	CROWN: {"name": "Crown", "blurb": "Grab the crown, wear it to score. Everyone hunts the king.", "hero_pick": true, "hero": "",
+	CROWN: {"name": "Crown", "blurb": "Hold for 1 pt/s. Take down the king for +3. First to 55 or highest after 3 min.", "hero_pick": true, "hero": "",
 		"pickup_every": 15.0, "first_pickup": 3.0, "max_pickups": 2, "spawn_clear": 380.0, "apart": 300.0,
-		"drop_after_deaths": 3, "drop_per_deaths": 3, "pickup_life": 15.0, "channel": [0.0, 0.5, 1.0], "centre_rares": false, "events": true,
-		"kill_limit": 0, "time_limit": 300.0, "weapons": false, "crown": true,
-		"score_limit": 60, "crown_delay": 5.0, "crown_grace": 2.0, "crown_reset": 10.0, "crown_bounty": 2, "crown_speed": 0.85},
+		"drop_after_deaths": 3, "drop_per_deaths": 3, "pickup_life": 15.0, "channel": [0.0, 0.5, 1.0], "centre_rares": false, "events": false,
+		"kill_limit": 0, "time_limit": 180.0, "weapons": false, "crown": true,
+		"score_limit": 55, "crown_delay": 5.0, "crown_grace": 1.0, "crown_reset": 6.0, "crown_bounty": 3, "crown_speed": 0.90},
 	FRIENDSLOP: {"name": "Friendslop", "blurb": "Hit camps or get your first KO for skills. Hunt Boss Bonker. Last alive wins. No respawns in the final minute.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 0.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 250.0, "apart": 350.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,

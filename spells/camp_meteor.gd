@@ -139,6 +139,8 @@ func worth_casting(caster: Node2D, aim_pos: Vector2) -> bool:
 
 func cast(caster: Node2D, _aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var points := impact_points(caster.global_position, aim_pos)
+	if drops == 2 and caster is Player and caster.evolved("ult_meteor_storm"):
+		points.append(points[0] + (points[1] - points[0]).rotated(-2.0 * PI / 3.0))
 	# Player seeds this RNG from the shared cast before every peer reaches here.
 	_last_repeat_drops = bonus_drops(caster.rng.randf()) if caster is Player and repeat_chance_pct > 0 else 0
 	for i in _last_repeat_drops:

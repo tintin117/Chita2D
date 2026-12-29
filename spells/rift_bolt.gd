@@ -81,6 +81,8 @@ func cast(caster: Node2D, aim_dir: Vector2, _aim_pos: Vector2) -> float:
 	p.radius = 18.0
 	p.life = RANGE / SPEED
 	p.stun = BASE_STUN * roll
+	if caster is Player and caster.evolved("rift_bolt"):
+		p.pierce = 1
 	p.color = COLOR
 	p.power = inverse_lerp(Chaos.LO, Chaos.HI, roll)
 	if is_instance_valid(lock):

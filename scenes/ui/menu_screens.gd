@@ -168,10 +168,10 @@ func _arena_shot(index: int) -> Texture2D:
 	var path := "res://assets/ui/menu/arenas/arena_%d.jpg" % index
 	return load(path) as Texture2D if ResourceLoader.exists(path) else SHOT
 
-func _seg_row(col: Control, title: String, value: String, step: Callable, locked := false, tone := T.CREAM) -> void:
+func _seg_row(col: Control, title: String, value: String, step: Callable, locked := false, tone := T.CREAM, tag := "") -> void:
 	var seg := CU.Seg.new(value, step, 170.0, tone)
 	seg.lock(locked)
-	col.add_child(CU.OptRow.new(title, "", seg, 54.0, 300.0))
+	col.add_child(CU.OptRow.new(title, tag, seg, 54.0, 300.0))
 
 func _opt_name(opts: Array, value: int) -> String:
 	for o in opts:
@@ -526,18 +526,20 @@ func _room() -> void:
 	var col := _col(rules, "Rules")
 	var st: Dictionary = Net.settings
 	var lock := not host
+	var crown := Net.mode == GameMode.CROWN
+	var playtest_tag := "PLAYTEST DEFAULT" if crown else ""
 	_seg_row(col, "Game mode", GameMode.title(Net.mode), func(d: int) -> void:
 		Net.set_mode(GameMode.MODES[posmod(GameMode.MODES.find(Net.mode) + d, GameMode.MODES.size())])
-		changed.emit(), lock)
+		changed.emit(), lock, T.CREAM, playtest_tag)
 	var extraction := GameMode.is_extraction(Net.mode)
-	if not extraction:
+	if not extraction and not crown:
 		_seg_row(col, "Teams", "Teams (2 v 2)" if Net.is_team_mode() else "Free-for-all", func(_d: int) -> void:
 			Net.set_setting("mode", "ffa" if Net.is_team_mode() else "tdm")
 			changed.emit(), lock)
 	_seg_row(col, "Arena", Arenas.info(Net.arena).name, func(d: int) -> void:
 		Net.set_arena(Net.arena + d)
-		changed.emit(), lock)
-	if not extraction and not GameMode.is_rounds(Net.mode):
+		changed.emit(), lock or crown, T.CREAM, playtest_tag)
+	if not crown and not extraction and not GameMode.is_rounds(Net.mode):
 		_seg_row(col, "Score to win", _opt_name(KILL_OPTIONS, st.kill_limit), func(d: int) -> void:
 			Net.set_setting("kill_limit", _opt_step(KILL_OPTIONS, st.kill_limit, d))
 			changed.emit(), lock)
@@ -640,12 +642,14 @@ func _solo() -> void:
 	_stage.add_child(CU.heading("Practice vs bots"))
 	var rules := _panel(52, 690)
 	var col := _col(rules, "Rules")
+	var crown := Net.mode == GameMode.CROWN
+	var playtest_tag := "PLAYTEST DEFAULT" if crown else ""
 	_seg_row(col, "Game mode", GameMode.title(Net.mode), func(d: int) -> void:
 		Net.set_mode(GameMode.MODES[posmod(GameMode.MODES.find(Net.mode) + d, GameMode.MODES.size())])
-		changed.emit())
+		changed.emit(), false, T.CREAM, playtest_tag)
 	_seg_row(col, "Arena", Arenas.info(Net.arena).name, func(d: int) -> void:
 		Net.set_arena(Net.arena + d)
-		changed.emit())
+		changed.emit(), crown, T.CREAM, playtest_tag)
 	_seg_row(col, "Bots", "%d bot%s" % [bots, "" if bots == 1 else "s"], func(d: int) -> void:
 		bots = wrapi(bots + d, 1, Net.MAX_PLAYERS)
 		changed.emit())

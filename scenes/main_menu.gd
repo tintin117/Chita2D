@@ -356,7 +356,7 @@ func _mode_stepper() -> Stepper:
 func _solo() -> void:
 	_title("Practice vs Bots")
 	_box.add_child(_caption("ARENA  %d / %d" % [Net.arena + 1, Arenas.LIST.size()]))
-	_box.add_child(_arena_stepper())
+	_box.add_child(_caption(Arenas.info(Net.arena).name) if Net.mode == GameMode.CROWN else _arena_stepper())
 	_box.add_child(_blurb(Arenas.info(Net.arena).blurb))
 	_box.add_child(_caption("RULESET"))
 	_box.add_child(_mode_stepper())
@@ -499,7 +499,9 @@ func _settings_rows(into: VBoxContainer, host: bool) -> void:
 	]
 	if GameMode.is_rounds(Net.mode):   # the match ends by elimination: the time and kill limits do not apply
 		lines = lines.slice(0, 3)
-	if GameMode.is_friendslop(Net.mode):
+	if Net.mode == GameMode.CROWN:
+		lines = [["Arena", Arenas.info(Net.arena).name, Callable()], lines[1], ["Crown", "3 min • Solo", Callable()]]
+	elif GameMode.is_friendslop(Net.mode):
 		lines = [lines[0], lines[1], ["Survival", "4 min • Solo", Callable()]]
 	elif GameMode.is_extraction(Net.mode):   # its own map, teams and timers: only the ruleset applies
 		lines = [lines[1]]
@@ -507,7 +509,7 @@ func _settings_rows(into: VBoxContainer, host: bool) -> void:
 		lines.append(["Friendly fire", "On" if st.friendly_fire else "Off",
 			func(_d: int) -> void: Net.set_setting("friendly_fire", not st.friendly_fire)])
 	for line in lines:
-		var value: Control = Stepper.new(line[1], line[2]) if host else ArenaUi.label(line[1], 18)
+		var value: Control = Stepper.new(line[1], line[2]) if host and line[2].is_valid() else ArenaUi.label(line[1], 18)
 		into.add_child(_setting(line[0], value))
 
 func _opt_name(opts: Array, value: int) -> String:

@@ -7,6 +7,8 @@ class_name Enemy extends CharacterBody2D
 
 signal died(enemy: Enemy)                                  ## authority only
 signal hurt_by(peer: int)
+var camp_scale := 1.0
+var camp_rest := Vector2.INF
 var camp_home := Vector2.INF
 var leash := 160.0
 signal winding(enemy: Enemy, dir: Vector2, move: String)   ## authority only: an attack was started
@@ -73,11 +75,12 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1 | 4 | Player.LOW_MASK
 	var unit := "E1Footsoldier"   # the HD Enemy pack: creeps no longer wear heroes' bodies
-	var scale_f := 1.0
+	var scale_f := camp_scale
 	var anims := {}
 	match kind:
 		"grunt":
 			max_hp = 40; speed = 185.0
+			bar_y *= camp_scale
 			anims = {"attack": [UNITS % [unit, "Attack1.png"], 15, 30.0, false]}
 		"archer":
 			max_hp = 25; speed = 135.0
@@ -235,7 +238,8 @@ func _hunt() -> void:
 			target = p
 	if target == null:
 		if camp_home.is_finite():
-			velocity = (camp_home - position).limit_length(1.0) * speed
+			var rest := camp_rest if camp_rest.is_finite() else camp_home
+			velocity = (rest - position).normalized() * speed if position.distance_to(rest) > 4 else Vector2.ZERO
 		return
 	var to := target.global_position - global_position
 	if not _awake:
@@ -277,7 +281,9 @@ func _chase(dir: Vector2, dist: float, prey_velocity := Vector2.ZERO) -> void:
 			velocity = dir * speed
 			if _cd <= 0.0:
 				_pattern += 1
-				_attack(dir, ["charge", "ring", "summon"][(_pattern - 1) % 3])
+				# Local summons would bypass Friendslop's host-owned camp roster.
+				var pattern := ["charge", "ring"] if camp_home.is_finite() else ["charge", "ring", "summon"]
+				_attack(dir, pattern[(_pattern - 1) % pattern.size()])
 
 ## Boids: `want` (where this creep itself is going), pushed off creeps it crowds and pulled along with its pack.
 # ponytail: every creep looks at every creep (dozens at most); a spatial grid if waves reach hundreds.
@@ -433,7 +439,12 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			if burn == 0:
 				_burn_tick = Player.BURN_TICK
 				_burn_decay = Player.BURN_DECAY
-			burn = mini(burn + 1, Player.BURN_MAX)
+			if burn >= 3 and by.evolved("pas_kindling"):
+				burn = 0
+				amount += 9
+				ImpactFx.ring(get_parent(), global_position, Player.EVO.FIRE, 74)
+			else:
+				burn = mini(burn + 1, Player.BURN_MAX)
 			_burn_by = by
 	hp = maxi(hp - amount, 0)
 	if by and amount > 0:
@@ -470,7 +481,7 @@ func _tick_burn(delta: float) -> void:
 		return
 	_burn_tick -= delta
 	if _burn_tick <= 0.0:
-		_burn_tick += Player.BURN_TICK
+		_burn_tick += _burn_by.camp_burn_interval() if is_instance_valid(_burn_by) and _burn_by is Player else Player.BURN_TICK
 		_burning = true
 		take_damage(burn, global_position, true, _burn_by if is_instance_valid(_burn_by) else null)
 		_burning = false
