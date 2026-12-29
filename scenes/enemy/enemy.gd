@@ -6,6 +6,9 @@ class_name Enemy extends CharacterBody2D
 ## (DraftRounds). Casts run on every peer, so every peer calls take_damage / stun / apply_slow on its own copy.
 
 signal died(enemy: Enemy)                                  ## authority only
+signal hurt_by(peer: int)
+var camp_home := Vector2.INF
+var leash := 160.0
 signal winding(enemy: Enemy, dir: Vector2, move: String)   ## authority only: an attack was started
 
 const UNITS := "res://assets/isometric_character/%s/%s"
@@ -184,6 +187,8 @@ func _drive(delta: float) -> void:
 		velocity = Vector2.ZERO
 	velocity += knock
 	move_and_slide()
+	if camp_home.is_finite() and position.distance_to(camp_home) > leash:
+		position = camp_home + (position - camp_home).limit_length(leash)
 	net_pos = position
 
 ## A puppet: ease to where the host has it and run the attack the host announced.
@@ -224,9 +229,13 @@ func _prey() -> Array:
 func _hunt() -> void:
 	var target: Player = null
 	for p: Player in _prey():
+		if camp_home.is_finite() and p.position.distance_to(camp_home) > leash + 90.0:
+			continue
 		if target == null or global_position.distance_squared_to(p.global_position) < global_position.distance_squared_to(target.global_position):
 			target = p
 	if target == null:
+		if camp_home.is_finite():
+			velocity = (camp_home - position).limit_length(1.0) * speed
 		return
 	var to := target.global_position - global_position
 	if not _awake:
@@ -427,6 +436,8 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			burn = mini(burn + 1, Player.BURN_MAX)
 			_burn_by = by
 	hp = maxi(hp - amount, 0)
+	if by and amount > 0:
+		hurt_by.emit(by.peer_id)
 	if not silent and _state != "charge" and kind != "boss":
 		knock = (global_position - from_pos).normalized() * KNOCK
 	_spawn_number(amount)

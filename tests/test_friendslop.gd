@@ -22,15 +22,58 @@ func test_mode_config() -> void:
 	var f := GameMode.cfg("friendslop")
 	assert_true(c.hero_pick and not f.hero_pick, "Friendslop skips the hero pick")
 	assert_eq(f.hero, "bonker")
-	assert_true(f.pickup_every < c.pickup_every, "drops come faster")
-	assert_gt(f.max_pickups, c.max_pickups, "more drops at once")
+	assert_eq(f.max_pickups, 0, "fixed camps replace random pickups")
+	assert_eq(f.time_limit, 240.0)
+	assert_eq(f.kill_limit, 0)
 	assert_true(f.spawn_clear < c.spawn_clear, "drops spread beyond the centre")
 	assert_eq(c.pickup_every, PvpMatch.PICKUP_EVERY, "Classic's numbers match the match constants")
 	assert_eq(c.max_pickups, PvpMatch.MAX_PICKUPS)
-	assert_eq(f.drop_after_deaths, 0, "Friendslop drops from the first second")
-	assert_true(f.channel.is_empty() and f.pickup_life == 0.0, "Friendslop: walk over it, it never despawns")
-	assert_false(f.events, "Friendslop has its slot machine, no match event")
+	assert_false(f.events)
 	assert_eq(c.kill_limit, Net.DEFAULT_SETTINGS.kill_limit, "Classic's limit matches the lobby default")
+
+func test_ring_timing() -> void:
+	assert_eq(Friendslop.ring_size(0), Friendslop.ring_size(150))
+	assert_gt(Friendslop.ring_size(180), Friendslop.ring_size(210))
+	assert_eq(Friendslop.ring_size(240), 0.0)
+
+func test_survival_roster() -> void:
+	var roster := Hero.all().duplicate()
+	roster.append_array([Hero.secret(), Hero.six_seven()])
+	for h: Hero in roster:
+		assert_true(h.rmb_skill in Friendslop.MOVES, h.id)
+		assert_true("ult_" + h.ult_skill in Friendslop.ULTS, h.id)
+	for id: String in DraftMove.DEFS:
+		assert_true(id in Friendslop.MOVES or "ult_" + id in Friendslop.ULTS, id)
+	for id: String in FsWeapon.DEFS:
+		assert_true(id in Friendslop.WEAPONS, id)
+		assert_true(id in Friendslop.SPECIAL_WEAPONS or id in Draft.WEAPONS, id)
+	for id: String in FsLoot.PASSIVES:
+		assert_true("pas_" + id in Friendslop.PASSIVES, id)
+	for id: String in Friendslop.MOVES + Friendslop.ULTS + Friendslop.PASSIVES + Friendslop.WEAPONS:
+		assert_true(id in Friendslop.HINT or id in Friendslop.SKILL_ROLES, id)
+
+func test_survival_offer_excludes_equipped_and_last_hand() -> void:
+	for pool: Array in [Friendslop.MOVES, Friendslop.ULTS, Friendslop.PASSIVES, Friendslop.WEAPONS]:
+		var hand := Friendslop.draw(pool, pool[0], pool.slice(1, 4))
+		assert_eq(hand.size(), 3)
+		for item: String in hand:
+			assert_false(item in pool.slice(0, 4))
+			assert_eq(hand.count(item), 1)
+
+func test_fixed_camps_all_arenas() -> void:
+	for index in Arenas.LIST.size():
+		var map := Arenas.create(index)
+		track(map)
+		map.generate_arena(false)
+		var center := Friendslop.open_near(map, map.spawn_point)
+		var spots: Array[Vector2] = []
+		for offset: Vector2 in Friendslop.OFFSETS:
+			var point := Friendslop.open_near(map, center + offset)
+			var label: String = Arenas.info(index).name
+			assert_true(map.is_reachable(point) and not map.off_ground(point), label)
+			for prior in spots:
+				assert_gt(point.distance_to(prior), 200.0, label)
+			spots.append(point)
 
 func test_bonker_is_modest_and_hidden_from_the_pick() -> void:
 	var b := Hero.by_id("bonker")

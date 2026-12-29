@@ -1,6 +1,6 @@
 class_name GameMode extends RefCounted
 ## Match modes. Classic: everyone picks a hero, a few drops now and then. Friendslop: everyone is the same modest Bonker
-## (LMB bonk + RMB hook) and the power comes from the drops, which fall often and in numbers. Crown: Classic kits, but the
+## (LMB bonk + RMB hook) and hunts at fixed camps before the last stand. Crown: Classic kits, but the
 ## score is time spent wearing the crown (see docs/design_pillars_and_crown_mode.md), so everyone hunts the king.
 ## Draft Rounds: everyone starts as the same Bonker; creep rounds and free-for-all fights with a shop between them, and
 ## match HP that fights take away (Draft, DraftRounds).
@@ -35,10 +35,10 @@ const CONFIG := {
 		"drop_after_deaths": 3, "drop_per_deaths": 3, "pickup_life": 15.0, "channel": [0.0, 0.5, 1.0], "centre_rares": false, "events": true,
 		"kill_limit": 0, "time_limit": 300.0, "weapons": false, "crown": true,
 		"score_limit": 60, "crown_delay": 5.0, "crown_grace": 2.0, "crown_reset": 10.0, "crown_bounty": 2, "crown_speed": 0.85},
-	FRIENDSLOP: {"name": "Friendslop", "blurb": "Same hero for all. Loot the drops, wreck your friends.", "hero_pick": false, "hero": "bonker",
-		"pickup_every": 4.5, "first_pickup": 1.5, "max_pickups": 5, "spawn_clear": 250.0, "apart": 350.0,
+	FRIENDSLOP: {"name": "Friendslop", "blurb": "Hit camps or get your first KO for skills. Hunt Boss Bonker. Last alive wins. No respawns in the final minute.", "hero_pick": false, "hero": "bonker",
+		"pickup_every": 0.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 250.0, "apart": 350.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
-		"kill_limit": 20, "time_limit": 300.0, "weapons": true, "crown": false},
+		"kill_limit": 0, "time_limit": 240.0, "weapons": true, "crown": false},
 	ROUNDS: {"name": "Draft Rounds", "blurb": "Farm creeps, shop, then fight. Lose all your HP and you are out.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,

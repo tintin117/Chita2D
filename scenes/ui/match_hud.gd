@@ -60,6 +60,8 @@ class Board extends Control:
 		return int(arena._score[id]) if _crown_mode() else int(arena._kills[id])
 
 	func _goal_text() -> String:
+		if arena.survival:
+			return arena.survival.status()
 		if arena._rounds:
 			return arena._rounds.label()
 		if arena._tdm:
@@ -220,7 +222,7 @@ class Board extends Control:
 				var nw := T.TEXT_700.get_string_size(p.display_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 17).x
 				draw_texture_rect(ArenaUi.CROWN, Rect2(Vector2(nx + nw + 6, mid - 8), Vector2(16, 16)), false)
 			var first := str(int(arena._score[id])) if crown_mode else str(arena._kills[id])
-			if arena._rounds and arena._score[id] < 0:
+			if (arena._rounds and arena._score[id] < 0) or (arena.survival and arena.survival.final and p.down):
 				first = "OUT"
 			var second := str(arena._kills[id]) if crown_mode else str(arena._deaths[id])
 			MatchHud.outlined(self, T.DISPLAY, Vector2(c1 - 30, mid + 7), first, 20, T.GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 60.0)

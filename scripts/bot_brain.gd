@@ -218,6 +218,9 @@ func think(delta: float) -> void:
 	_emote_age += delta
 	if _emote_age > 2.0:
 		_emote = -1
+	if _p.camp_match and _arena.survival.hunt(_p):
+		_think_creeps(delta)
+		return
 	if _p.pvp_off:
 		_think_creeps(delta)
 		return
@@ -267,6 +270,8 @@ func think(delta: float) -> void:
 	_safety()
 	if _dash_priority != DashPriority.NONE:
 		move = _dash_dir   # Player uses this frame's move as the dash direction
+	if _p.camp_match and _arena.survival.retreat(_p):
+		move = _go(_p.global_position, _arena.survival.center)
 
 # --- Draft Rounds creep rounds: nobody to outthink. Walk to the nearest creep, hit it with whatever reaches, step out of
 # the telegraphs and arrows, and back off when low (dying costs match HP).
