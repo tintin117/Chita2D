@@ -42,7 +42,7 @@ const CONFIG := {
 	FRIENDSLOP: {"name": "Friendslop", "blurb": "Hit camps or get your first KO for skills. Hunt Boss Bonker. Last alive wins. No respawns in the final minute.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 0.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 250.0, "apart": 350.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,
-		"kill_limit": 0, "time_limit": 240.0, "weapons": true, "crown": false},
+		"kill_limit": 0, "time_limit": 225.0, "weapons": true, "crown": false},
 	ROUNDS: {"name": "Draft Rounds", "blurb": "Farm creeps, shop, then fight. Lose all your HP and you are out.", "hero_pick": false, "hero": "bonker",
 		"pickup_every": 15.0, "first_pickup": 0.0, "max_pickups": 0, "spawn_clear": 380.0, "apart": 300.0,
 		"drop_after_deaths": 0, "drop_per_deaths": 0, "pickup_life": 0.0, "channel": [], "centre_rares": false, "events": false,

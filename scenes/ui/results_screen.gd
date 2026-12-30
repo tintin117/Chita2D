@@ -16,6 +16,7 @@ var rows: Array[Dictionary] = []    ## awards: title, who, detail
 var next_label := "Rematch"
 var proceed: Callable
 var can_change_hero := false
+var lobby: Callable   ## host, when the main button is a straight rematch
 var arena_index := 0
 
 var _shot: Texture2D
@@ -44,6 +45,8 @@ func _buttons() -> void:
 	row.add_child(CU.button("Main menu", Net.leave, "", 0.0))
 	if can_change_hero:
 		row.add_child(CU.button("Change hero", func() -> void: Wipe.scene(Net.HERO_SCENE), "", 0.0))
+	if lobby.is_valid():
+		row.add_child(CU.button("Lobby", lobby, "", 0.0))
 	var go := CU.button(next_label if proceed.is_valid() else "Waiting for the host", proceed, "gold" if proceed.is_valid() else "", 200.0)
 	go.disabled = not proceed.is_valid()
 	go.add_theme_font_size_override("font_size", 26)
@@ -132,7 +135,11 @@ func _scoreboard() -> void:
 			draw_texture_rect(CROWN, Rect2(tx, mid - 22, 18, 18), false, Color(1, 1, 1, al))
 		var name_x := tx + (22.0 if e.won else 0.0)
 		draw_string(T.DISPLAY, Vector2(name_x, mid - 2), str(e.name), HORIZONTAL_ALIGNMENT_LEFT, 588 - 44 - 10 - ps - 10 - 148 - 40, 22, Color(T.CREAM, al))
-		draw_string(T.TEXT_600, Vector2(tx, mid + 18), str(e.hero), HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(Color(e.color), al))
+		var detail_w := maxf(r.end.x - 168.0 - tx, 200.0)   # a Friendslop kit is longer than a hero name
+		var detail_px := 14
+		while detail_px > 11 and T.TEXT_600.get_string_size(str(e.hero), HORIZONTAL_ALIGNMENT_LEFT, -1, detail_px).x > detail_w:
+			detail_px -= 1
+		draw_string(T.TEXT_600, Vector2(tx, mid + 18), str(e.hero), HORIZONTAL_ALIGNMENT_LEFT, detail_w, detail_px, Color(Color(e.color), al))
 		# the numbers count up over 0.7 s once the row is in
 		var ck := clampf((_t - (0.2 + i * 0.09) - 0.3) / 0.7, 0.0, 1.0)
 		var colr := r.end.x - 12.0

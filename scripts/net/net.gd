@@ -128,7 +128,9 @@ func start_solo(bots: int, skill: float) -> void:
 	if not roster.is_empty() and not solo:
 		return   # a real lobby is open
 	roster.clear()
+	var pool_seed: int = settings.get("pool_seed", randi() | 1)
 	settings = DEFAULT_SETTINGS.duplicate()
+	settings["pool_seed"] = pool_seed
 	settings.rounds = solo_rounds
 	settings.map_seed = randi()
 	_add(1, my_name, my_hero)
@@ -354,6 +356,7 @@ func _add(id: int, pname: String, hero: String) -> void:
 		start_match.call_deferred()
 
 func _broadcast() -> void:
+	ensure_pool_seed()
 	roster_changed.emit()
 	settings_changed.emit()
 	roster_sync.rpc(roster, settings)
@@ -444,6 +447,19 @@ func roster_sync(r: Dictionary, s: Dictionary) -> void:
 
 # --- match flow ------------------------------------------------------------------
 
+## Friendslop: one item set per lobby session, rolled once and kept until the lobby is left.
+func ensure_pool_seed() -> void:
+	if not settings.has("pool_seed"):
+		settings["pool_seed"] = randi() | 1
+
+## Host only: straight into another match with the same lobby, mode and arena.
+func rematch() -> void:
+	if not multiplayer.is_server() or not in_match or roster.size() < MIN_PLAYERS:
+		return
+	_lock_heroes()
+	settings.map_seed = randi()
+	_begin_match.rpc(roster, settings, mode, arena)
+
 func start_match() -> void:
 	if not multiplayer.is_server() or roster.size() < MIN_PLAYERS or in_match:
 		return
@@ -452,6 +468,7 @@ func start_match() -> void:
 	for r: Dictionary in roster.values():
 		r.ready = false
 	_lock_heroes()
+	ensure_pool_seed()
 	settings.map_seed = randi()
 	settings.erase("camp")   # Extraction: a new match from the lobby is a new run
 	_begin_match.rpc(roster, settings, mode, arena)

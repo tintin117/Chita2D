@@ -1,12 +1,12 @@
 # Friendslop | Why fight before the last minute?
 
-The goal is to be the last player alive. The reason to play again is to try a different way to beat a friend who outplayed you. These are design hypotheses for the Steam prototype.
+The goal is the highest score. Creeps build your kit and players build your score, so every moment asks which one to chase. The reason to play again is to try a different way to beat a friend who outplayed you. These are design hypotheses for the Steam prototype.
 
 | Players | Opening | Midgame | Final minute and rematch | Risk to watch |
 |---|---|---|---|---|
 | Primary • friends in a mixed-skill lobby | Clear a guard with Bonk and Hook | Take a bounty, contest the Golden Bonk, steal it from the carrier | Settle a rivalry in the ring, try a counter next match | One friend wins every camp |
 | Secondary • solo players and build experimenters | Learn one weapon against bots | Try a new RMB, passive and ultimate | Learn which tools work in a small ring | Too many unfamiliar choices to compare |
-| Protected • new or less aggressive players | Choose at your own pace | Damaging a camp enemy earns credit even when someone else finishes it | Retain gear through ordinary deaths | Being eliminated early in the last minute means waiting |
+| Protected • new or less aggressive players | Choose at your own pace | The top damage dealer on a camp gets its reward orb alone for 1.5 seconds, even when someone else finishes it | Retain gear through ordinary deaths | Being eliminated early in the last minute means waiting |
 
 ## Four Quarters baseline
 
@@ -26,14 +26,58 @@ The first two seats are west and east. The next two approach the north and south
 
 - Start with Bonk and Hook. Damage a guard to earn credit on its death. Each camp shows your next reward. The first clear offers a weapon. Later clears fill passive, then ultimate. Choosing Keep on the weapon hand lets you build around Bonk.
 - Every weapon, secondary, passive and ultimate has three levels. Pips show current level. Gold cards offer upgrades and a gold border marks level three. Ranks stay with the slot on swap and reset each match. A full kit gets two upgrade choices and one swap when at least two slots can advance. North and south offer weapon or secondary swaps, west offers passives and east offers ultimates. At maximum level all choices are swaps.
-- Each equipped item is unique across the lobby, except starting Bonk and Hook. Death retains the claim. Swapping releases it. Golden Bonk temporarily covers the weapon and preserves its claim. The host awards contested cards to the first valid request. A taken card gives a free redraw. The last player in a crowded lobby may have fewer than three available weapons.
-- Choose with 1–3 or D-pad left, up and right. Use 4 or D-pad down to keep the current kit. First KO can fill a missing skill slot. Ending a three-kill streak or beating someone at least three total levels ahead gives a reward. One reward maximum per KO. Final life closes all offers.
-- Each clear rewards everyone who damaged any group member once. The last hit on Boss Bonker earns a second choice. The boss arrives at 90 seconds with 180 base HP plus 65 per player. Anyone can grab the three-use Golden Bonk, including after its carrier dies.
-- At 150 seconds all guards and any surviving boss leave. The ring shrinks from 1,180 to 580 px over 30 seconds. At 180 seconds pending picks close and downed players respawn once. The ring closes to zero over the final minute. Last alive wins, with remaining HP then kills breaking timeout ties.
+- Each equipped item is unique across the lobby, except starting Bonk and Hook. Death retains the claim. Swapping discards it: the lobby shares one deck, and a taken item never comes back. Each slot has players + 1 level cards for the whole lobby, and upgrade cards show how many remain. Golden Bonk temporarily covers the weapon and preserves its claim. The host awards contested cards to the first valid request. A taken card gives a free redraw. The last player in a crowded lobby may have fewer than three available weapons.
+- Choose with 1–3 or D-pad left, up and right. Use 4 or D-pad down to keep the current kit. KOs pay score and a heal, never a card. Cards come only from camps and the boss. Final life closes all offers.
+- Each camp clear drops one reward orb. Whoever dealt the most damage to the group can take it alone for 1.5 seconds, then anyone can grab it and steal the pick. The orb's reward follows the grabber's next slot. Boss Bonker arrives at 75 seconds with 180 base HP plus 65 per player. It rewards everyone who dealt at least 15% of its HP, and its top damage dealer wears the Crown. A KO before final life steals the Crown. In final life its wearer gets 40 more shield and 10 seconds of immunity to the ring. Anyone can grab the three-use Golden Bonk, including after its carrier dies.
+- A KO before final life heals the killer 38 HP and erases the victim's damage credit on every camp. A final-life KO heals the killer 15% (16 HP). Final life starts with a shield of 4 per KO before the ring, up to 40. It lasts the whole final life and also absorbs ring damage. Self-KOs and ring deaths pay nothing.
+- At 150 seconds all guards and any surviving boss leave. The ring shrinks from 1,180 to 580 px over 15 seconds, and a death in this window respawns at half health. At 165 seconds pending picks close, downed players respawn once at 55 HP and survivors below 55 HP are raised to 55. The ring closes to zero over the final minute, ending at 225 seconds. The highest score wins: 3 per KO, 2 for ending a three-kill streak, 3 for wearing the Crown at the end and 5 for surviving final life. Kills, then remaining HP, break ties.
+
+## Fight incentive tuning
+
+These numbers are modeled from the rules. No bot or human run has measured them yet.
+
+| Problem | Calculation | Change |
+|---|---|---|
+| Winning a duel left the winner worse off than the loser | Two Bonkers trade about 22 damage per second. The winner of an even duel keeps about 30% of 110 HP, around 33. The loser returns in 3 seconds at 110. There is no passive regeneration | A KO heals 35% of maximum HP, 38 for Bonker. The winner sits near 71 HP. Each even duel still costs about 39 net, so a streak wears down |
+| Dying just before final life was a free full heal | Downed players revived at 110 HP. Survivors kept their damage. The ring burns 10 per second, so a self-KO was easy | Deaths from 150 seconds respawn at 50%. Final life raises survivors to the same 55 HP floor. Dying never beats surviving |
+| 150 to 180 seconds had nothing to win | Camps leave at 150. The farthest start is 1,040 px from center, 460 px outside the final-life ring, which takes 1.7 seconds at 265 px/s | Final life starts at 165. The ring edge moves at 40 px/s. The match ends at 225 seconds and build time is unchanged |
+
+Camps are limited by supply. Four camps on a 28-second reset drop about eight orbs a minute for four players, one per clear, so a fight near an orb decides who gets the pick. The KO heal targets that health cost. It grants no levels, so a strong player gains no permanent lead from kills.
+
+Check in play: KOs per player before 150 seconds, deaths between 150 and 165 seconds, and whether a Vampire build with the KO heal can chain fights without dropping.
+
+## Match events
+
+The host rolls one event at FIGHT and the FIGHT card names it. The rules live in scripts/match_event.gd.
+
+| Event | Effect in Friendslop |
+|---|---|
+| Blademail | 30% of every hit's damage returns to the attacker |
+| Meteor Shower | A meteor falls inside the ring every 20 seconds, with a 2-second warning |
+| Fog | You see only what is near you. No radar, name tags or arrows |
+| Double Drop | Each camp clear drops a second orb on the far side, open to anyone |
+
+The match log records the event and the Crown's final wearer.
+
+## Session items, match log and rematch
+
+A lobby session draws from one seeded item set. The seed is rolled once and kept until the lobby is left, so friends learn the set and can name a counter for the rematch. The lobby and practice screens list the set before the match.
+
+| Lobby | Weapons | Passives | Ultimates | RMB | Total, plus Hook |
+|---|---|---|---|---|---|
+| 4 | 6 | 6 | 7 | 7 | 26 |
+| 8 | 9 | 10 | 11 | 11 | 41 |
+
+Each slot holds players + 2 weapons and passives, and players + 3 ultimates and RMB skills. With every rival equipped, the last drafter still sees at least two free cards. A larger lobby extends the same set.
+
+- The results screen lists each player's final kit. A knocked-out player also sees who landed the last hit and that player's kit. The individual skill that landed it is not tracked.
+- The host's main results button starts a rematch with the same lobby. Lobby returns to the settings.
+- Whoever fell first in final life opens the next match with a weapon choice. That is one reward ahead of the lobby, about one camp clear.
+- The host appends one JSON line per match to `user://friendslop_matches.jsonl`. It records the seed, arena, game speed, length, winner, each player's final kit and levels, every hand with the pick, and every KO with its time.
 
 ## Camps and levels
 
-The host rolls a group on spawn. Existing groups keep their stats until cleared. The next group arrives after 20 / 17 / 16 seconds in a 2 / 4 / 8 player lobby.
+The host rolls a group on spawn. Existing groups keep their stats until cleared. The next group arrives after 30 / 28 / 24 seconds in a 2 / 4 / 8 player lobby.
 
 | Spawn time | Guard HP | Group total |
 |---|---|---|
@@ -42,7 +86,7 @@ The host rolls a group on spawn. Existing groups keep their stats until cleared.
 | 60–89 s | 18, 18, 18 | 54 |
 | 90–149 s | 45, 10, 10 | 65 |
 
-Each level above one reduces basic attack interval by 7.5% of base, secondary cooldown by 10% of base or ultimate cost by 10% of base. Swaps and upgrades preserve ultimate charge fraction. Golden Bonk is exempt. Passive effects vary individually, for example Vampire heals 15%, 17.5% or 20%. Level three also unlocks the unique effect on the gold Evolve card. When any slot is level two, a full build always gets at least one evolution option. Swapping at level three immediately uses the new item's evolution.
+Each level above one reduces basic attack interval by 15% of base, secondary cooldown by 16% of base or ultimate cost by 15% of base. Swaps and upgrades preserve ultimate charge fraction. Golden Bonk is exempt. Passive effects vary individually, for example Vampire heals 15%, 20% or 25%. Level three also unlocks the unique effect on the gold Evolve card. When any slot is level two, a full build always gets at least one evolution option. Swapping at level three immediately uses the new item's evolution.
 
 ## Evolution tuning
 

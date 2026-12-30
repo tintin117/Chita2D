@@ -23,7 +23,7 @@ func test_mode_config() -> void:
 	assert_true(c.hero_pick and not f.hero_pick, "Friendslop skips the hero pick")
 	assert_eq(f.hero, "bonker")
 	assert_eq(f.max_pickups, 0, "fixed camps replace random pickups")
-	assert_eq(f.time_limit, 240.0)
+	assert_eq(f.time_limit, Friendslop.FINAL + 60.0)
 	assert_eq(f.kill_limit, 0)
 	assert_true(f.spawn_clear < c.spawn_clear, "drops spread beyond the centre")
 	assert_eq(c.pickup_every, PvpMatch.PICKUP_EVERY, "Classic's numbers match the match constants")
@@ -33,9 +33,36 @@ func test_mode_config() -> void:
 
 func test_ring_timing() -> void:
 	assert_eq(Friendslop.ring_size(0), Friendslop.ring_size(150))
-	assert_eq(Friendslop.ring_size(180), 580.0)
-	assert_gt(Friendslop.ring_size(180), Friendslop.ring_size(210))
-	assert_eq(Friendslop.ring_size(240), 0.0)
+	assert_eq(Friendslop.FINAL - Friendslop.CLOSE, 15.0)
+	assert_eq(Friendslop.ring_size(165), 580.0)
+	assert_gt(Friendslop.ring_size(165), Friendslop.ring_size(195))
+	assert_eq(Friendslop.ring_size(225), 0.0)
+
+func test_fights_pay_and_dying_never_beats_surviving() -> void:
+	var hp: int = Hero.bonker().max_hp
+	assert_eq(int(hp * Friendslop.KO_HEAL), 38)
+	assert_true(Friendslop.KO_HEAL < 0.7, "a KO refunds less than an even duel costs")
+	assert_eq(int(hp * Friendslop.FINAL_HP), 55)
+	assert_eq(mini(Friendslop.KO_SHIELD * 17, Friendslop.KO_SHIELD_MAX), 40, "17 KOs before the ring cap the final-life shield")
+	assert_eq(_player().respawn_hp, 1.0, "full health respawns outside the closing ring")
+
+func test_session_pool_fits_the_lobby() -> void:
+	assert_true(Friendslop.session_pool(0, 4).is_empty(), "no seed means every item")
+	var four := Friendslop.session_pool(77, 4)
+	var eight := Friendslop.session_pool(77, 8)
+	assert_eq(four, Friendslop.session_pool(77, 4), "every peer builds the same set")
+	assert_ne(four, Friendslop.session_pool(78, 4))
+	assert_eq(four.size(), 6 + 6 + 7 + 7 + 1, "plus Hook")
+	assert_eq(eight.size(), 9 + 10 + 11 + 11 + 1)
+	assert_true(four.has("hook") and eight.has_all(four.keys()), "a larger lobby extends the set")
+	for players in [2, 4, 8]:
+		var allowed := Friendslop.session_pool(77, players)
+		for pool: Array in [Friendslop.WEAPONS, Friendslop.PASSIVES, Friendslop.ULTS, Friendslop.MOVES]:
+			var count := pool.filter(func(item: String) -> bool: return allowed.has(item) and item != "hook").size()
+			assert_gt(count, players, "the last drafter still has a choice")
+	assert_true(Friendslop.pool_text(77, 4).contains("Weapons: "))
+	assert_eq(Friendslop.pool_text(0, 4), "")
+	assert_eq(Friendslop.names(["bonk", "", "pas_vampire", "hammer"]), "Bonk, Vampire, War Hammer")
 
 func test_quarters_opening_lanes() -> void:
 	var map := Arenas.create(0)
@@ -65,9 +92,10 @@ func test_camp_waves_and_pacing() -> void:
 		assert_eq(group.size(), 3)
 		assert_eq(group[0] + group[1] + group[2], totals[phase])
 	assert_eq(Friendslop.wave(149.9), 3)
-	assert_eq(Friendslop.reset_delay(2), 20.0)
-	assert_eq(Friendslop.reset_delay(4), 17.0)
-	assert_eq(Friendslop.reset_delay(8), 16.0)
+	assert_eq(Friendslop.reset_delay(2), 30.0)
+	assert_eq(Friendslop.reset_delay(4), 28.0)
+	assert_eq(Friendslop.reset_delay(8), 24.0)
+	assert_eq(Friendslop.level_cards_for(4), 5, "four players share five level cards per slot")
 
 func test_rank_effects_and_mode_isolation() -> void:
 	var p := _player()
@@ -75,15 +103,15 @@ func test_rank_effects_and_mode_isolation() -> void:
 	p.camp_levels = [3, 3, 3, 3]
 	assert_eq(p.camp_bonus(1), 0)
 	p.camp_match = true
-	assert_eq(p.camp_bonus(1), 2)
+	assert_eq(p.camp_bonus(1), 4, "two steps per level")
 	p.equip_passive("vampire")
-	assert_true(is_equal_approx(p.hero.lifesteal, 0.2))
+	assert_true(is_equal_approx(p.hero.lifesteal, 0.25))
 	p.equip_passive("bulwark")
-	assert_true(is_equal_approx(p.hero.front_mult, 0.67))
+	assert_true(is_equal_approx(p.hero.front_mult, 0.59))
 	assert_eq(p.hero.lifesteal, 0.0)
 	var reduced := Friendslop.ult_cost(p, "judgement")
 	p.camp_levels[3] = 1
-	assert_true(is_equal_approx(reduced, 0.8 * Friendslop.ult_cost(p, "judgement")))
+	assert_true(is_equal_approx(reduced, 0.7 * Friendslop.ult_cost(p, "judgement")))
 
 func test_survival_roster() -> void:
 	var roster := Hero.all().duplicate()

@@ -273,7 +273,7 @@ func think(delta: float) -> void:
 	if _p.camp_match and _arena.survival.retreat(_p):
 		move = _go(_p.global_position, _arena.survival.center)
 	elif _p.camp_match and _arena.survival.wants_hammer(_p):
-		move = _go(_p.global_position, _arena.survival.hammer_pos)
+		move = _go(_p.global_position, _arena.survival.loot_target(_p))
 
 # --- Draft Rounds creep rounds: nobody to outthink. Walk to the nearest creep, hit it with whatever reaches, step out of
 # the telegraphs and arrows, and back off when low (dying costs match HP).

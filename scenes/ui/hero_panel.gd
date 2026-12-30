@@ -595,7 +595,7 @@ func _base_tip(column: Variant) -> Dictionary:
 	var name: String = info[0]
 	if slot == 1 and player.spells.size() > 1:
 		name = player.spells[1].display_name
-		meta = "Cooldown %s s" % _num(player.spells[1].cooldown * (1.0 - 0.1 * player.camp_bonus(1)))
+		meta = "Cooldown %s s" % _num(player.spells[1].cooldown * (1.0 - 0.08 * player.camp_bonus(1)))
 	if player.camp_match and player.camp_levels[slot] > 0:
 		name += "   Lv %d" % player.camp_levels[slot]
 		if slot == 3:

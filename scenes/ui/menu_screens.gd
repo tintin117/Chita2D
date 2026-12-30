@@ -554,6 +554,7 @@ func _room() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 590
 	col.add_child(note)
+	_session_items(col, Net.roster.size(), 590)
 	if lock:
 		col.add_child(CU.text("The host sets the rules.", 15, T.MUTED, T.TEXT_600))
 
@@ -660,6 +661,8 @@ func _solo() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 640
 	col.add_child(note)
+	Net.ensure_pool_seed()
+	_session_items(col, bots + 1, 640)
 
 	var prev := _panel(766, 0, true)
 	var pc := _col(prev, "Your match")
@@ -731,3 +734,13 @@ func _solo() -> void:
 	var bar := _bar("Offline: nothing is ranked.")
 	bar.add_child(CU.button("Back", back_requested.emit))
 	bar.add_child(CU.button("Pick your hero" if hero else "Play", func() -> void: Wipe.to(func() -> void: Net.start_solo(bots, DIFFICULTY[difficulty][1])), "gold", 210))
+
+## Friendslop: the items this lobby session can draw, so the reading happens before the fight.
+func _session_items(col: Control, players: int, width: float) -> void:
+	var text := Friendslop.pool_text(int(Net.settings.get("pool_seed", 0)), players) if GameMode.is_friendslop(Net.mode) else ""
+	if text == "":
+		return
+	var items := CU.text(text, 13, T.MUTED, T.TEXT_600)
+	items.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	items.custom_minimum_size.x = width
+	col.add_child(items)

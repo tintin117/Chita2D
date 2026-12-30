@@ -96,6 +96,7 @@ var cooldown_mult := 1.0
 var _base_spells: Array = []  ## [damage, cooldown] per slot before any bonus
 var weapons: Array = [null, null]   ## Friendslop: the FsWeapon held per slot (replaces the basic / skill while it lasts); kept on every peer
 var build := {}             ## Draft Rounds: Draft item id -> level (see apply_build); kept on every peer
+var respawn_hp := 1.0        ## Friendslop: health share on the next respawn (half while the ring closes)
 var no_respawn := false     ## Draft Rounds: dead until the next round
 var draft_shell_hp := 0
 var draft_hold_left := 0.0
@@ -119,7 +120,8 @@ var camp_kit := ["bonk", "hook", "", ""]
 var camp_levels := [1, 1, 0, 0]
 
 func camp_bonus(slot: int) -> int:
-	return maxi(0, camp_levels[slot] - 1) if camp_match else 0
+	# Two steps per level: each upgrade is a change you can feel, not a rounding error.
+	return 2 * maxi(0, camp_levels[slot] - 1) if camp_match else 0
 
 func camp_power() -> int:
 	return camp_levels[0] + camp_levels[1] + camp_levels[2] + camp_levels[3]
@@ -2367,7 +2369,7 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 		elif _overclock_left > 0.0:
 			cd /= 1.5
 	if camp_match and slot == 1:
-		cd *= 1.0 - 0.10 * camp_bonus(1)
+		cd *= 1.0 - 0.08 * camp_bonus(1)
 	elif camp_match and slot == 0 and (not weapon or weapon.display_name != "Golden Bonk"):
 		cd *= 1.0 - 0.075 * camp_bonus(0)
 	cooldowns[slot] = cd
@@ -2793,10 +2795,10 @@ func _net_died(killer_peer: int, cause: String, custom_impact := false) -> void:
 
 func _respawn() -> void:
 	if is_inside_tree() and not no_respawn:
-		_net_respawn.rpc(respawn_point.call() if respawn_point.is_valid() else position)
+		_net_respawn.rpc(respawn_point.call() if respawn_point.is_valid() else position, respawn_hp)
 
 @rpc("authority", "call_local", "reliable")
-func _net_respawn(pos: Vector2) -> void:
+func _net_respawn(pos: Vector2, hp_fraction := 1.0) -> void:
 	position = pos
 	reset_physics_interpolation()
 	net_pos = pos
@@ -2812,7 +2814,7 @@ func _net_respawn(pos: Vector2) -> void:
 	_stride_last = Vector2.INF
 	if _ghost:
 		_end_ghost()
-	revive(1.0)
+	revive(hp_fraction)
 	Sfx.play("respawn", pos)
 	_iframes = 2.0
 

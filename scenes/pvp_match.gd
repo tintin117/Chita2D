@@ -58,6 +58,7 @@ var _crown_spawn_in := INF  ## host, Crown mode: seconds until the crown first a
 var _crown_free := 0.0      ## host, Crown mode: seconds the crown has lain unworn (it returns to the centre after crown_reset)
 var _kill_count := 0        ## every death so far (paces the drops)
 var _stats := {}            ## peer -> {streak, best, falls, bombs, pickups, emotes, crown}
+var _last_ko := {}          ## victim -> [killer, cause] of the latest death
 var _killed_by := {}        ## Vector2i(killer, victim) -> times
 var _drops_open := false    ## host: the death gate (drop_after_deaths) has opened, drops fall from now on
 var _event := MatchEvent.NONE   ## the match event (MatchEvent), rolled by the host at FIGHT and sent to every peer
@@ -419,6 +420,7 @@ func _on_fragged(victim: Player, killer_peer: int, cause: String) -> void:
 		else:
 			_net_bomb_boom.rpc(vid)
 	_deaths[vid] = _deaths.get(vid, 0) + 1
+	_last_ko[vid] = [killer_peer, cause]
 	var vs: Dictionary = _stats[vid]
 	if survival:
 		survival.on_death(victim, killer_peer, vs.streak)
@@ -479,13 +481,13 @@ func scoreboard(winner: int, win_team: int) -> Array[Dictionary]:
 	for id: int in _players:
 		var p: Player = _players[id]
 		out.append({"id": id, "slot": p.player_index, "hero_id": p.hero.id if p.hero else "", "damage": int(_dealt.get(id, -1)),
-			"name": _name_of(id), "hero": p.hero.display_name if p.hero else "?",
+			"name": _name_of(id), "hero": Friendslop.kit_text(p) if survival else (p.hero.display_name if p.hero else "?"),
 			"color": p.hero.basic_color if p.hero else ArenaUi.INK, "kills": int(_kills.get(id, 0)), "deaths": int(_deaths.get(id, 0)),
 			"score": int(_score.get(id, 0.0)) if _cm or _rounds else -1, "unit": "HP" if _rounds else "pts",
 			"won": id == winner or (_tdm and win_team >= 0 and p.team == win_team),
 			"me": id == Net.local_id()})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if _cm and a.won != b.won:
+		if (_cm or survival) and a.won != b.won:
 			return a.won
 		if a.score != b.score:
 			return a.score > b.score
@@ -970,12 +972,24 @@ func _end(winner: int, win_team: int) -> void:
 	if survival and winner == 0:
 		results.title = "Draw!"
 	results.sub = "%s on %s" % [str(_cfg.name), str(Arenas.info(Net.arena).name)]
+	var me: Player = _players.get(Net.local_id())
+	if survival and me and me.down and _last_ko.has(me.peer_id):
+		var by: Player = _players.get(_last_ko[me.peer_id][0])
+		if by and by != me:
+			results.sub = "Knocked out by %s with %s" % [by.display_name, Friendslop.kit_text(by)]
+		elif _last_ko[me.peer_id][1] == "zone":
+			results.sub = "Knocked out by the ring"
+	if survival and multiplayer.is_server():
+		survival.log_match(winner)
+		Net.settings["fs_first_pick"] = survival.last_place()
 	results.arena_index = Net.arena
 	results.rows = awards(_stats, _kills, _deaths, _killed_by, names)
 	results.can_change_hero = Net.solo and bool(_cfg.hero_pick)
 	if Net.solo or multiplayer.is_server():
-		results.next_label = "Rematch" if Net.solo else "Back to lobby"
+		results.next_label = "Rematch" if Net.solo or survival else "Back to lobby"
 		results.proceed = _continue_from_results
+		if survival and not Net.solo:
+			results.lobby = Net.back_to_lobby
 	_results = results
 	for pid: int in _players:   # every peer reports what its own players dealt; the Damage column fills in as they arrive
 		if _players[pid].owns():
@@ -1044,6 +1058,8 @@ func _exit_tree() -> void:
 func _continue_from_results() -> void:
 	if Net.solo:
 		get_tree().reload_current_scene()
+	elif survival:
+		Net.rematch()
 	else:
 		Net.back_to_lobby()
 

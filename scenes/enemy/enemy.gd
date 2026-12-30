@@ -6,7 +6,7 @@ class_name Enemy extends CharacterBody2D
 ## (DraftRounds). Casts run on every peer, so every peer calls take_damage / stun / apply_slow on its own copy.
 
 signal died(enemy: Enemy)                                  ## authority only
-signal hurt_by(peer: int)
+signal hurt_by(peer: int, amount: int)
 var camp_scale := 1.0
 var camp_rest := Vector2.INF
 var camp_home := Vector2.INF
@@ -448,7 +448,7 @@ func take_damage(amount: int, from_pos: Vector2, silent := false, attacker: Node
 			_burn_by = by
 	hp = maxi(hp - amount, 0)
 	if by and amount > 0:
-		hurt_by.emit(by.peer_id)
+		hurt_by.emit(by.peer_id, amount)
 	if not silent and _state != "charge" and kind != "boss":
 		knock = (global_position - from_pos).normalized() * KNOCK
 	_spawn_number(amount)

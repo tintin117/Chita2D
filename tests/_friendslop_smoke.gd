@@ -10,6 +10,11 @@ func clear_camp(s, site: int, p) -> void:
 	for key in keys:
 		s.creeps[key].take_damage(999, p.position, false, p)
 	assert(s.members(site).is_empty())
+	# A clear drops one orb held for the top damage dealer, who walks over to collect it.
+	var id = s.orbs.keys().back()
+	assert(s.orbs[id][2] == p.peer_id)
+	s.collect(id, p.peer_id)
+	assert(not s.orbs.has(id))
 
 func run() -> void:
 	create_timer(320 if "--bots" in OS.get_cmdline_user_args() else 60).timeout.connect(func(): quit(1))
@@ -79,13 +84,16 @@ func run() -> void:
 		await process_frame
 	s.choose(0)
 	assert(p.hero.passive_name != "")
-	a._time_left = 149
+	a._time_left = 134
 	await process_frame
 	assert(s.creeps.has(2) and s.creeps.has(4))
 	s.creeps[4].take_damage(999, p.position, false, p)
 	assert(s.hammer_pos.is_finite() and s.tray.visible)
 	s.choose(0)
 	assert(p.ult_ready())
+	# The boss crowns its top damage dealer instead of paying a second card.
+	assert(s.crown == 1 and not s.tray.visible)
+	s.offer(1, s.ULTS)
 	assert(s.tray.visible and s.offers[1][0][1][0].begins_with("+"))
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("upgrade")
@@ -100,18 +108,19 @@ func run() -> void:
 	var bot = a._players.values()[1]
 	a._stats[bot.peer_id].streak = 3
 	bot._net_died(1, "hit")
-	assert(s.tray.visible)
+	# Ending a streak pays score, never a card.
+	assert(s.bonus.get(1, 0) == s.BOUNTY_SCORE and not s.tray.visible)
 	p._net_died(bot.peer_id, "hit")
-	assert(p.weapons[0] == original and s.hammer_pos.is_finite())
-	assert(p.ult_ready() and s.tray.visible)
-	s.choose(3)
-	a._time_left = 85
+	assert(p.weapons[0] == original and s.hammer_pos.is_finite() and s.crown == bot.peer_id)
+	assert(p.ult_ready())
+	a._time_left = 70
 	await process_frame
 	assert(s.closing() and not s.final and s.creeps.is_empty())
 	s.offer(1, s.MOVES)
-	a._time_left = 59
+	a._time_left = 44
 	await process_frame
 	assert(s.final and not p.down and p.no_respawn and s.creeps.is_empty())
+	assert(p.shield_hp >= s.KO_SHIELD and p.buffed("shield") and s.orbs.is_empty())
 	assert(not s.tray.visible and s.offers.is_empty())
 	assert(p.position.distance_to(s.center) < s.radius and p.position.distance_to(bot.position) > 250)
 	p._iframes = 0
@@ -219,14 +228,15 @@ func evolution_checks(a, s, p, render: bool) -> void:
 
 func catalog(a, s, p) -> void:
 	var bot = a._players.values()[1]
+	# KOs pay score and a heal. Cards come only from creeps.
 	s.on_death(bot, 1, 0)
+	assert(s.offers.get(1, []).is_empty())
+	s.offer(1, s.PASSIVES)
 	assert(s.offers[1].size() == 1 and s.offers[1][0][1][0] in s.PASSIVES)
-	a._kills[1] = 1
-	s.on_death(bot, 1, 0)
-	assert(s.offers[1].size() == 1)
-	s.creeps[1].take_damage(3, p.position, false, p)
+	s.creeps[1].take_damage(5, p.position, false, p)
 	clear_camp(s, 1, bot)
-	assert(bot.weapon_active(0) and s.backlog[1][0] == s.ULTS)
+	# Chip damage no longer earns a share: the bot did the most, so only the bot was rewarded.
+	assert(bot.weapon_active(0) and s.backlog.get(1, []).is_empty())
 	s.choose(3)
 	s.choose(3)
 	# Two players see the same option before either has committed.
@@ -237,7 +247,8 @@ func catalog(a, s, p) -> void:
 	assert(s.tray.visible and contested not in s.offers[1][0][1] and p.hero.passive_name == "")
 	s.choose(3)
 	s._equip(bot.peer_id, s.free_pool(s.PASSIVES)[0], -1)
-	assert(s.available(contested))
+	# A swapped-away item is discarded: the shared deck never gets it back.
+	assert(not s.available(contested))
 	var count := 0
 	for item in s.WEAPONS + s.PASSIVES + s.MOVES + s.ULTS:
 		var index = s.slot_of(item)
@@ -346,13 +357,13 @@ func network(net: Node) -> void:
 	assert(a.get_children().filter(func(n): return is_instance_of(n, chain)).size() == 2)
 	print("NETWORK TWIN HOOK PASSED")
 	if net.local_id() == 1:
-		a._time_left = 149
+		a._time_left = 134
 	while not s.creeps.has(4):
 		await process_frame
 	assert(s.creeps.size() == 13)
 	await create_timer(0.5).timeout
 	if net.local_id() == 1:
-		a._time_left = 59
+		a._time_left = 44
 	while not s.final:
 		await process_frame
 	assert(s.creeps.is_empty())
