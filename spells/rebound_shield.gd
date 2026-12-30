@@ -106,7 +106,7 @@ class Disc extends Node2D:
 		var landed: bool = e.take_damage(maxi(roundi(dmg * k), 1), global_position - dir * 10.0, false, caster, KnightFx.SHIELD)
 		if landed and _hits.size() == 1 and e.has_method("apply_slow"):
 			e.apply_slow(ReboundShield.SLOW[0], ReboundShield.SLOW[1])
-		Sfx.play("hit", global_position, -4.0, 1.4 + 0.15 * _hits.size())   # a rising "ting" per bounce
+		Sfx.play("clang", global_position, -2.0, 1.2 + 0.1 * _hits.size())   # a rising "ting" per bounce
 		if _hits.size() >= ReboundShield.MAX_HITS:
 			_back = true
 			return

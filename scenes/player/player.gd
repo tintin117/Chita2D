@@ -390,7 +390,8 @@ static func hit_sound(victim: Node2D, amount: int) -> void:
 	if victim is Player:
 		victim.hit_sound_msec = Time.get_ticks_msec()
 	var weight := clampf(amount / 45.0, 0.0, 1.0)
-	Sfx.play("hit_big" if amount > KNOCK_LIGHT_DMG else "hit", victim.global_position, lerpf(-4.0, 3.0, weight), lerpf(1.1, 0.8, weight))
+	var heavy := amount > KNOCK_LIGHT_DMG
+	Sfx.play_layered("hit_big" if heavy else "hit", "chop" if heavy else "", victim.global_position, lerpf(-4.0, 3.0, weight), lerpf(1.1, 0.8, weight), -6.0, lerpf(1.1, 0.85, weight))   # a heavy hit has a body thud under the punch
 
 ## Closest living player, or null.
 static func nearest_alive(tree: SceneTree, pos: Vector2) -> Player:
@@ -1185,6 +1186,7 @@ func _physics_process(delta: float) -> void:
 		_end_ghost()
 	net_pos = position
 	_tick_stride()
+	_tick_steps()
 	_tick_fel()
 	_animate(move + chase)
 	if _update_sink(delta):
@@ -1238,6 +1240,7 @@ func _puppet_tick(delta: float) -> void:
 		position = position.lerp(net_pos, 1.0 - exp(-20.0 * delta))
 	velocity = (position - before) / delta   # never moved by physics here; the soft lock leads a puppet by this
 	_tick_stride()
+	_tick_steps()
 	_tick_fel()
 	_animate(off if off.length() > 3.0 else Vector2.ZERO)
 
@@ -1614,6 +1617,27 @@ func grant_toll() -> void:
 		EVO.dash(self, 1)
 	shield_hp = maxi(shield_hp, TOLL_SHIELD + 4 * camp_bonus(2))
 	buffs["shield"] = Time.get_ticks_msec() / 1000.0 + TOLL_TIME
+
+## Footsteps: one quiet step every STEP_DIST px actually walked (a dash, blink or respawn jump makes none). Every
+## peer runs it from the movement it sees, so a foe's steps are heard too, fading with distance.
+const STEP_DIST := 78.0
+var _step_acc := 0.0
+var _step_last := Vector2.INF
+func _tick_steps() -> void:
+	if down or _dash_time > 0.0 or vanished():
+		_step_last = Vector2.INF
+		return
+	if _step_last == Vector2.INF:
+		_step_last = global_position
+		return
+	var d := global_position.distance_to(_step_last)
+	_step_last = global_position
+	if d > 24.0:   # too far in one frame to be walking
+		return
+	_step_acc += d
+	if _step_acc >= STEP_DIST:
+		_step_acc -= STEP_DIST
+		Sfx.play("footstep", global_position, 0.0, 1.0 if hero and hero.attack_type == "melee" else 1.12)
 
 ## Rumble Stride (Rampager passive): every STRIDE_STEP px moved stomps foes close by. Runs on every peer from the
 ## movement it sees (a puppet's eased position too); the damage only lands on each victim's own peer, like any hit.
@@ -2383,9 +2407,23 @@ func _net_cast(slot: int, dir: Vector2, pos: Vector2, seed_value: int, lock_path
 ## (0.1 s windup + 0.12 s active) and you are free to move again right after.
 const SWING_TIME := 0.3
 
+## The cast sound, held back by spell.sfx_delay so a melee whoosh lands with the blade, not a tenth of a second before it.
+func _cast_sound(spell: Spell) -> void:
+	var sound := spell.sfx
+	var body := spell.sfx_body
+	var vol := spell.cast_vol
+	var pitch := spell.cast_pitch
+	var delay := spell.sfx_delay
+	if delay <= 0.0:
+		Sfx.play_layered(sound, body, global_position, vol, pitch)
+		return
+	await get_tree().create_timer(delay).timeout
+	if is_inside_tree() and not down:
+		Sfx.play_layered(sound, body, global_position, vol, pitch)
+
 ## Alternates basic casts and stretches the chosen animation to fill the cast lock.
 func _play_cast(slot: int, spell: Spell) -> void:
-	Sfx.play(spell.sfx, global_position, spell.cast_vol, spell.cast_pitch)
+	_cast_sound(spell)
 	var anim := "cast"
 	var frames := _sprite.sprite_frames
 	if slot == 0 and is_instance_valid(_knight_sweep) and frames.has_animation(_knight_sweep.pose):

@@ -24,3 +24,6 @@ Kenney, "Impact Sounds" and "Interface Sounds"  https://kenney.nl/assets/impact-
   hit <- impactPunch_medium_000-002   hit_big <- impactPunch_heavy_000-002   death <- impactSoft_heavy_000/001
   bomb_tick <- tick_001/002   cluck <- question_001-003   emote <- select_001-003   kill <- bong_001
   respawn <- open_001   crown <- impactBell_heavy_004   win <- confirmation_004
+Kenney, "50 RPG sound effects" (second use, same pack, CC0)  https://opengameart.org/content/50-rpg-sound-effects
+  footstep_1-10 <- footstep00-09   clang_1-3 <- metalPot1-3 (a pot struck: used as a metal-on-metal foley)   chop_1 <- chop
+  These are copied unmodified (stereo, not level-matched or trimmed like the clips above).

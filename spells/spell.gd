@@ -13,6 +13,8 @@ func cast(_caster: Node2D, _aim_dir: Vector2, _aim_pos: Vector2) -> float:
 
 var cast_pitch := 1.0   ## pitch / extra dB of the cast sound; a spell may change them per cast (HeroBasic: rising combo pitch)
 var cast_vol := 0.0
+var sfx_body := ""       ## a second, quiet recording layered under the cast sound for weight (see Sfx.play_layered); "" = none
+var sfx_delay := 0.0     ## seconds to hold the cast sound back so it meets the blade: melee swings turn live after their windup
 
 ## False when a press should do nothing. Every skill casts now (a cursor out of range casts at full range), so this is
 ## true; kept as the seam if a skill ever needs it. Asked by the caster's owner only.

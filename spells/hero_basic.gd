@@ -235,6 +235,8 @@ func cast(caster: Node2D, aim_dir: Vector2, aim_pos: Vector2) -> float:
 	var opening := _combo == 0
 	cast_pitch = 0.8 if finisher else 0.95 + 0.1 * _combo   # the swing sound climbs 1-2-3, then the finisher lands deep and loud
 	cast_vol = 3.0 if finisher else 0.0
+	sfx_body = "slam" if finisher and mode == "arc" else ""   # the finisher lands with a low thump under the whoosh
+	sfx_delay = windup * 0.5 if mode == "arc" else 0.0       # the whoosh starts as the blade starts moving
 	_combo = 0 if finisher or not combo else _combo + 1
 	var dmg := int(damage * (finisher_mult if finisher else 1.0))
 	if caster.has_method("focus_firing") and caster.focus_firing():   # Focus Fire: many arrows, each lighter

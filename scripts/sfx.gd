@@ -2,7 +2,7 @@ extends Node
 ## Autoload "Sfx": fire-and-forget sound effects. Drop .ogg/.wav files into assets/audio named "<sound>.ogg" or
 ## "<sound>_1.ogg", "<sound>_2.ogg"...; several files under one name are picked at random.
 ## A sound with no files is silently skipped, so the game runs before any audio is added.
-## Sounds used: swing slash shoot bow magic fire zap ice heal chain slam stun ult coin hit hit_big explosion dash pickup kill
+## Sounds used: footstep clang chop swing slash shoot bow magic fire zap ice heal chain slam stun ult coin hit hit_big explosion dash pickup kill
 ## death respawn splash bomb_tick bomb_boom cluck emote crown fight win  (sources: assets/audio/LICENSE.txt)
 
 const DIR := "res://assets/audio/"
@@ -14,12 +14,13 @@ const HEAR := 1800.0              ## px: a positional sound further off than thi
 ## these only set the mix: frequent sounds sit lower, hits and big moments on top. Positive = louder.
 const TRIM_DB := {"swing": -6.0, "slash": -6.0, "shoot": -7.0, "bow": -4.0, "magic": -5.0, "fire": -2.0, "zap": -4.0,
 	"dash": -5.0, "hit": 2.0, "hit_big": 2.0, "explosion": -2.0, "bomb_boom": -1.0, "crown": -3.0, "ult": -4.0,
-	"fight": -4.0, "win": -3.0, "coin": -6.0}
+	"fight": -4.0, "win": -3.0, "coin": -6.0, "footstep": -16.0, "clang": -6.0, "chop": -4.0}
 
 var _streams := {}                ## sound name -> Array[AudioStream]
 var _flat: Array[AudioStreamPlayer] = []
 var _spatial: Array[AudioStreamPlayer2D] = []
 var _last := {}                   ## sound name -> msec it last played
+var _last_take := {}              ## sound name -> the take it played last, so a name with 2+ files never plays one twice in a row
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # the slot machine pauses the tree and still wants its sounds
@@ -57,7 +58,9 @@ func _scan() -> void:
 		if stream:
 			if not _streams.has(key):
 				_streams[key] = []
-			_streams[key].append(stream)
+			# In the editor a file and its .import stub both list as the same name: keep one copy of each take.
+			if not _streams[key].has(stream):
+				_streams[key].append(stream)
 
 func has(sound: String) -> bool:
 	return _streams.has(sound)
@@ -73,9 +76,9 @@ func play(sound: String, pos := Vector2.INF, vol_db := 0.0, pitch := 1.0) -> voi
 	if pos.is_finite() and cam and pos.distance_to(cam.global_position) > HEAR:
 		return   # unheard, so it must not swallow the same sound close by
 	_last[sound] = now
-	var stream: AudioStream = list.pick_random()
-	var speed := randf_range(0.94, 1.06) * pitch
-	vol_db += TRIM_DB.get(sound, 0.0)
+	var stream: AudioStream = _take(sound, list)
+	var speed := randf_range(0.96, 1.04) * pitch   # small random pitch and level on every play: no two hits sound alike
+	vol_db += TRIM_DB.get(sound, 0.0) + randf_range(-1.5, 1.5)
 	if pos.is_finite():
 		var p := _free(_spatial)
 		p.stream = stream
@@ -89,6 +92,24 @@ func play(sound: String, pos := Vector2.INF, vol_db := 0.0, pitch := 1.0) -> voi
 		p.volume_db = vol_db
 		p.pitch_scale = speed
 		p.play()
+
+## Round robin: a random take, never the one that just played (a single-file sound has nothing to rotate).
+func _take(sound: String, list: Array) -> AudioStream:
+	if list.size() == 1:
+		return list[0]
+	var others := list.filter(func(s: AudioStream) -> bool: return s != _last_take.get(sound))
+	if others.is_empty():   # every entry is the take that just played: never loop looking for a different one
+		return list[0]
+	var pick: AudioStream = others.pick_random()
+	_last_take[sound] = pick
+	return pick
+
+## A heavy sound is two recordings that start together: `main` plus a quiet `body` under it (a low slam under a swing).
+## Both go out in the same call, so their loud starts are within a frame, as one hit.
+func play_layered(main: String, body: String, pos := Vector2.INF, vol_db := 0.0, pitch := 1.0, body_db := -8.0, body_pitch := 1.0) -> void:
+	play(main, pos, vol_db, pitch)
+	if body != "":
+		play(body, pos, vol_db + body_db, body_pitch)
 
 ## First idle player, else the first one (cut it off rather than drop the new sound).
 func _free(pool: Array) -> Node:
